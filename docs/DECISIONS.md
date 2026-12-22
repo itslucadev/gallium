@@ -22,14 +22,15 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
   - **Voice off**: Gallium answers only as a text overlay (a café, a meeting room).
 - The mic pauses automatically during calls. Other apps holding the mic permanently (dictation tools) must not break listening.
 - Speech recognition: Parakeet, on device.
-- Speech output: ElevenLabs by default; Fish Audio, OpenRouter and the system voice as alternatives.
+- Speech output: ElevenLabs by default, system voice as fallback; Fish Audio and OpenRouter voices follow in v0.2.
 
 ## Models and cost
 
 1. **Fast decision model ("System 1")**: TypeSafe Jev does simple actions itself (open an app, click a named button, scroll), routes the rest, and judges addressee and risk.
 2. **Main model**: swappable providers. Default Claude Haiku 5.5, reachable through Claude Code sign-in (the user's plan), an Anthropic key or OpenRouter. Harder or stuck jobs may escalate to a bigger model.
 3. **Local**: an MLX provider for a fully offline mode (v0.2).
-- Safety gate in code, not only in the prompt: sending, buying, paying, deleting and entering passwords need confirmation.
+- Safety gate in code, not only in the prompt: sending, buying, paying and deleting need confirmation, and no answer counts as no.
+- Passwords: Gallium never types them; at a login it hands over to the user. Password manager support is deferred.
 
 ## Onboarding
 
@@ -37,8 +38,8 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 
 ## Scope
 
-- **v0.1 (launch)**: onboarding, orb pill, always-on listening with all four layers, both switches, Parakeet, Jev, Haiku via all three routes, ElevenLabs, safety gate, text input as an alternative to voice.
-- **v0.2**: Fish Audio, MLX and local-only mode, guide mode (point and explain without acting), per-app notes learned from mistakes.
+- **v0.1 (launch)**: onboarding, orb pill, always-on listening with all four layers, both switches, Parakeet, Jev, Haiku via all three routes, ElevenLabs, safety gate, rough cost per session, text input as an alternative to voice.
+- **v0.2**: Fish Audio and OpenRouter voices, MLX and local-only mode, guide mode (point and explain without acting), per-app notes learned from mistakes.
 
 ## Code and repository
 
