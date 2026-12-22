@@ -21,13 +21,13 @@ Native macOS 26 app (Apple silicon) in Swift: an always-listening voice and scre
 ## Git
 
 - Branches, commits and PRs through Graphite: `gt create -am "msg"`, `gt submit --stack --no-interactive`. Small stacked PRs per logical step.
-- Every other GitHub operation through `gh-axi`.
+- Every other GitHub operation through `gh-axi`. PR titles start with the Jira key.
 
 ## Agent skills
 
 ### Issue tracker
 
-GitHub Issues in `itslucadev/gallium`, via `gh-axi`. See `docs/agents/issue-tracker.md`.
+Jira project `GAL`, via the `jira` CLI. GitHub Issues only take outside reports. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

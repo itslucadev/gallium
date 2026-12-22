@@ -1,28 +1,33 @@
-# GitHub issue workflow
+# Issue workflow
 
-GitHub Issues in `itslucadev/gallium` are the source of truth for requests, specifications, and ticket status.
-Run every GitHub operation through `gh-axi`, which accepts `gh`-style subcommands and infers the repository from the checkout.
-Request JSON fields only when a workflow needs structured output.
-A bare GitHub number can name an issue or pull request, so resolve ambiguous references with `gh-axi pr view <number>` and then `gh-axi issue view <number>`.
+Jira project `GAL` (https://itslucadev.atlassian.net) is the source of truth for specs, tickets and their status.
+Use the `jira` CLI with `-p GAL`, or the Jira tools in `composio` where the CLI is missing.
 
-When a skill says **publish to the issue tracker**, create a GitHub issue.
-When a skill says **fetch the relevant ticket**, read the issue and its comments before acting.
-Sub-issues: create the child with `--parent <parent>`, or put `Part of #<parent>` at the top of the child body.
-Blocking: use GitHub issue dependencies, or a `Blocked by: #<n>` line at the top of the body.
+- Read a ticket with its comments: `jira issue view GAL-<n> --comments 20 --plain`.
+- Create: `jira issue create -p GAL -t Task -P <epic> -s "<title>" -T <body.md> -l <label> --no-input`.
+- Blocking: `jira issue link <blocker> <blocked> Blocks`. A ticket can start once every ticket that blocks it is Done.
+- Move: `jira issue move GAL-<n> "In Progress"`, then `Done` once its PR is merged.
+
+When a skill says **publish to the issue tracker**, create a Jira issue: a spec is an Epic, its tickets are Tasks with that Epic as parent.
+When a skill says **fetch the relevant ticket**, read the Jira issue, its comments, its parent and its blockers before acting.
+Name the key in the PR title, for example `GAL-6: App skeleton with CI`.
+
+GitHub Issues are only for reports from outside contributors. Triage one there, then create the Jira ticket for the work.
 
 ## Triage labels
 
-Use these canonical labels directly:
+Use these canonical labels directly, in Jira and on GitHub:
 
 | Label             | Meaning                                 |
 | ----------------- | --------------------------------------- |
 | `needs-triage`    | Maintainer evaluation is required       |
-| `needs-info`      | Reporter input is required              |
+| `needs-info`      | Input from Lucas or the reporter is required |
 | `ready-for-agent` | Fully specified for an autonomous agent |
-| `ready-for-human` | Human implementation is required        |
+| `ready-for-human` | A human has to do it                    |
 | `wontfix`         | The request will not be actioned        |
 
-A triage update is complete when the issue body and comments contain the current evidence, exactly one current-state label applies, and any obsolete state label has been removed.
+`ready-for-agent` means nothing is missing except the tickets that block it. A ticket that still needs a key, a decision or an account from Lucas is `needs-info` and says what is missing.
+Exactly one of these labels applies at a time.
 
 ## Pull requests
 
