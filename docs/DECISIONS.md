@@ -17,6 +17,7 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
   2. Echo cancellation, so Gallium never hears itself or media playing on the Mac.
   3. Voice ID: a local voiceprint, so only the enrolled user's voice counts.
   4. An addressee check by the fast decision model: is this utterance meant for Gallium?
+- Default hotkeys, all configurable: talk Control-Option-Space, Mic off Control-Option-M, Voice off Control-Option-V.
 - Two independent switches in the pill, the menu bar and as hotkeys:
   - **Mic off**: Gallium hears nothing and releases the microphone.
   - **Voice off**: Gallium answers only as a text overlay (a café, a meeting room).
