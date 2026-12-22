@@ -36,3 +36,7 @@ The five canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `rea
 ### Domain docs
 
 Single-context. See `docs/agents/domain.md`.
+
+### pstack
+
+Claude Code plugin, enabled for this repo in `.claude/settings.json`. Run `/pstack:setup-pstack` once per machine; use `/pstack:poteto-mode` for rigorous engineering work.
