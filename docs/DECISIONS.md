@@ -28,18 +28,18 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 ## Models and cost
 
 1. **Fast decision model ("System 1")**: TypeSafe Jev does simple actions itself (open an app, click a named button, scroll), routes the rest, and judges addressee and risk.
-2. **Main model**: swappable providers. Default Claude Haiku 5.5, reachable through Claude Code sign-in (the user's plan), an Anthropic key or OpenRouter. Harder or stuck jobs may escalate to a bigger model.
+2. **Main model**: any provider, default Claude Haiku 5.5 through Claude Code. Two routes: installed agents on the user's own sign-in (Claude Code, Codex, any ACP agent such as Antigravity, Cursor and OpenCode, and Pi), or an API key for OpenRouter or any OpenAI-compatible address. Agents run unmodified with their own loop and get Gallium's tools as a local MCP server; the safety gate sits inside those tools, and the agents' own shell, file and web tools stay off. Harder or stuck jobs may escalate to a bigger model.
 3. **Local**: an MLX provider for a fully offline mode (v0.2).
 - Safety gate in code, not only in the prompt: sending, buying, paying and deleting need confirmation, and no answer counts as no.
 - Passwords: Gallium never types them; at a login it hands over to the user. Password manager support is deferred.
 
 ## Onboarding
 
-- First launch: the orb greets, then permissions with drag-the-app-into-the-list panels (PermissionFlow) for Accessibility and Screen Recording, system prompts for Microphone and Speech Recognition, voice enrollment, then model access (Claude Code sign-in or key) and optional Jev and voice keys.
+- First launch: the orb greets, then permissions with drag-the-app-into-the-list panels (PermissionFlow) for Accessibility and Screen Recording, system prompts for Microphone and Speech Recognition, voice enrollment, then model access (an installed agent or an API key) and optional Jev and voice keys.
 
 ## Scope
 
-- **v0.1 (launch)**: onboarding, orb pill, always-on listening with all four layers, both switches, Parakeet, Jev, Haiku via all three routes, ElevenLabs, safety gate, rough cost per session, text input as an alternative to voice.
+- **v0.1 (launch)**: onboarding, orb pill, always-on listening with all four layers, both switches, Parakeet, Jev, main model through installed agents or an API key, ElevenLabs, safety gate, rough cost per session, text input as an alternative to voice.
 - **v0.2**: Fish Audio and OpenRouter voices, MLX and local-only mode, guide mode (point and explain without acting), per-app notes learned from mistakes.
 
 ## Code and repository
@@ -53,7 +53,7 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 
 ## Website
 
-- Astro, static, in `website/`, English and German, the orb as a live WebGL shader in the hero, a waitlist form.
+- Astro, static, in `website/`, English and German, the orb as a live WebGL shader in the hero, a waitlist through Resend with double opt-in.
 - Hosted on Cloudflare Pages (`*.pages.dev` until the domain exists). Domain `getgallium.app` is bought when v0.1 ships.
 - Comparisons with other products state only what public sources confirm.
 
