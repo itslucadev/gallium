@@ -90,11 +90,15 @@ struct LiveVoiceTests {
         await bench.voice.stop()
         writer.yield("Never heard. ")
         #expect(try await events.next() == nil)
-        try await Task.sleep(for: .milliseconds(300))
+        await expectSilence(after: before, in: bench.output)
+    }
+
+    /// Counts samples instead of time, because a busy Mac renders late.
+    private func expectSilence(after stop: Int, in output: OfflineOutput) async {
         // One block of 10 ms may be on its way, plus 5 ms of fading out.
-        let after = bench.output.recording.dropFirst(before + 480 * 3)
-        #expect(after.count > 4_800)
-        #expect(after.allSatisfy { abs($0) < 0.001 })
+        let start = stop + 480 * 3
+        #expect(await eventually { output.recording.count > start + 9_600 })
+        #expect(output.recording.dropFirst(start).allSatisfy { abs($0) < 0.001 })
     }
 
     @Test func stopsWhileConnectingAndBetweenSentences() async throws {
@@ -144,10 +148,7 @@ struct LiveVoiceTests {
         #expect(await eventually { !Loudness(bench.output.recording).length.isZero })
         listening.cancel()
         _ = await listening.result
-        try await Task.sleep(for: .milliseconds(50))
-        let before = bench.output.recording.count
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(bench.output.recording.dropFirst(before).allSatisfy { $0 == 0 })
+        await expectSilence(after: bench.output.recording.count, in: bench.output)
     }
 
     // MARK: Falling back
