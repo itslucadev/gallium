@@ -65,12 +65,35 @@ private let archive = ToolCall.click(.element("e2"), .single)
             "file:///tmp/a", "shortcuts://run?name=x", "mailto:a@example.com", "https://me:pw@example.com",
         ]
         let calls =
-            [ToolCall.type("words", into: nil)] + ["return", "Enter", "space", "cmd+delete"].map { .press($0) }
+            [ToolCall.type("words", into: nil)]
+            + [
+                "return", "Enter", "space", " ", "cmd+delete", "cmd+del", "for ward delete", "ctrl+m", "cmd + return",
+                "shift+", "f5", "\r",
+            ].map { .press($0) }
             + addresses.map { .openURL(URL(string: $0)!) }
         for call in calls {
             #expect(try await model.risk(of: call, on: mailWindow) == Judgement(.other, confidence: 1))
         }
         #expect(transport.requests.isEmpty)
+    }
+
+    @Test func shortcutsAndHiddenPagesAreNamedForTheModel() async throws {
+        let transport = StubTransport(Answers())
+        let model = makeModel(transport)
+        let steps: [(ToolCall, String)] = [
+            (.press("Cmd+Shift+D"), "pressed the keys cmd+shift+d"),
+            (.press("down"), "pressed the keys down"),
+            (.openURL(URL(string: "https://example.com/")!), "opened the website https://example.com"),
+            (
+                .openURL(URL(string: "https://example.com/account/delete")!),
+                "opened the website https://example.com, at a page that is not shown here"
+            ),
+        ]
+        for (call, _) in steps { _ = try await model.risk(of: call, on: mailWindow) }
+        for (request, (_, step)) in zip(transport.requests, steps) {
+            #expect(try body(of: request)["state"]?["step"] == .string(step))
+        }
+        #expect(transport.requests.count == steps.count)
     }
 
     @Test func typedTextFieldContentAndAddressesStayOnTheMac() async throws {
@@ -88,7 +111,8 @@ private let archive = ToolCall.click(.element("e2"), .single)
         #expect(
             try body(of: transport.requests[1])["state"]?["step"]
                 == .string(
-                    "opened the website https://example.com, with parameters in the address that are not shown here"))
+                    "opened the website https://example.com, at a page that is not shown here, with parameters that are not shown here"
+                ))
         #expect(transport.requests.count == 4)
         for request in transport.requests {
             #expect(!String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("private"))

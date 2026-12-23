@@ -213,10 +213,7 @@ struct Questions: Sendable {
         case .openApp(let app): return "opened app \(app)"
         case .openURL(let url): return spoken(url).map { "opened the website \($0)" }
         case .press(let keys):
-            // These act on whatever has the focus, and the screen does not say what that is.
-            let key = keys.lowercased().split(separator: "+").last.map { $0.trimmingCharacters(in: .whitespaces) }
-            let acting = ["return", "enter", "space", "delete", "backspace", "forwarddelete"]
-            guard let key, !acting.contains(key) else { return nil }
+            guard let keys = Self.judgeable(keys) else { return nil }
             return "pressed the keys \(keys)"
         case .scroll(let direction, _): return "scrolled \(direction.rawValue)"
         case .click(let target, let kind):
@@ -249,6 +246,19 @@ struct Questions: Sendable {
         return spoken(element)
     }
 
+    /// The keys in one spelling if their name says what they do. Nil for all others: Return, Space or Delete act on
+    /// whatever has the focus, which the screen does not say, and Control with a letter can stand for one of them.
+    private static func judgeable(_ keys: String) -> String? {
+        let parts = keys.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+        let moving: Set = [
+            "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "tab", "escape", "esc",
+        ]
+        guard let key = parts.last, parts.dropLast().allSatisfy({ ["cmd", "shift", "opt"].contains($0) }),
+            moving.contains(key) || key.wholeMatch(of: /[a-z0-9]/) != nil
+        else { return nil }
+        return parts.joined(separator: "+")
+    }
+
     private func spoken(_ element: ScreenElement) -> String {
         let label = element.sentLabel.prefix(rules.maxLabelLength)
         return label.isEmpty ? element.spokenRole : "\(element.spokenRole) \"\(label)\""
@@ -260,7 +270,9 @@ struct Questions: Sendable {
         guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = url.host(),
             !host.isEmpty, url.user() == nil, url.password() == nil
         else { return nil }
-        let hidden = url.query() == nil ? "" : ", with parameters in the address that are not shown here"
+        var hidden =
+            ["", "/"].contains(url.path()) && url.fragment() == nil ? "" : ", at a page that is not shown here"
+        if url.query() != nil { hidden += ", with parameters that are not shown here" }
         return "\(scheme)://\(host)" + hidden
     }
 
