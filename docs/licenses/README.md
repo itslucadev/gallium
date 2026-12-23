@@ -23,5 +23,4 @@ Chosen in ADR 0002. A model gets a row here, with the source of its license, bef
 | Silero VAD | MIT | yes, ADR 0002 | Hearing |
 | Parakeet TDT 0.6B v3 (NVIDIA), Core ML version | CC-BY-4.0, attribution needed | yes, ADR 0002 | Hearing |
 | WeSpeaker ResNet34-LM, Core ML version | CC-BY-4.0, attribution to WeSpeaker, pyannote and Fluid Inference needed | yes, ADR 0002 | Hearing |
-| pyannote segmentation 3.0 | MIT | yes, ADR 0002 | Hearing |
 | LocalVQE 1.3 | Apache-2.0 | yes, ADR 0002 | Hearing |

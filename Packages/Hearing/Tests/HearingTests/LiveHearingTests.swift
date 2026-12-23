@@ -1,0 +1,416 @@
+import Core
+import Foundation
+import Hearing
+import Testing
+
+@testable import HearingLive
+
+@Suite struct TalkKeyTests {
+    @Test func opensTheMicrophoneOnlyWhileTheKeyIsDown() async throws {
+        let ears = Ears(.whileKeyHeld)
+        await ears.start()
+        try await until { ears.events == [.ready] }
+        #expect(ears.audio.captures.isEmpty)
+
+        await ears.hearing.talk(true)
+        try await until { !ears.audio.open.isEmpty }
+        // Three seconds of thinking in the middle of the sentence.
+        ears.audio.hear(tone(.user, 1) + silence(3) + tone(.user, 1))
+        try await ears.processed(5)
+        await ears.hearing.talk(false)
+        ears.audio.hear(silence(1))
+        try await until { ears.finals.count == 1 && ears.audio.open.isEmpty }
+
+        #expect(ears.events.filter { $0 == .speechStarted }.count == 1)
+        #expect(Set(ears.utterances.map(\.id)).count == 1)
+        #expect(ears.finals[0].voice == .notChecked)
+        #expect(ears.audio.captures.allSatisfy { !$0.hasReference })
+        #expect(!ears.snapshot.isMicrophoneOpen)
+        // Neither echo cancelling nor voice ID is needed.
+        #expect(ears.models.calls.loaded.withLock { $0 } == [[.detector, .recognizer]])
+    }
+
+    @Test func aKeyWithoutSpeechSaysNothing() async throws {
+        let ears = Ears(.whileKeyHeld)
+        await ears.start()
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.isEmpty == false }
+        ears.audio.hear(silence(2))
+        try await ears.processed(2)
+        await ears.hearing.talk(false)
+        ears.audio.hear(silence(1))
+        try await until { ears.audio.open.isEmpty }
+        #expect(ears.events == [.ready])
+        #expect(ears.models.calls.recognized.withLock { $0 }.isEmpty)
+    }
+
+    @Test func aKeyTappedBeforeAnyAudioClosesTheMicrophone() async throws {
+        let ears = Ears(.whileKeyHeld)
+        await ears.start()
+        await ears.hearing.talk(true)
+        await ears.hearing.talk(false)
+        try await until { ears.audio.captures.count <= 1 && ears.audio.open.isEmpty && ears.events == [.ready] }
+        #expect(!ears.snapshot.isMicrophoneOpen)
+    }
+
+    @Test func duringAlwaysOnTheKeyMeansGallium() async throws {
+        let ears = Ears(.always, voiceprints: .user())
+        try await ears.listen()
+        await ears.hearing.talk(true)
+        ears.audio.hear(tone(.stranger, 4) + silence(2) + tone(.stranger, 1))
+        try await ears.processed(7)
+        await ears.hearing.talk(false)
+        ears.audio.hear(silence(1))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.finals[0].voice == .notChecked)
+        #expect(ears.audio.open.count == 1)
+    }
+}
+
+@Suite struct AlwaysOnTests {
+    @Test func deliversPartialAndFinalTextWithTimes() async throws {
+        let ears = Ears(.always, models: FakeModels(text: "Öffne bitte den Kalender für morgen"))
+        try await ears.listen()
+        let start = ears.audio.now
+        ears.audio.hear(silence(2.048) + tone(.user, 2.048) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+
+        let final = ears.finals[0]
+        #expect(final.language?.languageCode?.identifier == "de")
+        let began = try #require(final.began)
+        let ended = try #require(final.ended)
+        #expect(abs(start.duration(to: began) / .seconds(1) - 2.048) < 0.01)
+        #expect(abs(start.duration(to: ended) / .seconds(1) - 4.096) < 0.01)
+        #expect(ears.events.first == .ready)
+        #expect(ears.events.dropFirst().first == .speechStarted)
+        #expect(ears.utterances.allSatisfy { $0.id == final.id })
+        #expect(ears.snapshot.lastSpeech == SpeechSummary(began: began, ended: ended, voice: .notChecked))
+        // Half a second before the first word, the words, and a little after them.
+        let longest = try #require(ears.models.calls.recognized.withLock { $0.max() })
+        #expect(abs(longest - 2.848) < 0.1)
+    }
+
+    @Test func silenceCallsNoModel() async throws {
+        let ears = Ears(.always, voiceprints: .user())
+        try await ears.listen()
+        ears.audio.hear(silence(60))
+        ears.audio.hear(tone(.user, 1) + silence(1))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.models.calls.recognized.withLock { $0.allSatisfy { $0 < 3 } })
+        #expect(ears.events.filter { $0 == .speechStarted }.count == 1)
+    }
+
+    @Test func endlessTalkIsCutIntoUtterances() async throws {
+        var rules = HearingRules()
+        rules.longestSpeech = 5 * HearingRules.sampleRate
+        let ears = Ears(.always, rules: rules)
+        try await ears.listen()
+        ears.audio.hear(tone(.user, 12) + silence(1))
+        try await until { ears.finals.count == 3 }
+        #expect(ears.events.filter { $0 == .speechStarted }.count == 3)
+    }
+
+    @Test func stoppingReleasesEverythingAtOnce() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.hear(tone(.user, 2))
+        try await until { ears.events.contains(.speechStarted) }
+        await ears.hearing.stop()
+        #expect(ears.audio.open.isEmpty)
+        #expect(!ears.snapshot.isMicrophoneOpen)
+        try await until { ears.isEnded }
+        #expect(ears.error == nil)
+        #expect(ears.finals.isEmpty)
+
+        // And it can begin again.
+        try await ears.listen()
+        ears.audio.hear(tone(.user, 1) + silence(1))
+        try await until { ears.finals.count == 1 }
+    }
+
+    @Test func stoppingRightAfterStartingOpensNothing() async throws {
+        let ears = Ears(.always)
+        for _ in 0..<20 {
+            await ears.start()
+            await ears.hearing.stop()
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(ears.audio.open.isEmpty)
+        #expect(!ears.snapshot.isMicrophoneOpen)
+    }
+
+    @Test func tellsWhatIsMissing() async throws {
+        let denied = Ears(.always)
+        denied.audio.deny()
+        await denied.start()
+        try await until { denied.isEnded }
+        #expect(denied.error as? Problem == .permissionMissing(.microphone))
+
+        let offline = Ears(.always, models: FakeModels(problem: Problem.offline, progress: [0.2, 0.4]))
+        await offline.start()
+        try await until { offline.isEnded }
+        #expect(offline.error as? Problem == .offline)
+        #expect(offline.events == [.preparing(progress: 0.2), .preparing(progress: 0.4)])
+        #expect(offline.audio.captures.isEmpty)
+    }
+
+    @Test func theModeCanChangeWhileListening() async throws {
+        let ears = Ears(.whileKeyHeld)
+        await ears.start()
+        try await until { ears.events == [.ready] }
+        await ears.hearing.setMode(.always)
+        try await until { ears.audio.open.count == 1 }
+        #expect(ears.models.calls.loaded.withLock { $0.last } == [.detector, .recognizer, .canceller])
+        await ears.hearing.setMode(.whileKeyHeld)
+        #expect(ears.audio.open.isEmpty)
+    }
+
+    @Test func reportsTheLevelForTheOrb() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        let levels = ears.hearing.levels()
+        ears.audio.hear(tone(.user, 1))
+        var loudest: Float = 0
+        for await level in levels {
+            loudest = max(loudest, level)
+            if loudest > 0.5 { break }
+        }
+        #expect(loudest <= 1)
+        await ears.hearing.stop()
+        #expect(ears.hearing.level.value == 0)
+    }
+}
+
+@Suite struct VoiceIDTests {
+    @Test func ignoresAnotherVoice() async throws {
+        let ears = Ears(.always, voiceprints: .user())
+        try await ears.listen()
+        ears.audio.hear(tone(.stranger, 5) + silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
+        #expect(ears.utterances.isEmpty)
+        #expect(ears.models.calls.recognized.withLock { $0 }.isEmpty)
+        // Gallium's own voice stops for everybody, and goes on when it was nobody.
+        try await until { ears.events == [.ready, .speechStarted, .speechDiscarded] }
+
+        ears.audio.hear(tone(.user, 4) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.finals[0].voice == .confirmed)
+        #expect(ears.snapshot.voiceID == .enrolled)
+    }
+
+    @Test func shortSpeechIsOnlyRejectedWhenItIsClearlySomeoneElse() async throws {
+        let ears = Ears(.always, voiceprints: .user())
+        try await ears.listen()
+        ears.audio.hear(tone(.stranger, 1) + silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
+        ears.audio.hear(tone(.unclear, 1) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.finals[0].voice == .tooShort)
+        // The same voice is rejected once there is enough of it.
+        ears.audio.hear(tone(.unclear, 4) + silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
+        #expect(ears.finals.count == 1)
+    }
+
+    @Test func withoutAVoiceprintEveryoneIsAccepted() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.hear(tone(.stranger, 4) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.finals[0].voice == .notChecked)
+        #expect(ears.snapshot.voiceID == .everyVoice)
+        #expect(ears.models.calls.embedded.withLock { $0 } == 0)
+    }
+
+    @Test func anotherMicrophoneDoesNotLetEverybodyIn() async throws {
+        let ears = Ears(.always, audio: FakeAudioSystem(microphone: headset), voiceprints: .user(on: builtIn))
+        try await ears.listen()
+        #expect(ears.snapshot.voiceID == .enrolledElsewhere)
+        ears.audio.hear(tone(.stranger, 4) + silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
+        ears.audio.hear(tone(.user, 4) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+    }
+}
+
+@Suite struct EchoHandlingTests {
+    @Test func hearsTheUserOverTheSoundOfTheMac() async throws {
+        let ears = Ears(.always, audio: FakeAudioSystem(playing: true))
+        try await ears.listen()
+        try await until { ears.snapshot.echo == .cancelling }
+        #expect(ears.audio.open.map(\.hasReference) == [true])
+
+        let video = tone(.stranger, 8)
+        ears.audio.hear(video, played: video)
+        let both = zip(tone(.user, 2) + silence(2), tone(.stranger, 4)).map(+)
+        ears.audio.hear(both, played: tone(.stranger, 4))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.events.filter { $0 == .speechStarted }.count == 1)
+    }
+
+    @Test func recordsTheSoundOfTheMacOnlyWhileItPlaysOnSpeakers() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.hear(tone(.user, 1))
+        ears.audio.play(true, headphones: true)
+        ears.audio.change(after: 0.1)
+        ears.audio.hear(tone(.user, 0.5))
+        #expect(ears.audio.captures.map(\.hasReference) == [false])
+
+        ears.audio.play(true)
+        try await until { ears.audio.captures.count == 2 }
+        // Both are open until the new one delivers, so nobody is cut off.
+        ears.audio.hear(tone(.user, 0.5) + silence(1.5))
+        try await until { ears.audio.open.map(\.hasReference) == [true] }
+        try await until { ears.finals.count == 1 }
+        #expect(ears.events.filter { $0 == .speechStarted }.count == 1)
+
+        ears.audio.play(false)
+        ears.audio.hear(silence(6))
+        ears.audio.change()
+        try await until { ears.audio.captures.count == 3 }
+        ears.audio.hear(silence(0.1))
+        try await until { ears.audio.open.map(\.hasReference) == [false] }
+        #expect(ears.snapshot.echo == .notNeeded)
+    }
+
+    @Test func withoutSystemAudioOnlyAConfirmedVoiceCounts() async throws {
+        let ears = Ears(.always, audio: FakeAudioSystem(playing: true), voiceprints: .user())
+        ears.audio.forbidTap()
+        try await ears.listen()
+        try await until { ears.snapshot.echo == .noSystemAudio }
+        ears.audio.hear(tone(.stranger, 4) + silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
+        ears.audio.hear(tone(.unclear, 1) + silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .tooShort }
+        #expect(ears.events == [.ready])
+        ears.audio.hear(tone(.user, 4) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+
+        // As soon as the Mac is quiet, everything counts again.
+        ears.audio.play(false)
+        try await until { ears.snapshot.echo == .notNeeded }
+        ears.audio.hear(tone(.unclear, 1) + silence(1.5))
+        try await until { ears.finals.count == 2 }
+    }
+
+    /// macOS delivers only silence when the permission is missing.
+    @Test func noticesThatItCanNotHearItsOwnVoice() async throws {
+        let ears = Ears(.always, audio: FakeAudioSystem(playing: true))
+        try await ears.listen()
+        ears.audio.hear(silence(5), played: silence(5))
+        #expect(ears.snapshot.echo == .cancelling)
+        await ears.hearing.ownVoice(isAudible: true)
+        ears.audio.hear(silence(3), played: silence(3))
+        try await until { ears.snapshot.echo == .noSystemAudio }
+        ears.audio.hear(silence(1), played: tone(.stranger, 1))
+        try await until { ears.snapshot.echo == .cancelling }
+    }
+}
+
+@Suite struct DailyUseTests {
+    private let call = [AudioProcess(bundleID: "app.phone", usesMicrophone: true, playsSound: true)]
+    private let dictation = [AudioProcess(bundleID: "app.dictation", usesMicrophone: true, playsSound: false)]
+
+    @Test func pausesDuringACallAndResumes() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.change { $0.processes = call }
+        ears.audio.change(after: 4)
+        try await until { ears.snapshot.pause == .call }
+        #expect(ears.audio.open.isEmpty)
+        ears.audio.change { $0.processes = [] }
+        ears.audio.change(after: 3)
+        try await until { ears.audio.open.count == 1 }
+        #expect(ears.snapshot.pause == nil)
+    }
+
+    @Test func theUserCanListenAnyway() async throws {
+        let ears = Ears(.always)
+        ears.audio.change { $0.processes = call }
+        await ears.start()
+        try await until { ears.snapshot.pause == .call }
+        #expect(ears.audio.captures.isEmpty)
+        // This is what the session does on a pause: it stops, and starts again when the pause is over.
+        await ears.hearing.stop()
+        #expect(ears.snapshot.pause == .call)
+        await ears.hearing.listenDuringCall()
+        #expect(ears.snapshot.pause == nil)
+        ears.audio.change(after: 1)
+        try await ears.listen()
+
+        // The next call pauses again.
+        ears.audio.change { $0.processes = [] }
+        ears.audio.change(after: 3)
+        ears.audio.change { $0.processes = call }
+        ears.audio.change(after: 4)
+        try await until { ears.snapshot.pause == .call && ears.audio.open.isEmpty }
+    }
+
+    @Test func micOffWinsOverResuming() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.change { $0.processes = call }
+        ears.audio.change(after: 4)
+        try await until { ears.snapshot.pause == .call }
+        await ears.hearing.stop()
+        #expect(ears.snapshot.pause == .call)
+        ears.audio.change { $0.processes = [] }
+        ears.audio.change(after: 3)
+        try await until { ears.snapshot.pause == nil }
+        ears.audio.change(after: 3)
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(ears.audio.open.isEmpty)
+        #expect(ears.audio.captures.count == 1)
+    }
+
+    @Test func worksBesideADictationApp() async throws {
+        let ears = Ears(.always)
+        ears.audio.change { $0.processes = dictation }
+        try await ears.listen()
+        ears.audio.change(after: 2)
+        ears.audio.hear(tone(.user, 1) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.snapshot.pause == nil)
+    }
+
+    @Test func followsTheMicrophone() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.hear(tone(.user, 1.5))
+        try await until { ears.events.contains(.speechStarted) }
+        ears.audio.change { $0.microphone = headset }
+        try await until { ears.audio.captures.count == 2 && ears.audio.open.count == 1 }
+        #expect(ears.snapshot.microphone == headset)
+        // What was already said is not lost.
+        try await until { ears.finals.count == 1 }
+
+        ears.audio.change { $0.microphone = nil }
+        try await until { ears.snapshot.pause == .noMicrophone }
+        #expect(ears.audio.open.isEmpty)
+        ears.audio.change { $0.microphone = builtIn }
+        try await until { ears.audio.open.count == 1 }
+        ears.audio.hear(tone(.user, 1) + silence(1.5))
+        try await until { ears.finals.count == 2 }
+        #expect(!ears.isEnded)
+    }
+
+    @Test func survivesSleepAndABrokenDevice() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.change { $0.isAsleep = true }
+        try await until { ears.snapshot.pause == .asleep && ears.audio.open.isEmpty }
+        ears.audio.change(after: 3_600) { $0.isAsleep = false }
+        try await until { ears.audio.open.count == 1 }
+
+        ears.audio.open.first?.breakOff()
+        ears.audio.change(after: 1)
+        try await until { ears.audio.captures.count == 3 }
+
+        // Open, but nothing arrives any more.
+        ears.audio.change(after: 10)
+        try await until { ears.audio.captures.count == 4 && ears.audio.open.count == 1 }
+        ears.audio.hear(tone(.user, 1) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+    }
+}

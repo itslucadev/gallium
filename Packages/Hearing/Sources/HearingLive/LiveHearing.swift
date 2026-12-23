@@ -1,0 +1,294 @@
+import Core
+import Foundation
+import Hearing
+import Synchronization
+
+/// Listens to the microphone, on this Mac only. Audio stays in memory and is never written or logged.
+///
+/// Everything that happens goes through one inbox and is handled in order; only `stop` acts at once.
+public actor LiveHearing: ListeningControl, VoiceEnrollment {
+    enum Input: Sendable {
+        case audio(UUID, CapturedAudio)
+        /// The device is gone.
+        case captureEnded(UUID)
+        case situation(AudioSituation)
+        case key(isDown: Bool)
+    }
+
+    /// One call of `start`.
+    struct Run: Sendable {
+        let id = UUID()
+        let events: AsyncThrowingStream<HearingEvent, any Error>.Continuation
+    }
+
+    struct OpenMicrophone {
+        let id = UUID()
+        let capture: any AudioCapture
+        let microphone: Microphone?
+        let hasReference: Bool
+        var lastAudio: ContinuousClock.Instant
+    }
+
+    let audio: any AudioSystem
+    let models: any HearingModelSource
+    let voiceprints: any VoiceprintStore
+    let rules: HearingRules
+    private let notCalls: Set<String>
+    nonisolated let snapshot: Broadcast<ListeningSnapshot>
+    nonisolated let level = Broadcast<Float>(0, keepsOnlyLatest: true)
+    let inbox: AsyncStream<Input>.Continuation
+    /// Set at once by `start` and `stop`, so that their order counts and not when the actor gets to them.
+    private let latestRun = Mutex<Run?>(nil)
+
+    var mode: ListeningMode
+    var run: Run?
+    /// Nil until the models for the current mode are loaded.
+    var toolkit: HearingToolkit?
+    private var loading: Task<Void, Never>?
+    var prints: [Voiceprint] = []
+
+    // Devices
+    var situation: AudioSituation?
+    private var watch: Task<Void, Never>?
+    var calls: CallDetector
+    var listensDuringCall = false
+    var microphone: OpenMicrophone?
+    /// Takes over with its first audio, so that nothing is lost in between.
+    var nextMicrophone: OpenMicrophone?
+    var lastPlayed: ContinuousClock.Instant?
+    var canTap = true
+    var isOwnVoiceAudible = false
+    var silentReference = 0
+    var isReferenceMissing = false
+    var enrollment: (any AudioCapture)?
+    var isEnrolling = false
+
+    // Speech
+    var chain: ListeningChain?
+    var segmenter: SpeechSegmenter
+    var recent: [Float] = []
+    var speech: Speech?
+    var isKeyDown = false
+    var recognition: Task<Void, Never>?
+    var isRecognizing = false
+    /// Finished speech whose text is still missing.
+    var unfinished = 0
+
+    /// - Parameters:
+    ///   - folder: Where the models are kept, about 510 MB.
+    ///   - voiceprintService: The name of the Keychain item with the voiceprints.
+    ///   - notCalls: Bundle identifiers of apps that record and play all the time without being a call.
+    public init(
+        mode: ListeningMode = .whileKeyHeld,
+        folder: URL = .applicationSupportDirectory.appending(path: "Gallium/Models"),
+        voiceprintService: String = "app.getgallium.Gallium.voice", notCalls: Set<String> = []
+    ) {
+        self.init(
+            mode: mode, audio: CoreAudioSystem(), models: FluidModels(store: ModelStore(folder: folder)),
+            voiceprints: KeychainVoiceprintStore(service: voiceprintService), rules: HearingRules(),
+            notCalls: notCalls)
+    }
+
+    init(
+        mode: ListeningMode, audio: any AudioSystem, models: any HearingModelSource,
+        voiceprints: any VoiceprintStore, rules: HearingRules, notCalls: Set<String> = []
+    ) {
+        self.mode = mode
+        self.audio = audio
+        self.models = models
+        self.voiceprints = voiceprints
+        self.rules = rules
+        self.notCalls = notCalls
+        snapshot = Broadcast(ListeningSnapshot(mode: mode))
+        calls = CallDetector(rules: rules, ignored: notCalls)
+        segmenter = SpeechSegmenter(rules: rules)
+        let (inputs, inbox) = AsyncStream<Input>.makeStream()
+        self.inbox = inbox
+        Task { [weak self] in
+            for await input in inputs { await self?.handle(input) }
+        }
+    }
+
+    deinit {
+        inbox.finish()
+        watch?.cancel()
+        microphone?.capture.close()
+        nextMicrophone?.capture.close()
+    }
+
+    // MARK: UtteranceSource
+
+    public nonisolated func start() -> AsyncThrowingStream<HearingEvent, any Error> {
+        let (stream, events) = AsyncThrowingStream<HearingEvent, any Error>.makeStream()
+        let run = Run(events: events)
+        let previous = latestRun.withLock { latest in
+            defer { latest = run }
+            return latest
+        }
+        previous?.events.finish()
+        events.onTermination = { [weak self] reason in
+            guard case .cancelled = reason else { return }
+            Task { await self?.abandon(run.id) }
+        }
+        Task { await begin(run) }
+        return stream
+    }
+
+    public func stop() async {
+        let last = latestRun.withLock { latest in
+            defer { latest = nil }
+            return latest
+        }
+        last?.events.finish()
+        end()
+    }
+
+    private func abandon(_ id: UUID) async {
+        if latestRun.withLock({ $0?.id }) == id { await stop() }
+    }
+
+    private func begin(_ run: Run) async {
+        guard latestRun.withLock({ $0?.id }) == run.id else { return }
+        closeMicrophones()
+        self.run = run
+        guard await audio.mayUseMicrophone() else { return fail(Problem.permissionMissing(.microphone), run.id) }
+        guard self.run?.id == run.id else { return }
+        prepare()
+    }
+
+    /// Releases everything at once. A call that is running is still watched, to know when it ends.
+    private func end() {
+        run = nil
+        loading?.cancel()
+        loading = nil
+        toolkit = nil
+        isKeyDown = false
+        closeMicrophones()
+        enrollment?.close()
+        endWatchIfIdle()
+        publish()
+    }
+
+    func fail(_ error: any Error, _ id: UUID) {
+        guard run?.id == id else { return }
+        let failed = run
+        latestRun.withLock { if $0?.id == id { $0 = nil } }
+        end()
+        failed?.events.finish(
+            throwing: error is Problem ? error : Problem.unexpected(detail: "hearing, \(type(of: error))"))
+    }
+
+    // MARK: ListeningControl
+
+    public nonisolated func snapshots() -> AsyncStream<ListeningSnapshot> { snapshot.stream() }
+    public nonisolated func levels() -> AsyncStream<Float> { level.stream() }
+
+    public func setMode(_ mode: ListeningMode) {
+        guard self.mode != mode else { return }
+        self.mode = mode
+        listensDuringCall = false
+        if run != nil { prepare() } else { endWatchIfIdle() }
+        publish()
+    }
+
+    public func talk(_ isDown: Bool) { inbox.yield(.key(isDown: isDown)) }
+
+    public func ownVoice(isAudible: Bool) {
+        isOwnVoiceAudible = isAudible
+        silentReference = 0
+    }
+
+    public func listenDuringCall() {
+        listensDuringCall = calls.isInCall
+        updateMicrophone()
+    }
+
+    // MARK: Getting ready
+
+    /// Loads what the mode needs, then listens.
+    func prepare() {
+        guard let run else { return }
+        loading?.cancel()
+        toolkit = nil
+        updateMicrophone()
+        loading = Task {
+            do {
+                // The talk key needs no voice ID, so there it is only shown.
+                prints = mode == .always ? try voiceprints.load() : (try? voiceprints.load()) ?? []
+                var parts: Set<ModelPart> = [.detector, .recognizer]
+                if mode == .always { parts.insert(.canceller) }
+                if mode == .always, !prints.isEmpty { parts.insert(.embedder) }
+                let loaded = try await models.load(parts) { run.events.yield(.preparing(progress: $0)) }
+                guard !Task.isCancelled, self.run?.id == run.id else { return }
+                toolkit = loaded
+                beginWatch()
+                run.events.yield(.ready)
+                updateMicrophone()
+            } catch {
+                if !Task.isCancelled { fail(error, run.id) }
+            }
+        }
+    }
+
+    private func handle(_ input: Input) async {
+        switch input {
+        case .audio(let id, let piece): await take(piece, from: id)
+        case .captureEnded(let id): captureEnded(id)
+        case .situation(let situation): adopt(situation)
+        case .key(let isDown): await keyChanged(isDown)
+        }
+    }
+
+    // MARK: The situation
+
+    private func beginWatch() {
+        guard watch == nil else { return }
+        let situations = audio.situations()
+        watch = Task { [inbox] in
+            for await situation in situations { inbox.yield(.situation(situation)) }
+        }
+    }
+
+    /// While a call runs it goes on, also after `stop`: someone has to notice the end.
+    private func endWatchIfIdle() {
+        guard run == nil, mode == .whileKeyHeld || !calls.isInCall else { return }
+        watch?.cancel()
+        watch = nil
+        situation = nil
+        calls = CallDetector(rules: rules, ignored: notCalls)
+        listensDuringCall = false
+    }
+
+    private func adopt(_ new: AudioSituation) {
+        // One that was still on its way when the watch ended.
+        guard watch != nil else { return }
+        situation = new
+        calls.update(new)
+        if !calls.isInCall { listensDuringCall = false }
+        if new.playsOnSpeakers { lastPlayed = new.time }
+        if !new.playsOnSpeakers { canTap = true }
+        endWatchIfIdle()
+        updateMicrophone()
+    }
+
+    var pause: ListeningPause? {
+        guard mode == .always else { return nil }
+        if calls.isInCall, !listensDuringCall { return .call }
+        guard run != nil, let situation else { return nil }
+        return situation.isAsleep ? .asleep : situation.microphone == nil ? .noMicrophone : nil
+    }
+
+    var echo: EchoHandling {
+        guard mode == .always, microphone != nil, situation?.playsOnSpeakers == true else { return .notNeeded }
+        return !canTap || isReferenceMissing || toolkit?.canceller == nil ? .noSystemAudio : .cancelling
+    }
+
+    func publish(_ last: SpeechSummary? = nil) {
+        snapshot.send(
+            ListeningSnapshot(
+                mode: mode, microphone: situation?.microphone, isMicrophoneOpen: microphone != nil || enrollment != nil,
+                pause: pause, echo: echo,
+                voiceID: VoiceCheck(prints, microphone: situation?.microphone, rules: rules).state,
+                lastSpeech: last ?? snapshot.value.lastSpeech))
+    }
+}

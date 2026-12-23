@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Hearing",
+    defaultLocalization: "en",
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "Hearing", targets: ["Hearing"]),
@@ -15,11 +16,24 @@ let package = Package(
     ],
     targets: [
         // Interface, value types and fake. Other modules depend on this target only.
-        .target(name: "Hearing", dependencies: ["Core"], swiftSettings: [.treatAllWarnings(as: .error)]),
+        .target(
+            name: "Hearing",
+            dependencies: ["Core"],
+            resources: [.process("Resources")],
+            swiftSettings: [.treatAllWarnings(as: .error)]
+        ),
         // Implementation. Only the app target depends on it.
         .target(
             name: "HearingLive",
             dependencies: ["Hearing", .product(name: "FluidAudio", package: "FluidAudio")],
+            resources: [.process("Resources")],
+            swiftSettings: [.treatAllWarnings(as: .error)]
+        ),
+        // The live test: `swift run hearing-check`. Not part of the app.
+        .executableTarget(
+            name: "hearing-check",
+            dependencies: ["Hearing", "HearingLive"],
+            path: "Sources/HearingCheck",
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
         .testTarget(name: "HearingTests", dependencies: ["Hearing", "HearingLive"]),
