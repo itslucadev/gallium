@@ -31,6 +31,7 @@ const watchDrawing = async (page: Page): Promise<void> => {
     } as typeof getContext;
     WebGL2RenderingContext.prototype.drawArrays = function drawArrays(...args) {
       window.drawCalls += 1;
+
       if (draws) {
         original.apply(this, args);
       }
