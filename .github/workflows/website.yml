@@ -69,6 +69,7 @@ jobs:
           LEGAL_NAME: ${{ secrets.LEGAL_NAME }}
           LEGAL_PROCESSING_DE: ${{ vars.LEGAL_PROCESSING_DE }}
           LEGAL_PROCESSING_EN: ${{ vars.LEGAL_PROCESSING_EN }}
+          SHOW_COMPARISON: ${{ vars.SHOW_COMPARISON }}
           SITE_URL: ${{ vars.SITE_URL }}
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       - run: npx wrangler pages deploy --project-name="$PROJECT" --branch=main
