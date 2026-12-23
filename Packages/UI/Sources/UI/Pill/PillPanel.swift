@@ -25,6 +25,14 @@ final class PillPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if !InputOrigin.isOwnKey(event) { super.sendEvent(event) }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        InputOrigin.isOwnKey(event) || super.performKeyEquivalent(with: event)
+    }
 }
 
 /// Reacts to the first click, although the app is never active.

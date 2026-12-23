@@ -162,6 +162,14 @@ private final class InterfaceWindow: NSWindow {
         super.close()
         closed()
     }
+
+    override func sendEvent(_ event: NSEvent) {
+        if !InputOrigin.isOwnKey(event) { super.sendEvent(event) }
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        InputOrigin.isOwnKey(event) || super.performKeyEquivalent(with: event)
+    }
 }
 
 /// Pill and cards.

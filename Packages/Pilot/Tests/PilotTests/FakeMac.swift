@@ -25,6 +25,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var pressed: [NodeRef] = []
         var openedURLs: [URL] = []
         var isSecure = false
+        var hasOwnKeyboard = false
         var isTrusted = true
         var mayCapture = true
         var canWatch = true
@@ -167,6 +168,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
 
     func frontmost() async -> RunningApp? { state.withLock { state in state.apps.first { $0.process == state.front } } }
     func app(for process: pid_t) async -> RunningApp? { state.withLock { $0.apps.first { $0.process == process } } }
+    func hasOwnKeyboard() async -> Bool { self[\.hasOwnKeyboard] }
     func installed() async -> [InstalledApp] { self[\.installed] }
     func open(_ app: InstalledApp) async throws {
         state.withLock { state in
@@ -252,6 +254,7 @@ extension LiveTaskPilot {
         pace.appStart = .milliseconds(100)
         pace.typing = .zero
         pace.focus = .milliseconds(20)
+        pace.ownKeyboard = .milliseconds(60)
         self.init(
             access: mac, capture: mac, input: mac, userInput: mac, ownMark: FakeMac.mark, apps: mac, pointer: mac,
             contact: user, judge: judge, ownApp: FakeMac.ownApp, limits: limits, pace: pace, grace: grace)

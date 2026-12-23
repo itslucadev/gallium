@@ -10,6 +10,13 @@ enum InputOrigin {
         return event.getIntegerValueField(.eventSourceUnixProcessID) == 0
             && event.getIntegerValueField(.eventSourceUserData) == 0
     }
+
+    /// A key that Gallium itself pressed for a task. It is meant for another app; in a field of Gallium it would become
+    /// a request of the user.
+    static func isOwnKey(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown || event.type == .keyUp, let event = event.cgEvent else { return false }
+        return event.getIntegerValueField(.eventSourceUnixProcessID) == Int64(getpid())
+    }
 }
 
 /// An invisible button for answers with consequences. It reacts to the mouse only: Return and Space do nothing, an

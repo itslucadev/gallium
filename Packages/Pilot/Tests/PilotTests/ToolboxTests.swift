@@ -61,6 +61,37 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(await tools.act { _ in .click(.point(CGPoint(x: 9999, y: 1)), .single) }.outcome == .failed)
     }
 
+    @Test func pressesNoKeyWhileTheUserTypesToGallium() async {
+        let mac = FakeMac().add("a", field("Title"))
+        mac.setFocus("a")
+        mac.change { $0.hasOwnKeyboard = true }
+        let typed = await LiveTaskPilot(mac).tools.act { .type("hello", into: .element($0.id("Title"))) }
+        let pressed = await LiveTaskPilot(mac).tools.act { _ in .press("tab") }
+        #expect(typed.outcome == .failed && pressed.outcome == .failed)
+        #expect(mac[\.events].isEmpty)
+    }
+
+    @Test func waitsUntilTheUserHasFinishedTypingToGallium() async {
+        let mac = FakeMac().add("a", field("Title"))
+        mac.setFocus("a")
+        // The user clicks the orb in the middle of the text and is soon done.
+        mac.change {
+            $0.onEvent = { mac, event in
+                guard case .text = event, mac[\.events].count == 1 else { return }
+                mac.change { $0.hasOwnKeyboard = true }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(15))
+                    #expect(mac[\.events].count == 1)
+                    mac.change { $0.hasOwnKeyboard = false }
+                }
+            }
+        }
+        let text = "a text that needs more than one piece"
+        let result = await LiveTaskPilot(mac).tools.act { .type(text, into: .element($0.id("Title"))) }
+        #expect(result.outcome == .done)
+        #expect(mac.typedText == text)
+    }
+
     @Test func typesIntoTheChosenField() async {
         let mac = FakeMac().add("a", field("Title")).add("b", field("Text"))
         mac.setFocus("a")

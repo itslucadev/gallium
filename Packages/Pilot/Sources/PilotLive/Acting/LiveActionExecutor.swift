@@ -28,6 +28,8 @@ struct LiveActionExecutor: ActionExecutor {
         /// Between pieces of typed text, so that slow apps keep up.
         var typing = Duration.milliseconds(12)
         var focus = Duration.milliseconds(600)
+        /// For the user to finish typing to Gallium.
+        var ownKeyboard = Duration.seconds(30)
     }
 
     func perform(_ approved: ApprovedCall, on screen: ScreenView) async throws {
@@ -150,7 +152,7 @@ struct LiveActionExecutor: ActionExecutor {
         for piece in Self.pieces(of: text) {
             try await run.checkpoint()
             // The user or the page may have moved the cursor, in the worst case into a password field.
-            try await checkFocus(expected, in: state, hasTyped: piece.isFirst == false)
+            try await checkFocus(expected, in: state, hasTyped: piece.isFirst == false, run: run)
             guard !run.isStopped else { throw CancellationError() }
             switch piece.content {
             case .text(let text): input.post(.text(text))
@@ -190,7 +192,8 @@ struct LiveActionExecutor: ActionExecutor {
         throw ActionFailure(text: "Not done: the text field did not take the cursor.")
     }
 
-    private func checkFocus(_ expected: ElementFacts?, in state: ScreenState, hasTyped: Bool) async throws {
+    private func checkFocus(_ expected: ElementFacts?, in state: ScreenState, hasTyped: Bool, run: Run) async throws {
+        try await waitForKeyboard(hasTyped: hasTyped, run: run)
         var changed = ActionFailure.changed
         if hasTyped {
             changed = ActionFailure(text: "Stopped in the middle: the cursor moved elsewhere.", isPartial: true)
@@ -198,6 +201,19 @@ struct LiveActionExecutor: ActionExecutor {
         guard let now = await reader.currentFocus(), now.process == state.app?.process, now.facts?.ref == expected?.ref
         else { throw changed }
         if now.facts?.isSecret == true || now.isSecure && now.facts?.isTextEntry != true { throw changed }
+    }
+
+    /// Keys go to the window with the keyboard, not to the app in front. In Gallium's own field they would become a
+    /// request of the user.
+    private func waitForKeyboard(hasTyped: Bool, run: Run) async throws {
+        let deadline = ContinuousClock.now + pace.ownKeyboard
+        while await apps.hasOwnKeyboard() {
+            guard .now < deadline else {
+                throw ActionFailure(text: "Stopped: the user is typing to Gallium.", isPartial: hasTyped)
+            }
+            try await Task.sleep(for: pace.poll)
+            try await run.checkpoint()
+        }
     }
 
     private func press(_ keys: KeyCombo, in state: ScreenState, run: Run) async throws {
@@ -212,7 +228,7 @@ struct LiveActionExecutor: ActionExecutor {
             code = key.code
             if key.needsShift { modifiers.insert(.shift) }
         }
-        try await checkFocus(state.focus, in: state, hasTyped: false)
+        try await checkFocus(state.focus, in: state, hasTyped: false, run: run)
         if keys.key == .named(.return) || keys.key == .named(.space) {
             guard let focus = await reader.currentFocus()?.facts ?? Optional(ElementFacts()),
                 state.focus.map(focus.isSame) ?? (focus.ref == nil),

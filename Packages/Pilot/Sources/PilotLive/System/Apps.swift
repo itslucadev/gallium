@@ -80,6 +80,8 @@ protocol AppControlling: Sendable {
     func installed() async -> [InstalledApp]
     func open(_ app: InstalledApp) async throws
     func open(_ url: URL) async throws
+    /// The user types into a window of Gallium. Its panel takes the keyboard while another app stays in front.
+    func hasOwnKeyboard() async -> Bool
 }
 
 extension [InstalledApp] {
@@ -128,6 +130,8 @@ struct LiveApps: AppControlling {
     }
 
     @MainActor func frontmost() -> RunningApp? { NSWorkspace.shared.frontmostApplication.map(Self.describe) }
+
+    @MainActor func hasOwnKeyboard() -> Bool { NSApp?.keyWindow != nil }
 
     @MainActor func app(for process: pid_t) -> RunningApp? {
         NSRunningApplication(processIdentifier: process).map(Self.describe)

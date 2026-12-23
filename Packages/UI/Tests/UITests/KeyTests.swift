@@ -1,3 +1,4 @@
+import AppKit
 import Core
 import CoreGraphics
 import Foundation
@@ -163,6 +164,13 @@ struct KeyVerdictTests {
         #expect(verdict(try event()) == .agree)
         // On the right side too, and with Caps Lock on.
         #expect(verdict(try event(36, [.maskCommand, .maskAlternate, .maskAlphaShift]), down: [54, 61]) == .agree)
+    }
+
+    @Test func aKeyThatGalliumPressesNeverReachesItsOwnFields() throws {
+        let own = try #require(NSEvent(cgEvent: try event(0, [], pid: Int64(getpid()))))
+        let user = try #require(NSEvent(cgEvent: try event(0, [])))
+        #expect(InputOrigin.isOwnKey(own))
+        #expect(!InputOrigin.isOwnKey(user))
     }
 
     @Test func aPressMadeByAProgramIsDropped() throws {
