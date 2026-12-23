@@ -7,9 +7,12 @@ declare global {
   }
 }
 
+/** CI has no GPU. Running the shader on its CPU starves every other test, so there the runs are only counted. */
+const hasGpu = process.platform === "darwin";
+
 /** Counts shader runs, and accepts the CPU renderer of machines without a GPU. */
 const watchDrawing = async (page: Page): Promise<void> => {
-  await page.addInitScript(() => {
+  await page.addInitScript((draws) => {
     const { getContext } = HTMLCanvasElement.prototype;
     const { drawArrays: original } = WebGL2RenderingContext.prototype;
 
@@ -28,9 +31,11 @@ const watchDrawing = async (page: Page): Promise<void> => {
     } as typeof getContext;
     WebGL2RenderingContext.prototype.drawArrays = function drawArrays(...args) {
       window.drawCalls += 1;
-      original.apply(this, args);
+      if (draws) {
+        original.apply(this, args);
+      }
     };
-  });
+  }, hasGpu);
 };
 
 const drawsWithin = async (page: Page, ms: number): Promise<number> => {

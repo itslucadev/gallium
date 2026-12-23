@@ -42,5 +42,6 @@ export default defineConfig({
     timeout: 60_000,
     url: baseURL,
   },
-  workers: 4,
+  // The CI machine has fewer cores.
+  workers: process.env["CI"] ? 2 : 4,
 });
