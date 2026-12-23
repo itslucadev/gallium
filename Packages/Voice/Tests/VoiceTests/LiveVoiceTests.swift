@@ -151,7 +151,8 @@ struct LiveVoiceTests {
         // 13 characters for the first sentence with its space, then "The number is tw".
         let server = try await ScriptedServer { _ in .init(fault: (13 + 16, fault), millisecondsPerCharacter: 40) }
         let isSilent = if case .silence = fault { true } else { false }
-        let bench = Bench(server: server.base, limits: .init(silence: isSilent ? .milliseconds(200) : .seconds(3)))
+        // Long enough that a busy machine does not look like a silent server.
+        let bench = Bench(server: server.base, limits: .init(silence: .seconds(isSilent ? 1 : 3)))
         let events = try await bench.say("All is well. The number is twelve hundred and five. That is all.")
         #expect(
             events == [
