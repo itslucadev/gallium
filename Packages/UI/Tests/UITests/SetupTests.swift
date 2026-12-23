@@ -71,6 +71,18 @@ struct SetupTests {
         #expect(setup.voiceProvider == .system)
     }
 
+    @Test func aKeyThatCannotBeReadIsNotAMissingOne() {
+        struct LockedSecretStore: SecretStore {
+            func secret(_ name: SecretName) throws -> Secret? { throw CocoaError(.fileReadNoPermission) }
+            func save(_ secret: Secret, as name: SecretName) throws {}
+            func remove(_ name: SecretName) throws {}
+        }
+        let setup = SetupModel(
+            store: store, secrets: LockedSecretStore(), services: FakeSetupServices(), catalog: FakeVoiceCatalog())
+        #expect(setup.savedKeys.contains(.openRouter))
+        #expect(setup.savedKeys.contains(.elevenLabs))
+    }
+
     @Test func aNewAddressNeverGetsTheOldKey() async throws {
         let setup = model()
         setup.address = "https://one.example.com/v1"

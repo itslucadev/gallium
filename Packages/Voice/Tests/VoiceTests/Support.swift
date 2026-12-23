@@ -271,7 +271,13 @@ final class Bench: Sendable {
         let problems = Mutex<[Problem]>([])
         let systemTexts = Mutex<[String]>([])
         let key: Mutex<String?>
+        let isKeyLocked = Mutex(false)
         init(key: String?) { self.key = Mutex(key) }
+
+        func readKey() throws -> String? {
+            if isKeyLocked.withLock({ $0 }) { throw CocoaError(.fileReadNoPermission) }
+            return key.withLock { $0 }
+        }
     }
 
     let output = OfflineOutput()
@@ -283,6 +289,8 @@ final class Bench: Sendable {
     var systemTexts: [String] { notes.systemTexts.withLock { $0 } }
 
     func use(key: String?) { notes.key.withLock { $0 = key } }
+    /// Reading the key fails from now on.
+    func lockKey() { notes.isKeyLocked.withLock { $0 = true } }
 
     /// The system voice is a tone as well, 10 ms for each character, unless it is the real one.
     init(
@@ -307,7 +315,7 @@ final class Bench: Sendable {
             }
         }
         voice = LiveVoice(
-            key: { notes.key.withLock { $0 } }, choice: { choice },
+            key: notes.readKey, choice: { choice },
             report: { problem in notes.problems.withLock { $0.append(problem) } }, output: output ?? self.output,
             elevenLabs: ElevenLabsSpeech(base: server, limits: limits), transport: transport, system: system,
             pauses: pauses)

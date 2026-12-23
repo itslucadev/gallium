@@ -24,6 +24,47 @@ private func temporarySuite() -> String {
     #expect(try JSONDecoder().decode(AppSettings.self, from: old) == expected)
 }
 
+@Test func setupSurvivesARestart() {
+    let suite = temporarySuite()
+    defer { try? FileManager.default.removeItem(atPath: suite + ".plist") }
+    var expected = AppSettings()
+    expected.provider = "custom"
+    expected.model = "some/model"
+    expected.customAddress = URL(string: "http://localhost:1234/v1")
+    expected.voice = "system:anna"
+    expected.listening = "always"
+    expected.isOnboardingFinished = true
+    expected.onboardingStep = "voice"
+    expected.grantedPermissions = [.accessibility, .microphone]
+
+    UserDefaultsSettingsStore(suite: suite).update { [expected] in $0 = expected }
+    #expect(UserDefaultsSettingsStore(suite: suite).current == expected)
+}
+
+@Test func aDamagedFieldDoesNotAffectTheOthers() throws {
+    let damaged = Data(
+        #"""
+        {"switches":{"micOff":true,"voiceOff":false},"talkHotkey":"space","provider":7,"model":"m","customAddress":[],
+        "listening":"always","isOnboardingFinished":"yes","grantedPermissions":["microphone","telepathy"],"new":1}
+        """#.utf8)
+    var expected = AppSettings()
+    expected.switches.micOff = true
+    expected.model = "m"
+    expected.listening = "always"
+    expected.grantedPermissions = [.microphone]
+    #expect(try JSONDecoder().decode(AppSettings.self, from: damaged) == expected)
+}
+
+@Test func settingsThatCannotBeReadAtAllStartFresh() {
+    let suite = temporarySuite()
+    defer { try? FileManager.default.removeItem(atPath: suite + ".plist") }
+    UserDefaults(suiteName: suite)?.set(Data("not json".utf8), forKey: "settings")
+    let store = UserDefaultsSettingsStore(suite: suite)
+    #expect(store.current == AppSettings())
+    store.update { $0.switches.voiceOff = true }
+    #expect(UserDefaultsSettingsStore(suite: suite).current.switches.voiceOff)
+}
+
 @Test func observersGetTheCurrentSettingsAndEveryChange() async {
     let suite = temporarySuite()
     defer { try? FileManager.default.removeItem(atPath: suite + ".plist") }

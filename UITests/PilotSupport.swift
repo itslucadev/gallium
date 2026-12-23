@@ -45,7 +45,7 @@ class PilotTestCase: XCTestCase {
         try JSONEncoder().encode(Script(steps: steps, answer: Self.answer + " [goal reached]")).write(to: file)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         gallium.launchArguments = ["-AppleLanguages", "(en)", "-skipOnboarding", "YES"]
-        if !usesRealModel { gallium.launchArguments += ["-scriptedModel", file.path] }
+        gallium.launchArguments += usesRealModel ? ["-realModel", "YES"] : ["-scriptedModel", file.path]
         gallium.launch()
     }
 

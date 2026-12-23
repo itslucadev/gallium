@@ -1,4 +1,5 @@
 import Core
+import Foundation
 
 /// A global shortcut.
 public struct Hotkey: Sendable, Codable, Equatable {
@@ -23,6 +24,8 @@ public struct Hotkey: Sendable, Codable, Equatable {
 }
 
 /// Everything the user can set, except secrets. A new field needs a default and a line in `init(from:)`.
+///
+/// Choices whose types belong to other modules are kept as plain text, nil until the user chose. `App` translates them.
 public struct AppSettings: Sendable, Codable, Equatable {
     public var switches = Switches()
     /// Control-Option-Space.
@@ -32,15 +35,42 @@ public struct AppSettings: Sendable, Codable, Equatable {
     /// Control-Option-V.
     public var voiceOffHotkey = Hotkey(keyCode: 9, modifiers: [.control, .option])
 
+    /// The main model: which provider, and its name for the model.
+    public var provider: String?
+    public var model: String?
+    /// The own address for a model, also while another provider is chosen.
+    public var customAddress: URL?
+    public var voice: String?
+    /// When the microphone is open. Without a choice only while the talk key is held (ADR 0002).
+    public var listening: String?
+    public var isOnboardingFinished = false
+    /// The step to go on with after a restart.
+    public var onboardingStep: String?
+    /// Seen as granted at some time, so that a revoked one can be named.
+    public var grantedPermissions: Set<Permission> = []
+
     public init() {}
 
-    /// Fields missing in older versions keep their default.
+    /// Fields that are missing, damaged or unknown to this version keep their default and do not affect the others.
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        switches = try values.decodeIfPresent(Switches.self, forKey: .switches) ?? switches
-        talkHotkey = try values.decodeIfPresent(Hotkey.self, forKey: .talkHotkey) ?? talkHotkey
-        micOffHotkey = try values.decodeIfPresent(Hotkey.self, forKey: .micOffHotkey) ?? micOffHotkey
-        voiceOffHotkey = try values.decodeIfPresent(Hotkey.self, forKey: .voiceOffHotkey) ?? voiceOffHotkey
+        func read<Value: Decodable>(_ key: CodingKeys, or fallback: Value) -> Value {
+            (try? values.decodeIfPresent(Value.self, forKey: key)) ?? fallback
+        }
+        switches = read(.switches, or: switches)
+        talkHotkey = read(.talkHotkey, or: talkHotkey)
+        micOffHotkey = read(.micOffHotkey, or: micOffHotkey)
+        voiceOffHotkey = read(.voiceOffHotkey, or: voiceOffHotkey)
+        provider = read(.provider, or: nil)
+        model = read(.model, or: nil)
+        customAddress = read(.customAddress, or: nil)
+        voice = read(.voice, or: nil)
+        listening = read(.listening, or: nil)
+        isOnboardingFinished = read(.isOnboardingFinished, or: false)
+        onboardingStep = read(.onboardingStep, or: nil)
+        // One by one, so that a permission of a newer version does not hide the known ones.
+        let names = read(.grantedPermissions, or: [String]())
+        grantedPermissions = Set(names.compactMap(Permission.init))
     }
 }
 

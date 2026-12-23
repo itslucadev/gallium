@@ -37,7 +37,7 @@ targets:
     type: application
     platform: macOS
     sources:
-      - App
+      - { path: App, excludes: [Tests] }
       - path: Config/Updates.xcstrings
       - path: docs/licenses
         type: folder
@@ -73,6 +73,24 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: true
+  # Tests the composition with fakes. Without a host app, so it opens nothing and can run at any time.
+  GalliumTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [App/Composition, App/Tests]
+    dependencies:
+      - package: Core
+      - { package: Hearing, products: [Hearing, HearingLive] }
+      - { package: Decider, products: [Decider, DeciderLive] }
+      - { package: Models, products: [Models, ModelsLive] }
+      - { package: Pilot, products: [Pilot, PilotLive] }
+      - { package: Voice, products: [Voice, VoiceLive] }
+      - { package: Session, products: [Session, SessionLive] }
+      - package: Store
+      - package: UI
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
 schemes:
   Gallium:
     build:
@@ -81,3 +99,9 @@ schemes:
         GalliumUITests: [test]
     test:
       targets: [GalliumUITests]
+  GalliumTests:
+    build:
+      targets:
+        GalliumTests: [test]
+    test:
+      targets: [GalliumTests]

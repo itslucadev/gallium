@@ -56,6 +56,18 @@ struct LiveVoiceTests {
         #expect(abs(Loudness(samples, sampleRate: 24_000).sound - played) < 5)
     }
 
+    @Test func aKeyThatCannotBeReadIsNamedOnceAndTheSystemVoiceSpeaks() async throws {
+        let bench = Bench(server: nowhere)
+        bench.lockKey()
+        #expect(try await bench.say("Still heard.") == [.started, .spoke("Still heard.")])
+        _ = try await bench.say("Again.")
+        #expect(bench.problems == [.unexpected(detail: "key not readable")])
+        #expect(bench.systemTexts.count == 2)
+        await #expect(throws: Problem.unexpected(detail: "key not readable")) {
+            try await bench.voice.voices(from: .elevenLabs)
+        }
+    }
+
     @Test func sayingNothingIsFine() async throws {
         let server = try await ScriptedServer()
         let bench = Bench(server: server.base)

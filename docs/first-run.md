@@ -1,0 +1,95 @@
+# First run
+
+From a checkout to the first spoken request. Needs an Apple silicon Mac with macOS 26, Xcode 27 and XcodeGen (`brew install xcodegen`).
+
+## 1. Build
+
+Sign with your own certificate once (`Config/Signing.example.xcconfig` says how). Otherwise macOS forgets every permission on each rebuild.
+
+```sh
+xcodegen generate
+xcodebuild build -project Gallium.xcodeproj -scheme Gallium -destination 'platform=macOS,arch=arm64' -derivedDataPath build
+open build/Build/Products/Debug/Gallium.app
+```
+
+Gallium has no Dock icon: it is the orb at the top of the screen and the circle in the menu bar.
+
+## 2. Set up
+
+The window leads through everything; what is skipped can be done later in the settings. After every step it goes on where it stopped, also after a restart.
+
+| Step | What to do |
+| --- | --- |
+| Accessibility, Screen Recording | Click the row and drag Gallium from the panel into the list in System Settings. After Screen Recording use the restart link in the row. |
+| Microphone | Agree to the question of macOS. The speech models (about 510 MB) then download; the pill shows the progress. |
+| System audio | Click the row and agree. macOS does not tell apps whether it is allowed, so the row never gets a tick. Only always-on listening needs it. |
+| Main model | Claude Code or Codex if installed and signed in, otherwise a key for OpenRouter or your own address. |
+| Keys (optional) | OpenRouter for the fast decision model, ElevenLabs for the voice. Both are checked without a charge and kept in the Keychain. |
+| Voice (optional) | Choose a voice, read five sentences aloud. |
+
+## 3. Try it
+
+Type into the pill, in this order:
+
+1. "What can you see on my screen?" - an answer, nothing is clicked.
+2. "Open Safari" - done at once, without the main model.
+3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse: it pauses, and the pill offers to go on.
+4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count.
+5. Any longer task, then Esc twice: everything stops.
+
+Then hold Control-Option-Space, speak, and let go. Always-on listening is off by default (Settings > Listening).
+
+How long each step takes, without any content:
+
+```sh
+/usr/bin/log stream --level debug --predicate 'subsystem == "app.getgallium.Gallium" AND category == "latency"'
+```
+
+The same steps are signposts in Instruments (os_signpost, category "latency").
+
+## 4. Tests
+
+These run at any time. They open nothing and need no key or permission:
+
+```sh
+scripts/check
+xcodebuild test -project Gallium.xcodeproj -scheme GalliumTests -destination 'platform=macOS,arch=arm64' -derivedDataPath build
+```
+
+The UI tests drive the real app, move the pointer and type. Quit Gallium, do step 2 up to Screen Recording, save your work, and leave the Mac alone while they run. macOS asks once whether Xcode may control the Mac.
+
+```sh
+run=test-results/$(date +%F)-app
+mkdir -p $run
+xcodebuild test -project Gallium.xcodeproj -scheme Gallium -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath build -resultBundlePath $run/run.xcresult -only-testing:GalliumUITests/AppRequestTests
+```
+
+Start with `AppRequestTests` as above. Without `-only-testing` all of them run; the `PilotNotesTests` leave notes in Notes. A result bundle is never overwritten, so use a new folder for each run.
+
+In a test run (debug builds only) Gallium keeps its settings in a file of its own, never reads the Keychain, and has a silent voice, no microphone and a prepared main model:
+
+| Argument | Effect |
+| --- | --- |
+| `-skipOnboarding YES` | no onboarding window |
+| `-scriptedModel <path>` | the steps in this JSON file replace the main model |
+| `-realModel YES` | your own Claude Code answers; the only way to the network |
+
+`-AppleLanguages` alone starts a test run as well. So to try another language with your own settings, change it in System Settings.
+
+## 5. Start over
+
+Switch off "Open at Login" in the menu and quit Gallium first. This deletes settings, keys, voiceprints, speech models and permissions:
+
+```sh
+defaults delete app.getgallium.Gallium
+defaults delete app.getgallium.Gallium.tests
+for name in openRouter customAPI elevenLabs; do
+  security delete-generic-password -s app.getgallium.Gallium -a $name
+done
+security delete-generic-password -s app.getgallium.Gallium.voice
+rm -r ~/Library/Application\ Support/Gallium
+tccutil reset All app.getgallium.Gallium
+```
+
+"Not found" only means that there was nothing to delete.

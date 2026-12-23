@@ -148,8 +148,15 @@ public final class LiveVoice: SpeechOutput, VoiceCatalog, PlayedAudioSource {
         switch choice {
         case .system(let id): systemVoice = id
         case .elevenLabs(let voice):
-            // A Keychain that refuses is like no key: the answer matters more.
-            guard let key = try? key(), !key.isEmpty, !isOut(key) else { break }
+            let key: String
+            do {
+                key = try self.key() ?? ""
+            } catch {
+                // The answer matters more, but the user learns why another voice speaks.
+                note(Self.unreadableKey, key: "")
+                break
+            }
+            guard !key.isEmpty, !isOut(key) else { break }
             var retried: Int?
             while true {
                 do {
@@ -232,11 +239,14 @@ public final class LiveVoice: SpeechOutput, VoiceCatalog, PlayedAudioSource {
     ]
 
     private func requireKey() throws -> String {
-        guard let key = try? key(), !key.isEmpty else {
-            throw Problem.notSignedIn(service: ElevenLabsMessages.service)
-        }
-        return key
+        let stored: String?
+        do { stored = try key() } catch { throw Self.unreadableKey }
+        guard let stored, !stored.isEmpty else { throw Problem.notSignedIn(service: ElevenLabsMessages.service) }
+        return stored
     }
+
+    /// Not the same as having no key.
+    private static let unreadableKey = Problem.unexpected(detail: "key not readable")
 
     private func problems<Value: Sendable>(_ work: @Sendable () async throws -> Value) async throws -> Value {
         do { return try await work() } catch {

@@ -17,6 +17,7 @@ Native macOS 26 app (Apple silicon) in Swift: an always-listening voice and scre
 - Needs Xcode 27 and XcodeGen (`brew install xcodegen`). No keys, no account.
 - Fast checks (format lint and unit tests of every package): `scripts/check`. One module: `scripts/check Hearing`. Fix formatting: `xcrun swift-format format -i --recursive Packages App UITests`.
 - App: `xcodegen generate`, then `xcodebuild build -project Gallium.xcodeproj -scheme Gallium -destination 'platform=macOS,arch=arm64' -derivedDataPath build`; it lands in `build/Build/Products/Debug/Gallium.app`. The project is generated from `project.yml`; never commit `*.xcodeproj`.
+- App composition with fakes, opens nothing: `xcodebuild test -project Gallium.xcodeproj -scheme GalliumTests -destination 'platform=macOS,arch=arm64' -derivedDataPath build`. First start and UI tests: `docs/first-run.md`.
 - UI tests drive the real app and move the pointer, so run them only on a free Mac: the same command with `test` and `-resultBundlePath test-results/<date>-<scenario>/run.xcresult`. `build-for-testing` only compiles them, as CI does. Every run keeps its `.xcresult` and a screen recording there, with the command to repeat it.
 - Signing: ad hoc by default, and macOS then forgets permissions on every rebuild. To keep them, copy `Config/Signing.example.xcconfig` to `Config/Signing.local.xcconfig` (git-ignored) and set your team.
 - User-facing copy is localized in English and German from the first string (String Catalog).

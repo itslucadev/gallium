@@ -64,7 +64,11 @@ final class SetupModel {
     }
 
     private func readKeys() {
-        savedKeys = Set(SecretName.allCases.filter { (try? secrets.secret($0)) != nil })
+        savedKeys = Set(
+            SecretName.allCases.filter { name in
+                // One that cannot be read is there. Its check then says what is wrong.
+                do { return try secrets.secret(name) != nil } catch { return true }
+            })
     }
 
     // MARK: Main model
