@@ -11,6 +11,7 @@ public final class UserDefaultsSettingsStore: SettingsStore {
     private static let key = "settings"
     private let suite: String?
     private let state: Mutex<State>
+    private let updating = Mutex(())
 
     /// `suite` separates tests from the real settings; nil is the app's own domain.
     public init(suite: String? = nil) {
@@ -23,14 +24,19 @@ public final class UserDefaultsSettingsStore: SettingsStore {
     public var current: AppSettings { state.withLock { $0.settings } }
 
     public func update(_ change: @Sendable (inout AppSettings) -> Void) {
-        state.withLock { state in
-            let old = state.settings
-            change(&state.settings)
-            guard state.settings != old else { return }
-            if let data = try? JSONEncoder().encode(state.settings) {
+        // One update at a time, so observers see the changes in order.
+        updating.withLock { _ in
+            let (settings, observers, hasChanged) = state.withLock { state in
+                let old = state.settings
+                change(&state.settings)
+                return (state.settings, Array(state.observers.values), state.settings != old)
+            }
+            guard hasChanged else { return }
+            if let data = try? JSONEncoder().encode(settings) {
                 UserDefaults(suiteName: suite)?.set(data, forKey: Self.key)
             }
-            for observer in state.observers.values { observer.yield(state.settings) }
+            // Outside the state lock: waking an observer that is being cancelled waits for its `onTermination`.
+            for observer in observers { observer.yield(settings) }
         }
     }
 

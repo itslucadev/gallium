@@ -58,3 +58,20 @@ private func temporarySuite() -> String {
     }
     #expect(secret.reveal() == "hunter2")
 }
+
+@Test(.timeLimit(.minutes(1))) func updatingWhileObserversComeAndGoDoesNotFreeze() async {
+    let suite = "test.\(UUID().uuidString)"
+    defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+    let store = UserDefaultsSettingsStore(suite: suite)
+    await withTaskGroup(of: Void.self) { group in
+        for _ in 0..<200 {
+            group.addTask {
+                let observer = Task { for await _ in store.changes() {} }
+                store.update { $0.switches.micOff.toggle() }
+                observer.cancel()
+                await observer.value
+            }
+        }
+    }
+    #expect(!store.current.switches.micOff)
+}
