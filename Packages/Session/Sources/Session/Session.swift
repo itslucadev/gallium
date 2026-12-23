@@ -15,6 +15,34 @@ public struct Entry: Sendable, Equatable, Identifiable {
     }
 }
 
+/// Whether Gallium can hear, beside the state.
+public enum HearingStatus: Sendable, Equatable {
+    /// The microphone is released.
+    case off
+    case starting
+    /// Speech models are downloading, from 0 to 1.
+    case preparing(progress: Double)
+    /// Gallium can hear: the microphone is open, or opens with the talk key.
+    case ready
+    case noMicrophone
+    /// Hearing does not work; typed requests do. `micOff(false)` tries again.
+    case failed(Problem)
+}
+
+/// How the last request ended. Nil in the snapshot while one is running or after it failed with a problem.
+public enum RequestOutcome: String, Sendable, CaseIterable {
+    /// Answered, nothing was changed.
+    case answered
+    /// Something was done and its effect was seen.
+    case done
+    /// Something was done, but nobody could see whether it worked. The user should look.
+    case unconfirmed
+    /// The last step was refused by the user or the safety gate, or did not work.
+    case notDone
+    /// The user stopped it.
+    case stopped
+}
+
 /// Everything the UI shows, at one moment.
 public struct SessionSnapshot: Sendable, Equatable {
     public var state: AppState
@@ -26,12 +54,32 @@ public struct SessionSnapshot: Sendable, Equatable {
     public var confirmation: Confirmation?
     /// Set while Gallium waits for an answer to its question; the next request answers it.
     public var question: String?
+    /// Until when the confirmation waits; after that it counts as no.
+    public var answerBy: Date?
+    /// Someone said yes, but it did not count: while Gallium spoke, before anyone could read the question, or too
+    /// briefly to tell whose voice it was. A click counts, or a yes with the talk key held.
+    public var wasYesIgnored: Bool
     /// Sum over the session.
     public var usage: Usage
+    public var hearing: HearingStatus
+    /// Whether the microphone is really in use right now.
+    public var isMicrophoneOpen: Bool
+    /// What is being said right now, not yet accepted as a request.
+    public var heard: String?
+    /// The latest action of the running task.
+    public var step: ToolCall?
+    /// Why Gallium pauses by itself. A call pauses only the microphone, so the state can be another one.
+    public var pauses: Set<PauseReason>
+    public var outcome: RequestOutcome?
+    /// Something the user should know although the request goes on, for example a rejected key. Shown until dismissed.
+    public var notice: Problem?
 
     public init(
         state: AppState = .idle, switches: Switches = Switches(), problem: Problem? = nil, entries: [Entry] = [],
-        confirmation: Confirmation? = nil, question: String? = nil, usage: Usage = Usage()
+        confirmation: Confirmation? = nil, question: String? = nil, answerBy: Date? = nil,
+        wasYesIgnored: Bool = false, usage: Usage = Usage(), hearing: HearingStatus = .off,
+        isMicrophoneOpen: Bool = false, heard: String? = nil, step: ToolCall? = nil, pauses: Set<PauseReason> = [],
+        outcome: RequestOutcome? = nil, notice: Problem? = nil
     ) {
         self.state = state
         self.switches = switches
@@ -39,7 +87,16 @@ public struct SessionSnapshot: Sendable, Equatable {
         self.entries = entries
         self.confirmation = confirmation
         self.question = question
+        self.answerBy = answerBy
+        self.wasYesIgnored = wasYesIgnored
         self.usage = usage
+        self.hearing = hearing
+        self.isMicrophoneOpen = isMicrophoneOpen
+        self.heard = heard
+        self.step = step
+        self.pauses = pauses
+        self.outcome = outcome
+        self.notice = notice
     }
 }
 
@@ -56,6 +113,14 @@ public enum SessionCommand: Sendable, Equatable {
     case stop
     /// Forget the context and start a new conversation.
     case startOver
+    /// The talk hotkey went down or up. What is said meanwhile is meant for Gallium.
+    case talk(Bool)
+    /// Listen although a call is running, until it ends.
+    case listenDuringCall
+    /// Try the request that failed once more.
+    case retry
+    /// Close the notice and the finished or failed request.
+    case dismiss
 }
 
 /// Owns the conversation and the single app state.

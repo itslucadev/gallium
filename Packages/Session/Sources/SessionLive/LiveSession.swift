@@ -1,0 +1,274 @@
+import Core
+import Decider
+import Foundation
+import Session
+
+/// Connects hearing, decision model, main model, pilot and voice, and owns the conversation and the app state.
+///
+/// Everything that happens carries the id of what it belongs to: a request, a piece of speech, a spoken answer. Whatever
+/// arrives for an id that is over is dropped, so late events of a cancelled task change nothing.
+public actor LiveSession: SessionController {
+    let parts: SessionParts
+    let clock: SessionClock
+    let rules: SessionRules
+    let phrases: Phrases
+    let measure: @Sendable (SessionTiming) -> Void
+    nonisolated let broadcast: Broadcast
+
+    var machine: StateMachine
+    var conversation: Conversation
+    var language: Locale.Language
+
+    // Shown to the user.
+    var entries: [Entry] = []
+    var usage = Usage()
+    var pauses: Set<PauseReason> = []
+    var outcome: RequestOutcome?
+    var notice: Problem?
+    var hearingStatus = HearingStatus.off
+    var isMicrophoneOpen = false
+    var heard: String?
+
+    // One part each; the extensions hold the code.
+    var run: Run?
+    /// The request that failed last, until it is dismissed or something new begins.
+    var failed: (request: Request, problem: Problem)?
+    var inquiries: [Inquiry] = []
+    var output = VoiceState()
+    var ears = HearingState()
+    /// The last reading of the screen; there is never more than one at a time.
+    var lastLook: Task<ScreenView?, Never>?
+    /// Whether nothing has worked with the screen since `lastLook` began.
+    var isLookFresh = false
+    /// When Gallium last said or finished something.
+    var lastAnswer: (text: String, at: ContinuousClock.Instant)?
+
+    private var isStarted = false
+    private var dismissal: Task<Void, Never>?
+    /// Set while a voice still reads out the end of a request that must not be shown as done.
+    private var endsQuietly = false
+
+    /// - Parameter measure: Gets the time of every step, never any content.
+    public init(_ parts: SessionParts, measure: @escaping @Sendable (SessionTiming) -> Void = SessionTiming.log) {
+        self.init(parts, clock: .live(), rules: SessionRules(), phrases: Phrases(), measure: measure)
+    }
+
+    init(
+        _ parts: SessionParts, clock: SessionClock, rules: SessionRules, phrases: Phrases,
+        measure: @escaping @Sendable (SessionTiming) -> Void
+    ) {
+        self.parts = parts
+        self.clock = clock
+        self.rules = rules
+        self.phrases = phrases
+        self.measure = measure
+        let switches = parts.settings.current.switches
+        machine = StateMachine(switches: switches)
+        conversation = Conversation(rules: rules)
+        language = Locale.current.language
+        broadcast = Broadcast(SessionSnapshot(switches: switches))
+        parts.contact.connect(self)
+    }
+
+    /// Begins to listen, unless the microphone is off, and follows the settings. Call it once.
+    public func start() async {
+        guard !isStarted else { return }
+        isStarted = true
+        let changes = parts.settings.changes()
+        Task { [weak self] in
+            for await _ in changes {
+                guard let self else { return }
+                await self.adoptSettings()
+            }
+        }
+        let listening = parts.hearing.snapshots()
+        Task { [weak self] in
+            for await snapshot in listening {
+                guard let self else { return }
+                await self.follow(snapshot)
+            }
+        }
+        await updateHearing()
+    }
+
+    // MARK: SessionController
+
+    public nonisolated func snapshots() -> AsyncStream<SessionSnapshot> { broadcast.stream() }
+
+    public func send(_ command: SessionCommand) async {
+        switch command {
+        case .submit(let text): submit(text)
+        case .micOff(let isOff):
+            parts.settings.update { $0.switches.micOff = isOff }
+            await setMicOff(isOff)
+        case .voiceOff(let isOff):
+            parts.settings.update { $0.switches.voiceOff = isOff }
+            setVoiceOff(isOff)
+        case .confirm(let id, let isYes): confirm(id, isYes)
+        // The pilot goes on where it was and says so with an event.
+        case .resume: parts.pilot.resume()
+        case .stop: stop()
+        case .startOver: startOver()
+        case .talk(let isDown):
+            talk(isDown)
+            publish()
+            if ears.talkKeyIsDown == isDown { await parts.hearing.talk(isDown) }
+        case .listenDuringCall: await parts.hearing.listenDuringCall()
+        case .retry: retry()
+        case .dismiss: dismiss()
+        }
+        publish()
+    }
+
+    func report(_ problem: Problem) {
+        notice = problem
+        publish()
+    }
+
+    // MARK: Switches and pauses
+
+    /// The current value counts and not the one of the event, which may be older than the last command.
+    private func adoptSettings() async {
+        let switches = parts.settings.current.switches
+        if switches.voiceOff != machine.switches.voiceOff { setVoiceOff(switches.voiceOff) }
+        if switches.micOff != machine.switches.micOff { await setMicOff(switches.micOff) }
+        publish()
+    }
+
+    private func setMicOff(_ isOff: Bool) async {
+        machine.handle(.micOff(isOff))
+        if isOff { goDeaf() }
+        publish()
+        await updateHearing()
+    }
+
+    private func setVoiceOff(_ isOff: Bool) {
+        if isOff { silence() }
+        machine.handle(.voiceOff(isOff))
+    }
+
+    /// Hearing notices calls and releases the microphone by itself.
+    func setCall(_ isRunning: Bool) {
+        guard isRunning != pauses.contains(.call) else { return }
+        machine.handle(isRunning ? .paused(.call) : .resumed(.call))
+        if isRunning {
+            pauses.insert(.call)
+            forgetSpeech()
+            // The others in the call must not hear Gallium either.
+            silence()
+        } else {
+            pauses.remove(.call)
+        }
+    }
+
+    var mayHear: Bool { isStarted && !machine.switches.micOff }
+    var maySpeak: Bool { !machine.switches.voiceOff && !pauses.contains(.call) }
+
+    // MARK: End of a request
+
+    /// The emergency brake.
+    func stop() {
+        forgetPendingSpeech()
+        if endRun(.stopped) { outcome = .stopped }
+        silence()
+        failed = nil
+        heard = nil
+        dismissal?.cancel()
+        machine.handle(.stopped)
+    }
+
+    private func startOver() {
+        stop()
+        conversation = Conversation(rules: rules)
+        entries = []
+        lastAnswer = nil
+        outcome = nil
+    }
+
+    private func dismiss() {
+        notice = nil
+        guard run == nil else { return }
+        outcome = nil
+        failed = nil
+        machine.handle(.dismissed)
+    }
+
+    /// Shows how a request ended. Only what was answered or confirmed gets the state done.
+    func showEnd(_ outcome: RequestOutcome) {
+        self.outcome = outcome
+        pauses.remove(.takeover)
+        dismissal?.cancel()
+        switch outcome {
+        case .answered, .done:
+            machine.handle(.finished)
+            if !output.isBusy { scheduleDismissal() }
+        case .unconfirmed, .notDone, .stopped:
+            // Without a request there would be no speaking state, so a voice about to begin comes first.
+            endsQuietly = output.isBusy && !output.isAudible
+            if !endsQuietly { endQuietly() }
+        }
+    }
+
+    /// Call it when the voice became audible or silent.
+    func voiceChanged() {
+        if endsQuietly { endQuietly() }
+        if !output.isBusy, machine.state == .done { scheduleDismissal() }
+    }
+
+    func prepareForRequest() {
+        dismissal?.cancel()
+        endsQuietly = false
+        outcome = nil
+        failed = nil
+        heard = nil
+        pauses.remove(.takeover)
+    }
+
+    private func endQuietly() {
+        endsQuietly = false
+        machine.handle(.finished)
+        machine.handle(.dismissed)
+    }
+
+    private func scheduleDismissal() {
+        dismissal?.cancel()
+        dismissal = Task { [clock, rules, weak self] in
+            guard (try? await clock.sleep(rules.doneIsShown)) != nil, !Task.isCancelled else { return }
+            await self?.doneWasShown()
+        }
+    }
+
+    private func doneWasShown() {
+        guard run == nil, machine.state == .done else { return }
+        machine.handle(.dismissed)
+        publish()
+    }
+
+    // MARK: Showing
+
+    func publish() {
+        let inquiry = inquiries.first
+        broadcast.send(
+            SessionSnapshot(
+                state: machine.state, switches: machine.switches, problem: machine.problem, entries: entries,
+                confirmation: inquiry?.confirmation, question: inquiry?.question, answerBy: inquiry?.answerBy,
+                wasYesIgnored: inquiry?.wasYesIgnored ?? false, usage: usage, hearing: hearingStatus,
+                isMicrophoneOpen: isMicrophoneOpen, heard: heard, step: run?.step, pauses: pauses, outcome: outcome,
+                notice: notice))
+    }
+
+    @discardableResult
+    func show(_ text: String, from role: Message.Role) -> UUID {
+        let entry = Entry(role: role, text: text)
+        entries.append(entry)
+        entries.removeFirst(max(0, entries.count - rules.maxEntries))
+        if role == .assistant { lastAnswer = (text, clock.now()) }
+        return entry.id
+    }
+
+    func add(_ more: Usage) {
+        usage.inputTokens += more.inputTokens
+        usage.outputTokens += more.outputTokens
+        if let cost = more.costInUSD { usage.costInUSD = (usage.costInUSD ?? 0) + cost }
+    }
+}

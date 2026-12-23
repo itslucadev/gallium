@@ -18,10 +18,12 @@ public final class FakeSessionController: SessionController {
     public var commands: [SessionCommand] { state.withLock { $0.commands } }
 
     public func show(_ snapshot: SessionSnapshot) {
-        state.withLock { state in
+        let observers = state.withLock { state in
             state.snapshot = snapshot
-            for observer in state.observers.values { observer.yield(snapshot) }
+            return Array(state.observers.values)
         }
+        // Outside the lock: waking an observer that is being cancelled waits for its `onTermination`, which needs it.
+        for observer in observers { observer.yield(snapshot) }
     }
 
     public func snapshots() -> AsyncStream<SessionSnapshot> {

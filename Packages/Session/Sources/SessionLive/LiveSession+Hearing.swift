@@ -1,0 +1,259 @@
+import Core
+import Decider
+import Foundation
+import Hearing
+import Session
+
+/// Someone is speaking.
+struct Speech: Sendable {
+    let id = UUID()
+    /// The first text of it fixes the utterance.
+    var utterance: UUID?
+    /// The confirmation or question this can answer: it was on the screen before the first word.
+    var inquiry: UUID?
+    /// Gallium itself was speaking or had just stopped.
+    let mayBeEcho: Bool
+    /// When Gallium's own voice ended before that.
+    let quietSince: ContinuousClock.Instant?
+    let interruptedVoice: Bool
+    var isHotkey: Bool
+}
+
+struct HearingState {
+    /// Events of any other stream are dropped.
+    var stream: UUID?
+    /// Whether the microphone is or may be open.
+    var isOpen = false
+    /// The last opening or closing; the next one waits for it.
+    var work: Task<Void, Never>?
+    var speech: Speech?
+    var talkKeyIsDown = false
+    /// The key silenced the voice; the speech that follows counts as the interruption.
+    var keyInterruptedVoice = false
+    /// Speech is judged one after the other.
+    var judging: Task<Void, Never>?
+    /// Changes when speech that is still being judged must not start anything any more.
+    var epoch = 0
+    /// The last word to hearing about Gallium's own voice.
+    var told: Task<Void, Never>?
+}
+
+extension LiveSession {
+    // MARK: The microphone
+
+    /// Opens or closes the microphone as needed and returns when it is done.
+    func updateHearing() async {
+        let previous = ears.work
+        let work = Task {
+            await previous?.value
+            await openOrClose()
+        }
+        ears.work = work
+        await work.value
+    }
+
+    private func openOrClose() async {
+        if ears.isOpen, ears.stream == nil {
+            await parts.hearing.stop()
+            ears.isOpen = false
+            hearingStatus = .off
+        }
+        if mayHear, !ears.isOpen {
+            let id = UUID()
+            ears.stream = id
+            ears.isOpen = true
+            hearingStatus = .starting
+            let events = parts.hearing.start()
+            Task { [weak self] in
+                do {
+                    for try await event in events { await self?.handle(event, from: id) }
+                    await self?.hearingEnded(id, nil)
+                } catch {
+                    await self?.hearingEnded(id, error)
+                }
+            }
+        } else if !mayHear {
+            hearingStatus = .off
+        }
+        publish()
+    }
+
+    /// From now on nothing is heard, even before the microphone is closed.
+    func goDeaf() {
+        ears.stream = nil
+        ears.talkKeyIsDown = false
+        forgetSpeech()
+    }
+
+    func forgetSpeech() {
+        ears.speech = nil
+        heard = nil
+        showWhatSpeechHid()
+    }
+
+    func follow(_ listening: ListeningSnapshot) {
+        isMicrophoneOpen = listening.isMicrophoneOpen
+        setCall(listening.pause == .call)
+        if listening.pause == .noMicrophone, hearingStatus == .ready { hearingStatus = .noMicrophone }
+        if listening.pause != .noMicrophone, hearingStatus == .noMicrophone { hearingStatus = .ready }
+        publish()
+    }
+
+    private func hearingEnded(_ id: UUID, _ error: (any Error)?) async {
+        guard ears.stream == id else { return }
+        machine.handle(.speechIgnored)
+        goDeaf()
+        await parts.hearing.stop()
+        // Opened again or switched off meanwhile.
+        guard ears.stream == nil, mayHear else { return }
+        ears.isOpen = false
+        hearingStatus = .failed(error as? Problem ?? .unavailable(service: "microphone"))
+        publish()
+    }
+
+    private func handle(_ event: HearingEvent, from stream: UUID) {
+        guard ears.stream == stream else { return }
+        switch event {
+        case .preparing(let progress): hearingStatus = .preparing(progress: progress)
+        case .ready: hearingStatus = .ready
+        case .speechStarted: speechStarted()
+        case .utterance(let utterance): heard(utterance)
+        case .speechDiscarded: ignoreSpeech(ears.speech?.id)
+        }
+        publish()
+    }
+
+    func talk(_ isDown: Bool) {
+        ears.talkKeyIsDown = isDown && mayHear
+        guard ears.talkKeyIsDown else { return }
+        ears.speech?.isHotkey = true
+        ears.keyInterruptedVoice = output.isBusy
+        interruptVoice()
+        prepareToDecide()
+    }
+
+    // MARK: Speech
+
+    private func speechStarted(canAnswer: Bool = true) {
+        let inquiry = inquiries.first.flatMap { canAnswer && !mayBeEcho && isAnswerable($0) ? $0.id : nil }
+        ears.speech = Speech(
+            inquiry: inquiry, mayBeEcho: mayBeEcho, quietSince: output.endedAt,
+            interruptedVoice: output.isBusy || (ears.talkKeyIsDown && ears.keyInterruptedVoice),
+            isHotkey: ears.talkKeyIsDown)
+        ears.keyInterruptedVoice = false
+        interruptVoice()
+        heard = nil
+        machine.handle(.speechStarted)
+        prepareToDecide()
+    }
+
+    private func prepareToDecide() {
+        Task { [parts] in await parts.decider.prepare() }
+        // Never during a request: a look renumbers the controls the task works with.
+        if run == nil { startLook() }
+    }
+
+    private func heard(_ utterance: Utterance) {
+        if ears.speech == nil || ears.speech?.utterance.map({ $0 != utterance.id }) == true {
+            // Nobody said when this began, so it can not answer anything.
+            speechStarted(canAnswer: false)
+        }
+        ears.speech?.utterance = utterance.id
+        heard = utterance.text
+        guard utterance.isFinal, var speech = ears.speech else { return }
+        ears.speech = nil
+        let text = utterance.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Hearing notices speech a little after it began, so its own measurement is the stricter one.
+        let mayBeEcho =
+            speech.mayBeEcho
+            || isBefore(utterance.began, speech.quietSince.map { $0 + rules.echoTail })
+        if mayBeEcho || !(inquiries.first.map { isAnswerable($0, at: utterance.began) } ?? false) {
+            speech.inquiry = nil
+        }
+        guard !text.isEmpty, !(mayBeEcho && SpokenWords.isEcho(text, of: output.script))
+        else { return ignoreSpeech(speech.id) }
+
+        if let inquiry = inquiries.first, let confirmation = inquiry.confirmation {
+            switch SpokenWords.consent(text, to: confirmation.kind) {
+            case .yes:
+                // With a voice enrolled, it has to be that one.
+                if speech.inquiry == inquiry.id, [.confirmed, .notChecked].contains(utterance.voice) {
+                    answer(inquiry.id, .yes)
+                } else {
+                    inquiries[0].wasYesIgnored = true
+                }
+                return ignoreSpeech(speech.id)
+            case .no:
+                if SpokenWords.isStop(text) { return stop() }
+                answer(inquiry.id, .no)
+                return ignoreSpeech(speech.id)
+            case .unclear:
+                // Counts as no, and may still be a correction.
+                if speech.inquiry == inquiry.id { answer(inquiry.id, .no) }
+            }
+        }
+        if run != nil || output.isBusy || speech.interruptedVoice, SpokenWords.isStop(text) { return stop() }
+
+        let previous = ears.judging
+        let epoch = ears.epoch
+        ears.judging = Task {
+            await previous?.value
+            await judge(text, utterance.language, speech, epoch)
+        }
+    }
+
+    private func isBefore(_ moment: ContinuousClock.Instant?, _ other: ContinuousClock.Instant?) -> Bool {
+        guard let moment, let other else { return false }
+        return moment < other
+    }
+
+    /// Nobody meant Gallium. Shown only if nobody has begun to speak again.
+    private func ignoreSpeech(_ id: UUID?) {
+        guard ears.speech == nil || ears.speech?.id == id else { return }
+        ears.speech = nil
+        heard = nil
+        machine.handle(.speechIgnored)
+        showWhatSpeechHid()
+    }
+
+    /// Speech ends what is shown. If nothing came of it, that still counts.
+    private func showWhatSpeechHid() {
+        if let run {
+            if !pauses.contains(.takeover), [.idle, .paused].contains(machine.state) {
+                machine.handle(.requestAccepted)
+                if run.kind == .task { machine.handle(.taskStarted) }
+            }
+        } else if let failed, machine.problem == nil {
+            machine.handle(.failed(failed.problem))
+        }
+    }
+
+    private func judge(_ text: String, _ spokenIn: Locale.Language?, _ speech: Speech, _ epoch: Int) async {
+        guard ears.epoch == epoch else { return }
+        let isReply = speech.inquiry != nil && speech.inquiry == inquiries.first?.id
+        let origin: RequestOrigin = speech.isHotkey ? .hotkey : isReply ? .reply : .speech
+        // The look began with the first word, unless a task was running then.
+        let screen = run == nil ? await (isLookFresh ? lastLook?.value : look()) : nil
+        let decided = await decide(text, origin: origin, screen: screen)
+        guard ears.epoch == epoch else { return }
+        take(decided.decision)
+
+        if !origin.isExplicit, decided.decision.route == .ignore {
+            ignoreSpeech(speech.id)
+        } else if isReply, let inquiry = inquiries.first, inquiry.id == speech.inquiry, inquiry.question != nil {
+            answer(inquiry.id, .text(text))
+            ignoreSpeech(speech.id)
+        } else {
+            language = spokenIn ?? Phrases.language(of: text, otherwise: language)
+            begin(Request(text: text, origin: origin, language: language), decided)
+        }
+        publish()
+    }
+
+    /// Speech that was not judged yet starts nothing any more.
+    func forgetPendingSpeech() {
+        ears.epoch += 1
+        ears.judging?.cancel()
+        ears.judging = nil
+    }
+}

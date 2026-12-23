@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Session",
+    defaultLocalization: "en",
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "Session", targets: ["Session"]),
@@ -24,8 +25,11 @@ let package = Package(
         .target(
             name: "SessionLive",
             dependencies: ["Session", "Decider", "Hearing", "Models", "Pilot", "Store", "Voice"],
+            resources: [.process("Resources")],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
-        .testTarget(name: "SessionTests", dependencies: ["Session", "SessionLive"]),
+        .testTarget(
+            name: "SessionTests",
+            dependencies: ["Session", "SessionLive", "Decider", "Hearing", "Models", "Pilot", "Store", "Voice"]),
     ]
 )
