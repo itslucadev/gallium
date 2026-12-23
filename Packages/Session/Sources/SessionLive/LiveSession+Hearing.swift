@@ -145,7 +145,7 @@ extension LiveSession {
         ears.speech = Speech(
             inquiry: inquiry, mayBeEcho: mayBeEcho, quietSince: output.endedAt,
             interruptedVoice: output.isBusy || (ears.talkKeyIsDown && ears.keyInterruptedVoice),
-            beganInPause: pauses.contains(.takeover), isHotkey: ears.talkKeyIsDown)
+            beganInPause: canAnswer && pauses.contains(.takeover), isHotkey: ears.talkKeyIsDown)
         ears.keyInterruptedVoice = false
         interruptVoice()
         heard = nil
@@ -205,7 +205,11 @@ extension LiveSession {
         if endsPause(text) {
             // The task goes on without another check. So the user must hold the talk key or be known by voice, and must
             // have seen the pause; a video or Gallium's own voice does not count.
-            if speech.isHotkey || speech.voice == .confirmed, speech.beganInPause, !mayBeEcho { parts.pilot.resume() }
+            if speech.isHotkey || speech.voice == .confirmed, speech.beganInPause, knewOfPause(at: utterance.began),
+                !mayBeEcho
+            {
+                parts.pilot.resume()
+            }
             return ignoreSpeech(speech.id)
         }
 

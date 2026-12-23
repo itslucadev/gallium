@@ -73,6 +73,12 @@ extension LiveSession {
         pauses.contains(.takeover) && inquiries.isEmpty && SpokenWords.isGoOn(text)
     }
 
+    /// Whether the user had the chance to notice the pause before they began to speak. Without a measured start: no.
+    func knewOfPause(at began: ContinuousClock.Instant?) -> Bool {
+        guard let began, let takenOverAt else { return false }
+        return began - takenOverAt >= rules.reactionTime
+    }
+
     func retry() {
         guard run == nil, var request = failed?.request else { return }
         request.kind = .retry
@@ -353,6 +359,7 @@ extension LiveSession {
             markAsTask()
             machine.handle(.paused(.takeover))
             pauses.insert(.takeover)
+            takenOverAt = clock.now()
         case .resumed:
             machine.handle(.resumed(.takeover))
             pauses.remove(.takeover)

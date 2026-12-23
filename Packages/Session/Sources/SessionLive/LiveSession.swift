@@ -23,6 +23,8 @@ public actor LiveSession: SessionController {
     var entries: [Entry] = []
     var usage = Usage()
     var pauses: Set<PauseReason> = []
+    /// When the user last took over the mouse.
+    var takenOverAt: ContinuousClock.Instant?
     var outcome: RequestOutcome?
     var notice: Problem?
     var hearingStatus = HearingStatus.off

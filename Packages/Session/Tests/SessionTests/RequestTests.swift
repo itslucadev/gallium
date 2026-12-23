@@ -748,6 +748,11 @@ import Testing
         await world.shows(.paused)
         await world.type(words)
         #expect(world.pilot.resumes == 1)
+        // Heard after the pause, but begun before anyone could notice it.
+        await world.say(words, began: world.clock.now - .milliseconds(1), voice: .confirmed)
+        await world.say(words, began: world.clock.now, voice: .confirmed)
+        #expect(world.pilot.resumes == 1)
+        world.clock.advance(world.rules.reactionTime)
         await world.say(words, began: world.clock.now, voice: .confirmed)
         #expect(world.pilot.resumes == 2)
         // Anyone, or a video.
@@ -756,7 +761,9 @@ import Testing
         }
         #expect(world.pilot.resumes == 2)
         await world.session.send(.talk(true))
-        await world.say(words)
+        await world.say(words)  // no measured start
+        #expect(world.pilot.resumes == 2)
+        await world.say(words, began: world.clock.now, voice: .notChecked)
         await world.session.send(.talk(false))
         #expect(world.pilot.resumes == 3)
         #expect(!run.isCancelled)
@@ -771,6 +778,7 @@ import Testing
         await world.heardEverything()
         run.send(.paused)
         await world.shows { $0.pauses == [.takeover] }
+        world.clock.advance(world.rules.reactionTime)
         world.hearing.send(
             .utterance(Utterance(text: "continue", isFinal: true, began: world.clock.now, voice: .confirmed)))
         await world.heardEverything()
