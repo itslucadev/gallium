@@ -16,7 +16,12 @@ FluidAudio is built with only its `Diarizer` trait. That leaves out its speech o
 
 ## Models
 
-No model is used yet. A model gets a row here, with the source of its license, before the app downloads it. FluidAudio's own license does not cover the models it can load: its Sortformer model, for example, is under the NVIDIA Open Model License, which Gallium does not use.
+Chosen in ADR 0002. A model gets a row here, with the source of its license, before the app downloads it. FluidAudio's own license does not cover the models it can load: its Sortformer model, for example, is under the NVIDIA Open Model License, which Gallium does not use.
 
 | Model | License | Verified | Used by |
 | --- | --- | --- | --- |
+| Silero VAD | MIT | yes, ADR 0002 | Hearing |
+| Parakeet TDT 0.6B v3 (NVIDIA), Core ML version | CC-BY-4.0, attribution needed | yes, ADR 0002 | Hearing |
+| WeSpeaker ResNet34-LM, Core ML version | CC-BY-4.0, attribution to WeSpeaker, pyannote and Fluid Inference needed | yes, ADR 0002 | Hearing |
+| pyannote segmentation 3.0 | MIT | yes, ADR 0002 | Hearing |
+| LocalVQE 1.3 | Apache-2.0 | yes, ADR 0002 | Hearing |

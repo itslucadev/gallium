@@ -21,6 +21,7 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 - Two independent switches in the pill, the menu bar and as hotkeys:
   - **Mic off**: Gallium hears nothing and releases the microphone.
   - **Voice off**: Gallium answers only as a text overlay (a café, a meeting room).
+- Order after the hearing prototype (ADR 0002): echo cancellation, a level gate, voice detection, voice ID, recognition, addressee check. Always-on stays off by default until its live test passes.
 - The mic pauses automatically during calls. Other apps holding the mic permanently (dictation tools) must not break listening.
 - Speech recognition: Parakeet, on device.
 - Speech output: ElevenLabs by default, system voice as fallback; Fish Audio and OpenRouter voices follow in v0.2.
