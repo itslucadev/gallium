@@ -23,6 +23,11 @@ public enum RequestKind: String, Sendable, CaseIterable {
 /// The fast decision model. Every question throws a `Problem` when the model is missing, slow or failing;
 /// the caller then falls back to the main model, and for risk to asking the user.
 public protocol DecisionModel: Sendable {
+    /// Opens the connection, so that the next question is fast. Call it when speech starts, without waiting for it.
+    func prepare() async
+    /// Every judgement about a request in one question, and what follows from them. A missing, slow or failing model
+    /// gives a careful decision instead of a problem; only cancelling throws.
+    func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision
     /// Is this meant for Gallium? `context` holds the latest messages.
     func isAddressed(_ text: String, context: [Message]) async throws -> Judgement<Bool>
     /// Chat or task?
@@ -33,6 +38,23 @@ public protocol DecisionModel: Sendable {
     func locate(_ target: String, on screen: ScreenView) async throws -> Judgement<ScreenTarget?>
     /// Did the action work?
     func didWork(_ call: ToolCall, before: ScreenView, after: ScreenView) async throws -> Judgement<Bool>
+    /// Did the action do what the user asked for with `request`?
+    func didWork(_ call: ToolCall, for request: String, before: ScreenView, after: ScreenView) async throws
+        -> Judgement<Bool>
     /// Is the action irreversible, and of which kind? Nil means harmless.
     func risk(of call: ToolCall, on screen: ScreenView) async throws -> Judgement<Confirmation.Kind?>
+}
+
+extension DecisionModel {
+    public func prepare() async {}
+
+    public func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision {
+        .undecided(request.origin)
+    }
+
+    public func didWork(
+        _ call: ToolCall, for request: String, before: ScreenView, after: ScreenView
+    ) async throws -> Judgement<Bool> {
+        try await didWork(call, before: before, after: after)
+    }
 }

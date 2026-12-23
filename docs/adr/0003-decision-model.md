@@ -182,3 +182,8 @@ Reading real windows and pressing real controls needs the Accessibility permissi
 ## Sources
 
 Read on 23 December 2026: [OpenRouter: Jev](https://openrouter.ai/docs/guides/community/jev.md), [OpenRouter API schema](https://openrouter.ai/openapi.json), [OpenRouter: zero data retention](https://openrouter.ai/docs/guides/features/zdr.md), [TypeSafe: models and prices](https://docs.typesafe.ai/models.md), [TypeSafe: changelog](https://docs.typesafe.ai/changelog.md), [TypeSafe: confidence](https://docs.typesafe.ai/confidence.md), [TypeSafe: images](https://docs.typesafe.ai/images.md) (still marked as not ready for production).
+
+## Addendum, GAL-13
+
+- A request in one language inside a window in the other ("scroll runter" in an English window) often left `action` unsure: 0 of 6 went direct, 6 of 6 in a German window. When addressee, task and risk are judged but the step is unsure, an exact phrase from the fixed grammar names the step. Risk still decides whether to ask first.
+- Live check of the implementation: 30 decisions, median 212 ms, slowest 698 ms, all routes right.

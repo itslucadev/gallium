@@ -2,6 +2,8 @@ import Core
 
 /// Decision model for tests: gives the prepared answers, and fails like a missing model where there is none.
 public struct FakeDecisionModel: DecisionModel {
+    /// Without one, `decide` answers as if the model were missing.
+    public var decision: Decision?
     public var addressed: Judgement<Bool>?
     public var kind: Judgement<RequestKind>?
     public var directAction: Judgement<ToolCall?>?
@@ -11,6 +13,10 @@ public struct FakeDecisionModel: DecisionModel {
     public var problem = Problem.unavailable(service: "fake")
 
     public init() {}
+
+    public func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision {
+        decision ?? .undecided(request.origin)
+    }
 
     public func isAddressed(_ text: String, context: [Message]) async throws -> Judgement<Bool> {
         try prepared(addressed)

@@ -1,0 +1,319 @@
+import Core
+import Decider
+import Foundation
+import Synchronization
+
+/// The decision model Jev, reached through OpenRouter. See docs/adr/0003-decision-model.md.
+public final class JevDecisionModel: DecisionModel {
+    private struct Memory {
+        /// Hash of a key that was rejected or is used up, with the reason. A new key gets a new chance.
+        var switchedOff: (key: Int, problem: Problem)?
+        /// Not told to the user yet.
+        var notice: Problem?
+        var lastContact: ContinuousClock.Instant?
+        var lastRefresh: ContinuousClock.Instant?
+    }
+
+    private static let service = "OpenRouter"
+    /// The connection was still open after 100 s; before that there is no need to open it again.
+    private static let connectionLasts = Duration.seconds(60)
+    private static let appsLast = Duration.seconds(300)
+
+    private let key: @Sendable () throws -> String?
+    private let catalogue: AppCatalogue
+    private let client: JevClient
+    private let rules: DecisionRules
+    private let questions: Questions
+    private let phrases = PhraseBook()
+    private let report: @Sendable (StepTiming) -> Void
+    private let clock = ContinuousClock()
+    private let memory = Mutex(Memory())
+
+    /// - Parameters:
+    ///   - key: Reads the OpenRouter key for every question, so that a changed key counts at once. Nil without one.
+    ///   - apps: The apps the user can ask for.
+    ///   - report: Gets the time of every step, never any content.
+    public convenience init(
+        key: @escaping @Sendable () throws -> String?,
+        apps: @escaping @Sendable () -> [InstalledApp] = InstalledApp.all,
+        report: @escaping @Sendable (StepTiming) -> Void = StepTiming.log
+    ) {
+        self.init(key: key, apps: apps, report: report, transport: HTTPTransport(), rules: DecisionRules())
+    }
+
+    init(
+        key: @escaping @Sendable () throws -> String?, apps: @escaping @Sendable () -> [InstalledApp],
+        report: @escaping @Sendable (StepTiming) -> Void, transport: any Transport, rules: DecisionRules
+    ) {
+        self.key = key
+        self.report = report
+        self.rules = rules
+        catalogue = AppCatalogue(apps)
+        client = JevClient(transport: transport, rules: rules)
+        questions = Questions(rules: rules)
+    }
+
+    // MARK: Requests
+
+    public func prepare() async {
+        async let apps: Void = refreshApps()
+        await connect()
+        await apps
+    }
+
+    public func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision {
+        guard !request.text.isBlank else { return .undecided(request.origin, notice: takeNotice()) }
+        do {
+            let (answers, options, usage) = try await judge(
+                request.text, lastAnswer: request.lastAnswer, screen: request.screen)
+            var route = rules.route(answers, origin: request.origin, options: options)
+            var source = Decision.Source.model
+            // The model judged addressee, task and risk but is unsure about the step. A fixed phrase leaves no doubt.
+            if [.mainModel, .askFirst(nil)].contains(route),
+                let call = phrases.call(for: request.text, on: request.screen, apps: await catalogue.apps())
+            {
+                route = route == .mainModel ? .act(call) : .askFirst(call)
+                source = .phrases
+            }
+            return Decision(
+                route, source: source, judgements: rules.judgements(answers, options: options), notice: takeNotice(),
+                usage: usage)
+        } catch {
+            guard !Task.isCancelled else { throw CancellationError() }
+            return await decideWithoutModel(request)
+        }
+    }
+
+    public func isAddressed(_ text: String, context: [Message]) async throws -> Judgement<Bool> {
+        rules.isAddressed(try await judge(text, lastAnswer: context.lastAnswer, screen: nil).answers)
+    }
+
+    public func kind(of request: String, context: [Message]) async throws -> Judgement<RequestKind> {
+        rules.kind(try await judge(request, lastAnswer: context.lastAnswer, screen: nil).answers)
+    }
+
+    /// Nil for a risky request too: the main model and its safety gate take over.
+    public func directAction(for request: String, on screen: ScreenView) async throws -> Judgement<ToolCall?> {
+        let (answers, options, _) = try await judge(request, lastAnswer: nil, screen: screen)
+        guard answers.risky <= rules.riskyAbove else { return Judgement(nil, confidence: answers.risky) }
+        return rules.directAction(answers, options: options)
+    }
+
+    /// Fixed phrases act only on requests made on purpose, and click only after a yes, since nobody judged the risk.
+    private func decideWithoutModel(_ request: DecisionRequest) async -> Decision {
+        let notice = takeNotice()
+        guard request.origin != .speech else { return .undecided(request.origin, notice: notice) }
+        let apps = await catalogue.apps()
+        let start = clock.now
+        let call = phrases.call(for: request.text, on: request.screen, apps: apps)
+        timed(.phrases, .decide, since: start, call == nil ? .failed : .answered, attempts: 0)
+        guard let call else { return .undecided(request.origin, notice: notice) }
+        if case .click = call { return Decision(.askFirst(call), source: .phrases, notice: notice) }
+        return Decision(.act(call), source: .phrases, notice: notice)
+    }
+
+    private func judge(
+        _ text: String, lastAnswer: String?, screen: ScreenView?
+    ) async throws -> (answers: RequestAnswers, options: RequestOptions, usage: Usage) {
+        try await ask(.decide) { [questions, rules] apps in
+            let options = RequestOptions(for: text, on: screen, apps: apps, rules: rules)
+            let state = questions.state(
+                of: text, lastAnswer: lastAnswer, screen: screen, options: options, apps: apps)
+            return (try questions.body(state: state, questions: questions.aboutRequest(options)), options)
+        } read: { [questions] reply, options throws(MalformedReply) in
+            (try questions.requestAnswers(reply, options: options), options, reply.usage)
+        }
+    }
+
+    // MARK: Screen and actions
+
+    public func locate(_ target: String, on screen: ScreenView) async throws -> Judgement<ScreenTarget?> {
+        // The list is the only source, so without controls the target is not there.
+        guard !screen.controls.isEmpty else { return Judgement(nil, confidence: 1) }
+        return try await ask(.locate) { [questions, rules] _ in
+            let options = RequestOptions(for: target, on: screen, apps: [], rules: rules)
+            var state = questions.state(of: target, lastAnswer: nil, screen: screen, options: options, apps: [])
+            state = ["target": .string(target), "controls": state["controls"] ?? .array([])]
+            return (try questions.body(state: state, questions: questions.aboutTarget(options)), options)
+        } read: { [rules] reply, options throws(MalformedReply) in
+            let listed = try reply.probability("listed")
+            let choice = try reply.choice("target", from: options.controls.keys)
+            let sureness = min(listed, choice.probability)
+            guard sureness >= rules.targetFrom else { return Judgement(nil, confidence: 1 - sureness) }
+            return Judgement(.element(choice.option), confidence: sureness)
+        }
+    }
+
+    public func didWork(_ call: ToolCall, before: ScreenView, after: ScreenView) async throws -> Judgement<Bool> {
+        try await didWork(call, request: nil, before: before, after: after)
+    }
+
+    public func didWork(
+        _ call: ToolCall, for request: String, before: ScreenView, after: ScreenView
+    ) async throws -> Judgement<Bool> {
+        try await didWork(call, request: request, before: before, after: after)
+    }
+
+    private func didWork(
+        _ call: ToolCall, request: String?, before: ScreenView, after: ScreenView
+    ) async throws -> Judgement<Bool> {
+        switch call {
+        case .look, .ask:
+            return Judgement(true, confidence: 1)
+        case .openApp(let app):
+            let apps = await catalogue.apps()
+            let isInFront = apps.contains {
+                $0.bundleIdentifier == after.frontApp && ($0.names + [$0.bundleIdentifier]).contains(app)
+            }
+            return Judgement(isInFront || after.frontApp == app, confidence: 1)
+        case .scroll:
+            // Something moved or came into view. Without elements nobody can tell, so it is not confirmed.
+            let isKnown = !before.elements.isEmpty && !after.elements.isEmpty
+            return Judgement(isKnown && before.elements != after.elements, confidence: isKnown ? 1 : 0)
+        case .click, .type, .press, .openURL:
+            // Without a name for the target there is nothing to compare, so it is not confirmed.
+            guard let step = questions.step(call, on: before) else { return Judgement(false, confidence: 0) }
+            return try await ask(.check) { [questions] apps in
+                let state = questions.state(of: step, for: request, before: before, after: after, apps: apps)
+                return (try questions.body(state: state, questions: questions.aboutResult()), ())
+            } read: { [rules] reply, _ throws(MalformedReply) in
+                Judgement(try reply.probability("worked"), atLeast: rules.workedFrom)
+            }
+        }
+    }
+
+    public func risk(of call: ToolCall, on screen: ScreenView) async throws -> Judgement<Confirmation.Kind?> {
+        switch call {
+        case .look, .ask, .scroll, .openApp:
+            return Judgement(nil, confidence: 1)
+        case .click, .type, .press, .openURL:
+            // Nobody knows what is there, so it may be anything.
+            guard let step = questions.step(call, on: screen) else { return Judgement(.other, confidence: 1) }
+            return try await ask(.risk) { [questions] apps in
+                let state = questions.state(of: step, on: screen, apps: apps)
+                return (try questions.body(state: state, questions: questions.aboutRisk()), ())
+            } read: { [rules] reply, _ throws(MalformedReply) in
+                let risky = try reply.probability("risky")
+                let kind = try reply.choice("kind", from: Confirmation.Kind.allCases.map(\.rawValue))
+                guard risky > rules.riskyAbove else { return Judgement(nil, confidence: 1 - risky) }
+                return Judgement(Confirmation.Kind(rawValue: kind.option) ?? .other, confidence: risky)
+            }
+        }
+    }
+
+    // MARK: Asking
+
+    /// Builds a question, asks it and reads the reply. Throws a `Problem` if there is no usable answer.
+    private func ask<Context, Answer>(
+        _ purpose: StepTiming.Purpose,
+        build: ([InstalledApp]) throws -> (Data, Context),
+        read: (Reply, Context) throws(MalformedReply) -> Answer
+    ) async throws -> Answer {
+        let key = try usableKey()
+        var start = clock.now
+        let (body, context) = try build(await catalogue.apps())
+        timed(.build, purpose, since: start, .answered, attempts: 0)
+
+        start = clock.now
+        let outcome = await client.ask(body, key: key)
+        do {
+            let reply = try outcome.result.get()
+            let answer = try read(reply, context)
+            memory.withLock { $0.lastContact = clock.now }
+            timed(.ask, purpose, since: start, .answered, attempts: outcome.attempts)
+            return answer
+        } catch {
+            let failure = error as? JevClient.Failure ?? .malformed
+            let ending: StepTiming.Outcome = Task.isCancelled ? .cancelled : .init(failure)
+            timed(.ask, purpose, since: start, ending, attempts: outcome.attempts)
+            try Task.checkCancellation()
+            throw remember(failure, key: key)
+        }
+    }
+
+    private func usableKey() throws(Problem) -> String {
+        guard let key = try? key(), !key.isBlank else { throw .notSignedIn(service: Self.service) }
+        if let off = memory.withLock({ $0.switchedOff }), off.key == key.hashValue { throw off.problem }
+        return key
+    }
+
+    /// Switches the model off if the key is of no use any more.
+    private func remember(_ failure: JevClient.Failure, key: String) -> Problem {
+        let problem: Problem =
+            switch failure {
+            case .rejectedKey: .invalidKey(service: Self.service)
+            case .usedUp: .usageLimit(service: Self.service)
+            case .offline: .offline
+            case .tooSlow, .failed, .malformed: .unavailable(service: Self.service)
+            }
+        guard failure.isFinal else { return problem }
+        memory.withLock {
+            // Two questions can fail at the same time; the user hears of it once.
+            guard $0.switchedOff?.key != key.hashValue else { return }
+            $0.switchedOff = (key.hashValue, problem)
+            $0.notice = problem
+        }
+        return problem
+    }
+
+    private func takeNotice() -> Problem? {
+        memory.withLock {
+            defer { $0.notice = nil }
+            return $0.notice
+        }
+    }
+
+    // MARK: Getting ready
+
+    private func connect() async {
+        let start = clock.now
+        guard let key = try? usableKey(),
+            memory.withLock({ $0.lastContact.map { start - $0 > Self.connectionLasts } ?? true })
+        else { return }
+        let isOpen = await client.connect(key: key)
+        if isOpen { memory.withLock { $0.lastContact = clock.now } }
+        timed(.connect, .prepare, since: start, isOpen ? .answered : .failed, attempts: 1)
+    }
+
+    private func refreshApps() async {
+        let now = clock.now
+        let isDue = memory.withLock {
+            guard $0.lastRefresh.map({ now - $0 > Self.appsLast }) ?? true else { return false }
+            $0.lastRefresh = now
+            return true
+        }
+        if isDue { await catalogue.refresh() }
+    }
+
+    private func timed(
+        _ step: StepTiming.Step, _ purpose: StepTiming.Purpose, since start: ContinuousClock.Instant,
+        _ outcome: StepTiming.Outcome, attempts: Int
+    ) {
+        report(
+            StepTiming(
+                step: step, purpose: purpose, duration: clock.now - start, outcome: outcome, attempts: attempts))
+    }
+}
+
+extension StepTiming.Outcome {
+    init(_ failure: JevClient.Failure) {
+        self =
+            switch failure {
+            case .tooSlow: .tooSlow
+            case .offline: .offline
+            case .failed: .failed
+            case .malformed: .malformed
+            case .rejectedKey: .rejectedKey
+            case .usedUp: .usedUp
+            }
+    }
+}
+
+extension [Message] {
+    /// What Gallium said last.
+    fileprivate var lastAnswer: String? {
+        guard let message = last(where: { $0.role == .assistant }) else { return nil }
+        let texts = message.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }
+        return texts.isEmpty ? nil : texts.joined(separator: " ")
+    }
+}
