@@ -38,7 +38,7 @@ public final class LiveTaskPilot: TaskPilot {
         limits: GatedToolbox.Limits = GatedToolbox.Limits(),
         pace: LiveActionExecutor.Pace = LiveActionExecutor.Pace(), grace: Duration = .seconds(1)
     ) {
-        let reader = LiveScreenReader(access: access, capture: capture, apps: apps)
+        let reader = LiveScreenReader(access: access, capture: capture, apps: apps, ownApp: ownApp)
         let executor = LiveActionExecutor(reader: reader, input: input, apps: apps, pointer: pointer, pace: pace)
         core = GatedToolbox(
             reader: reader, executor: executor, apps: apps, contact: contact, judge: judge, ownApp: ownApp,

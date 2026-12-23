@@ -159,6 +159,7 @@ final class GatedToolbox: Sendable {
         }
 
         state.imprint = shown?.imprint
+        run.beginActing()
         do {
             try await executor.perform(ApprovedCall(call), action, in: state, run: run)
         } catch let failure as ActionFailure where failure.isPartial {
@@ -205,7 +206,10 @@ final class GatedToolbox: Sendable {
         if let ownApp {
             var apps = [action.target?.app, action.app?.bundleIdentifier]
             if case .openApp = call {} else if case .openURL = call {} else { apps.append(state.app?.bundleIdentifier) }
-            if apps.contains(ownApp) { throw ActionFailure(text: "Not done: this belongs to Gallium itself.") }
+            if apps.contains(ownApp) {
+                throw ActionFailure(
+                    text: "Not done: this belongs to Gallium itself. To use another app, open it first.")
+            }
         }
         if case .openApp = call, action.app == nil, gate.verdict(for: action, in: state) == .allow {
             throw ActionFailure(text: "There is no app with exactly this name, or more than one. Try its full name.")

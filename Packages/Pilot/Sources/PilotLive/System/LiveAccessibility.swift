@@ -30,6 +30,9 @@ struct LiveAccessibility: AccessibilityAccess {
 
     func node(_ ref: NodeRef) -> AXNode? {
         guard let element = element(ref) else { return nil }
+        // Accessibility answers for the own process on the calling thread, but AppKit only works on the main thread.
+        // It is enough to know whose element it is: Gallium's own windows are off limits.
+        if process(of: ref) == getpid() { return AXNode(role: "AXUnknown") }
         var list: CFArray?
         let error = AXUIElementCopyMultipleAttributeValues(element, Self.attributes as CFArray, [], &list)
         guard error == .success, let list = list as? [AnyObject], list.count == Self.attributes.count else {
@@ -85,6 +88,24 @@ struct LiveAccessibility: AccessibilityAccess {
     }
 
     func element(at point: CGPoint) -> NodeRef? {
+        // See `node`. Only there, since the main thread should not wait for other apps.
+        if Self.ownWindowCovers(point), !Thread.isMainThread {
+            return DispatchQueue.main.sync { Self.anyElement(at: point) }
+        }
+        return Self.anyElement(at: point)
+    }
+
+    private static func ownWindowCovers(_ point: CGPoint) -> Bool {
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
+        return windows.contains { window in
+            guard window[kCGWindowOwnerPID] as? pid_t == getpid(), let bounds = window[kCGWindowBounds],
+                let frame = CGRect(dictionaryRepresentation: bounds as! CFDictionary)
+            else { return false }
+            return frame.contains(point)
+        }
+    }
+
+    private static func anyElement(at point: CGPoint) -> NodeRef? {
         var element: AXUIElement?
         let system = AXUIElementCreateSystemWide()
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &element) == .success else {

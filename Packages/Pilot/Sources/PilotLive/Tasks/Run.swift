@@ -8,6 +8,8 @@ final class Run: Sendable {
     private struct State {
         var isStopped = false
         var isPaused = false
+        /// Before the first action there is nothing to take over: the mouse belongs to the user.
+        var hasActed = false
         /// Above zero while Gallium waits for the user, who then needs the mouse.
         var userTurns = 0
         var ignoresMouseUntil: ContinuousClock.Instant
@@ -89,12 +91,21 @@ final class Run: Sendable {
 
     func removeStopHandler(_ id: UUID) { state.withLock { _ = $0.stopHandlers.removeValue(forKey: id) } }
 
+    /// Gallium is about to use the Mac. From now on the user's mouse means taking over.
+    func beginActing() {
+        state.withLock { state in
+            guard !state.hasActed else { return }
+            state.hasActed = true
+            state.ignoresMouseUntil = .now + grace
+        }
+    }
+
     /// The user moved the mouse.
     func takeOver() {
         let pauses = state.withLock { state in
-            guard !state.isStopped, !state.isPaused, state.userTurns == 0, .now >= state.ignoresMouseUntil else {
-                return false
-            }
+            guard state.hasActed, !state.isStopped, !state.isPaused, state.userTurns == 0,
+                .now >= state.ignoresMouseUntil
+            else { return false }
             state.isPaused = true
             return true
         }

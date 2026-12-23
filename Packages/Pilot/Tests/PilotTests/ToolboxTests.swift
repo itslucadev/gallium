@@ -305,6 +305,9 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(await tools.act { _ in .click(.point(CGPoint(x: 325, y: 310)), .single) }.outcome == .failed)
         mac.change { $0.front = 9 }
         #expect(await tools.act { _ in .press("return") }.outcome == .failed)
+        // Reading its own windows would touch AppKit away from the main thread, and the user means what is behind them.
+        let own = await tools.run(.look).screen
+        #expect(own?.elements.isEmpty == true && own?.frontApp == nil && own?.image != nil)
         #expect(mac[\.pressed].isEmpty && mac[\.events].isEmpty && user.confirmations.isEmpty)
     }
 

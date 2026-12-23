@@ -16,6 +16,8 @@ actor LiveScreenReader: ScreenReader {
     private let access: any AccessibilityAccess
     private let capture: any ScreenCapturing
     private let apps: any AppControlling
+    /// Gallium itself. Its windows are neither read nor in the picture.
+    private let ownApp: String?
     private let elements: ElementReader
     /// Ids stay the same while an element exists and are never given to another one, so an old id cannot hit a new
     /// button.
@@ -24,10 +26,12 @@ actor LiveScreenReader: ScreenReader {
     private var menus: (process: pid_t, shortcuts: [KeyCombo: String])?
     private(set) var last: ScreenState?
 
-    init(access: any AccessibilityAccess, capture: any ScreenCapturing, apps: any AppControlling) {
+    init(access: any AccessibilityAccess, capture: any ScreenCapturing, apps: any AppControlling, ownApp: String? = nil)
+    {
         self.access = access
         self.capture = capture
         self.apps = apps
+        self.ownApp = ownApp
         elements = ElementReader(access: access)
     }
 
@@ -42,10 +46,11 @@ actor LiveScreenReader: ScreenReader {
         state.app = await apps.frontmost()
         state.isSecureInputActive = access.isSecureInputActive
         let showsSecrets = KnownApps.contains(KnownApps.secrets, state.app?.bundleIdentifier)
+        let isOwn = ownApp != nil && state.app?.bundleIdentifier == ownApp
         var found: [Found] = []
         var title: String?
         var windowFrame: CGRect?
-        if let app = state.app, !showsSecrets {
+        if let app = state.app, !showsSecrets, !isOwn {
             let root = access.application(app.process)
             let node = access.node(root)
             state.window = node?.focusedWindow
@@ -93,7 +98,8 @@ actor LiveScreenReader: ScreenReader {
         }
         ids = newIDs
         state.view = ScreenView(
-            frontApp: state.app?.bundleIdentifier, windowTitle: title.map { ElementReader.clean($0, limit: 200) },
+            frontApp: isOwn ? nil : state.app?.bundleIdentifier,
+            windowTitle: title.map { ElementReader.clean($0, limit: 200) },
             elements: list, image: image)
         last = state
         return state
