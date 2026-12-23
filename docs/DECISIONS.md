@@ -28,14 +28,14 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 ## Models and cost
 
 1. **Fast decision model ("System 1")**: TypeSafe Jev does simple actions itself (open an app, click a named button, scroll), routes the rest, and judges addressee and risk.
-2. **Main model**: any provider, default Claude Haiku 5.5 through Claude Code. Two routes: installed agents on the user's own sign-in (Claude Code, Codex, any ACP agent such as Antigravity, Cursor and OpenCode, and Pi), or an API key for OpenRouter or any OpenAI-compatible address. Agents run unmodified with their own loop and get Gallium's tools as a local MCP server; the safety gate sits inside those tools, and the agents' own shell, file and web tools stay off. Harder or stuck jobs may escalate to a bigger model.
+2. **Main model**: any provider, default Claude Haiku 5.5 through Claude Code. Two routes: installed agents on the user's own sign-in (Claude Code, Codex, any ACP agent such as Antigravity, Cursor and OpenCode, and Pi), or an API key for OpenRouter or any OpenAI-compatible address. Agents run unmodified with their own loop and get only Gallium's tools, through a local MCP server or the agent's own tool interface (ADR 0004); the safety gate sits inside those tools, and the agents' own shell, file and web tools stay off. Harder or stuck jobs may escalate to a bigger model.
 3. **Local**: an MLX provider for a fully offline mode (v0.2).
 - Safety gate in code, not only in the prompt: sending, buying, paying and deleting need confirmation, and no answer counts as no.
 - Passwords: Gallium never types them; at a login it hands over to the user. Password manager support is deferred.
 
 ## Onboarding
 
-- First launch: the orb greets, then permissions with drag-the-app-into-the-list panels (PermissionFlow) for Accessibility and Screen Recording, system prompts for Microphone and Speech Recognition, voice enrollment, then model access (an installed agent or an API key) and optional Jev and voice keys.
+- First launch: the orb greets, then permissions with drag-the-app-into-the-list panels (PermissionFlow) for Accessibility and Screen Recording, system prompts for Microphone and System Audio, voice enrollment, then model access (an installed agent or an API key) and optional Jev and voice keys.
 
 ## Scope
 
