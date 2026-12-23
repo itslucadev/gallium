@@ -149,8 +149,10 @@ struct LiveVoiceTests {
     ])
     func theSystemVoiceGoesOnAtTheSameWord(fault: ScriptedServer.Fault, problem: Problem) async throws {
         // 13 characters for the first sentence with its space, then "The number is tw".
-        let server = try await ScriptedServer { _ in .init(fault: (13 + 16, fault), millisecondsPerCharacter: 40) }
         let isSilent = if case .silence = fault { true } else { false }
+        // Silence has to be noticed long before "tw" is heard, or the word is rightly said again in full.
+        let pace = isSilent ? 120 : 40
+        let server = try await ScriptedServer { _ in .init(fault: (13 + 16, fault), millisecondsPerCharacter: pace) }
         // Long enough that a busy machine does not look like a silent server.
         let bench = Bench(server: server.base, limits: .init(silence: .seconds(isSilent ? 1 : 3)))
         let events = try await bench.say("All is well. The number is twelve hundred and five. That is all.")
@@ -162,7 +164,7 @@ struct LiveVoiceTests {
         #expect(bench.systemTexts == ["twelve hundred and five.", "That is all."])
         #expect(bench.problems == [problem])
         // Every character once: "tw" was taken back.
-        let expected = (13 + 14) * 40 + bench.systemTexts.joined().count * 10
+        let expected = (13 + 14) * pace + bench.systemTexts.joined().count * 10
         let extra = Loudness(bench.output.recording).sound - Double(expected)
         #expect(abs(extra) < 15, "\(extra) ms too much")
     }
