@@ -8,5 +8,15 @@
 	<string>Gallium listens to what you say. Your speech is recognized on this Mac.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Gallium compares the sound your Mac plays with the microphone, so that it never reacts to itself or to a video.</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/itslucadev/gallium/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
 </dict>
 </plist>

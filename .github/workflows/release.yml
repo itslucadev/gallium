@@ -1,0 +1,108 @@
+name: Release
+
+# Only a version tag starts this. No pull request can: it has no such trigger, and the secrets belong to the
+# environment "release", which accepts only version tags and waits for approval. Setup: docs/release.md.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  # Compiles the app and its dependencies, far away from every secret.
+  build:
+    name: Build
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only release what is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - run: scripts/check
+      - run: brew install xcodegen
+      - run: scripts/release/release build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: dist/Gallium-unsigned.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job with secrets. It cannot write to the repository and runs nothing from the build.
+  sign:
+    name: Sign and notarize
+    needs: build
+    runs-on: xcode-27
+    timeout-minutes: 150
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+          path: dist
+      - name: Create the temporary keychain
+        run: scripts/release/ci-keychain create
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+          NOTARY_KEY: ${{ secrets.NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          RELEASE_KEYCHAIN: ${{ runner.temp }}/release.keychain-db
+      - run: scripts/release/release sign
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          RELEASE_KEYCHAIN: ${{ runner.temp }}/release.keychain-db
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+      - name: Delete the temporary keychain
+        if: always()
+        run: scripts/release/ci-keychain delete
+        env:
+          RELEASE_KEYCHAIN: ${{ runner.temp }}/release.keychain-db
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: |
+            dist/Gallium.dmg
+            dist/appcast.xml
+            dist/Gallium.en.md
+            dist/Gallium.de.md
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job that may write to the repository. It has no signing secrets.
+  publish:
+    name: Publish
+    needs: sign
+    runs-on: xcode-27
+    timeout-minutes: 15
+    permissions:
+      contents: write # creates the GitHub Release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed
+          path: dist
+      - run: scripts/release/release publish
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,89 @@
+#!/bin/zsh
+# Dry run of a release and an update, without keys, network or Apple: signs the build ad hoc as an old and a new
+# version, serves the new one on this Mac and lets Sparkle update the old one in a temporary folder. Also checks that
+# changed or wrongly signed updates are refused. Opens no app; besides dist/ only empty cache folders of Sparkle stay.
+# usage: scripts/release/test-update      after: ADHOC=1 scripts/release/release build
+set -euo pipefail
+cd ${0:A:h}/../..
+fail() { print -u2 -r -- "FAILED: $*"; exit 1; }
+app_id=app.getgallium.Gallium
+port=${PORT:-8765}
+work=$(mktemp -d)
+server=
+cleanup() {
+  [[ -z $server ]] || kill $server 2>/dev/null || true
+  rm -rf $work
+  # The only setting Sparkle writes outside of the temporary folder.
+  defaults delete $app_id SULastCheckTime 2> /dev/null || true
+}
+trap cleanup EXIT
+export ADHOC=1 DOWNLOAD_PREFIX=http://localhost:$port
+
+# Throwaway key, never in a keychain: "private public", as Sparkle expects them.
+new_key() {
+  swift - <<'SWIFT'
+import CryptoKit
+let key = Curve25519.Signing.PrivateKey()
+print(key.rawRepresentation.base64EncodedString(), key.publicKey.rawRepresentation.base64EncodedString())
+SWIFT
+}
+read -r private public <<< $(new_key)
+read -r other_private other_public <<< $(new_key)
+
+# Sparkle's own command-line updater, built from the source of the pinned package.
+sparkle_source=build/release/SourcePackages/checkouts/Sparkle
+frameworks=build/release/Build/Products/Release
+clang -fobjc-arc -w -DSPU_OBJC_DIRECT= -DSPU_OBJC_DIRECT_MEMBERS= -F $frameworks -framework Sparkle -framework AppKit -Wl,-rpath,$PWD/$frameworks \
+  -sectcreate __TEXT __info_plist scripts/release/test-update.plist \
+  -I $sparkle_source/sparkle-cli $sparkle_source/sparkle-cli/*.m -o $work/updater
+
+cp dist/Gallium-unsigned.zip $work/original.zip
+# Makes dist/ a signed release of the given version.
+release_as() {
+  rm -rf $work/edit
+  ditto -x -k $work/original.zip $work/edit
+  local info=$work/edit/Gallium.app/Contents/Info.plist
+  plutil -replace CFBundleShortVersionString -string $1 $info
+  plutil -replace CFBundleVersion -string $1 $info
+  plutil -replace SUPublicEDKey -string $public $info
+  ditto -c -k --keepParent $work/edit/Gallium.app dist/Gallium-unsigned.zip
+  SPARKLE_PRIVATE_KEY=$2 scripts/release/release sign
+}
+installed_version() { plutil -extract CFBundleShortVersionString raw -o - $work/installed/Gallium.app/Contents/Info.plist; }
+update() {
+  # Sparkle's installer outlives a refused update for a moment, and the next one would try to continue it.
+  while pgrep -qf "Autoupdate $app_id "; do sleep 0.2; done
+  CFFIXED_USER_HOME=$work/home $work/updater $work/installed/Gallium.app --check-immediately --verbose --user-agent-name "Gallium test" \
+    --feed-url http://localhost:$port/appcast.xml
+}
+refused() {
+  if update > $work/log 2>&1; then cat $work/log; fail "$1 was accepted"; fi
+  [[ $(installed_version) == 0.0.1 ]] || fail "$1 was installed"
+  print "passed: $1 is refused ($(grep -i -m1 error $work/log || tail -1 $work/log))"
+}
+
+release_as 0.0.1 $private > $work/log 2>&1 || { cat $work/log; fail "signing the old version"; }
+mkdir -p $work/installed $work/feed $work/home/Library/{Caches,Preferences}
+ditto dist/Gallium.app $work/installed/Gallium.app
+
+if release_as 0.0.2 $other_private > $work/log 2>&1; then fail "a release signed with the wrong update key was accepted"; fi
+print "passed: the release stops when the update key does not match the app"
+
+release_as 0.0.2 $private
+cp $work/original.zip dist/Gallium-unsigned.zip
+cp dist/{Gallium.dmg,appcast.xml,Gallium.en.md,Gallium.de.md} $work/feed
+python3 -m http.server $port --bind localhost --directory $work/feed > /dev/null 2>&1 &
+server=$!
+curl --silent --fail --retry 20 --retry-connrefused --retry-delay 1 --output /dev/null $DOWNLOAD_PREFIX/appcast.xml
+
+sed -i '' 's/0\.0\.2/0.0.3/g' $work/feed/appcast.xml
+refused "a changed feed"
+cp dist/appcast.xml $work/feed
+printf 'x' >> $work/feed/Gallium.dmg
+refused "a changed download"
+cp dist/Gallium.dmg $work/feed
+
+update > $work/log 2>&1 || { cat $work/log; fail "the update"; }
+[[ $(installed_version) == 0.0.2 ]] || { cat $work/log; fail "still version $(installed_version)"; }
+scripts/release/verify $work/installed/Gallium.app
+print "passed: 0.0.1 updated itself to 0.0.2"

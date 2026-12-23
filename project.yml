@@ -14,7 +14,8 @@ settings:
     SWIFT_VERSION: "6.0"
     ARCHS: arm64
     MARKETING_VERSION: 0.1.0
-    CURRENT_PROJECT_VERSION: 1
+    # Updates compare this number, so it is the version itself and cannot be forgotten.
+    CURRENT_PROJECT_VERSION: $(MARKETING_VERSION)
     SWIFT_TREAT_WARNINGS_AS_ERRORS: true
   configs:
     # An ad hoc signed app with the hardened runtime cannot load Sparkle, so only releases use it.
@@ -37,6 +38,7 @@ targets:
     platform: macOS
     sources:
       - App
+      - path: Config/Updates.xcstrings
       - path: docs/licenses
         type: folder
         buildPhase: resources
@@ -60,6 +62,8 @@ targets:
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Gallium
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        # Public half of the update key, see docs/release.md. While it is empty the app has no updates.
+        SPARKLE_PUBLIC_ED_KEY: ""
   GalliumUITests:
     type: bundle.ui-testing
     platform: macOS
