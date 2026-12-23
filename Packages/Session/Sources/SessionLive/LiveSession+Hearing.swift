@@ -17,6 +17,10 @@ struct Speech: Sendable {
     let quietSince: ContinuousClock.Instant?
     let interruptedVoice: Bool
     var isHotkey: Bool
+    var voice = VoiceMatch.notChecked
+
+    /// With a voice enrolled, only that one can answer, or whoever holds the talk key.
+    var mayAnswer: Bool { voice == .confirmed || voice == .notChecked }
 }
 
 struct HearingState {
@@ -162,6 +166,7 @@ extension LiveSession {
         heard = utterance.text
         guard utterance.isFinal, var speech = ears.speech else { return }
         ears.speech = nil
+        speech.voice = utterance.voice
         let text = utterance.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // Hearing notices speech a little after it began, so its own measurement is the stricter one.
         let mayBeEcho =
@@ -176,8 +181,7 @@ extension LiveSession {
         if let inquiry = inquiries.first, let confirmation = inquiry.confirmation {
             switch SpokenWords.consent(text, to: confirmation.kind) {
             case .yes:
-                // With a voice enrolled, it has to be that one.
-                if speech.inquiry == inquiry.id, [.confirmed, .notChecked].contains(utterance.voice) {
+                if speech.inquiry == inquiry.id, speech.mayAnswer {
                     answer(inquiry.id, .yes)
                 } else {
                     inquiries[0].wasYesIgnored = true
@@ -193,6 +197,8 @@ extension LiveSession {
             }
         }
         if run != nil || output.isBusy || speech.interruptedVoice, SpokenWords.isStop(text) { return stop() }
+        // Anyone may say no or stop, but someone else gives no orders.
+        guard speech.voice != .rejected, !leavesQuestionOpen(speech) else { return ignoreSpeech(speech.id) }
 
         let previous = ears.judging
         let epoch = ears.epoch
@@ -200,6 +206,14 @@ extension LiveSession {
             await previous?.value
             await judge(text, utterance.language, speech, epoch)
         }
+    }
+
+    /// Whether a question is open and the voice is not good enough for it. Then the speech is no correction either, or
+    /// it would answer the question in a roundabout way.
+    private func leavesQuestionOpen(_ speech: Speech) -> Bool {
+        guard inquiries.first?.question != nil, !speech.mayAnswer else { return false }
+        inquiries[0].wasAnswerIgnored = true
+        return true
     }
 
     private func isBefore(_ moment: ContinuousClock.Instant?, _ other: ContinuousClock.Instant?) -> Bool {
@@ -238,7 +252,8 @@ extension LiveSession {
         guard ears.epoch == epoch else { return }
         take(decided.decision)
 
-        if !origin.isExplicit, decided.decision.route == .ignore {
+        // The question may have appeared meanwhile.
+        if leavesQuestionOpen(speech) || (!origin.isExplicit && decided.decision.route == .ignore) {
             ignoreSpeech(speech.id)
         } else if isReply, let inquiry = inquiries.first, inquiry.id == speech.inquiry, inquiry.question != nil {
             answer(inquiry.id, .text(text))

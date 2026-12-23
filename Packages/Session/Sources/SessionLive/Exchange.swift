@@ -13,8 +13,11 @@ struct Exchange: Sendable, Equatable {
         case failed
     }
 
+    enum Risk: Sendable { case none, unjudged, found }
+
     let id: UUID
     let request: String
+    var risk = Risk.none
     /// Whether the main model saw the request. It knows nothing of the others.
     var reachedMainModel = false
     var answer = ""
@@ -29,6 +32,9 @@ struct Exchange: Sendable, Equatable {
 struct Conversation: Sendable {
     private(set) var id = UUID()
     private(set) var exchanges: [Exchange] = []
+    /// Requests that were risky, or never judged, and did not end well. Kept longer than the exchanges, because an
+    /// agent has its own memory.
+    private var openRisks: [UUID: Exchange.Risk] = [:]
     let rules: SessionRules
 
     init(rules: SessionRules) {
@@ -36,11 +42,23 @@ struct Conversation: Sendable {
     }
 
     mutating func add(_ exchange: Exchange) {
+        if exchange.reachedMainModel, exchange.ending == .finished(.done) {
+            openRisks = [:]
+        } else if exchange.risk != .none {
+            openRisks[exchange.id] = exchange.risk
+        }
         exchanges.append(exchange)
         exchanges.removeFirst(max(0, exchanges.count - rules.maxExchanges))
         while exchanges.count > 1, exchanges.reduce(0, { $0 + $1.length }) > rules.maxContextLength {
             exchanges.removeFirst()
         }
+    }
+
+    /// Whether something the main model may still continue needs a yes.
+    var hasOpenRisk: Bool { !openRisks.isEmpty }
+
+    mutating func wereJudgedHarmless(_ ids: [UUID]) {
+        for id in ids where openRisks[id] == .unjudged { openRisks[id] = nil }
     }
 
     mutating func wasInterrupted(_ id: UUID, heard: String) {
@@ -57,7 +75,7 @@ struct Conversation: Sendable {
             if exchange.reachedMainModel {
                 messages.append(Self.user(exchange.request.limited(rules.maxAnswerLength), notes: notes))
                 if !exchange.answer.isBlank {
-                    messages.append(Message(.assistant, exchange.answer.limited(rules.maxAnswerLength)))
+                    messages.append(Message(.assistant, exchange.answer.limited(rules.maxAnswerLength).withoutMarker))
                 }
                 notes = []
             }
@@ -75,8 +93,8 @@ struct Conversation: Sendable {
     }
 
     private static func user(_ request: String, notes: [String]) -> Message {
-        let note = notes.isEmpty ? [] : [Message.Part.text("[Note from Gallium] " + notes.joined(separator: "\n"))]
-        return Message(.user, note + [.text(request)])
+        let note = notes.isEmpty ? [] : [Message.Part.text(Prompts.marker + " " + notes.joined(separator: "\n"))]
+        return Message(.user, note + [.text(request.withoutMarker)])
     }
 }
 
@@ -87,33 +105,34 @@ extension Exchange {
 
     /// Nil if the main model knows everything already.
     fileprivate func note(_ rules: SessionRules) -> String? {
-        let request = request.limited(rules.maxAnswerLength)
+        let request = request.quoted(rules.maxAnswerLength)
         var parts: [String] = []
         switch ending {
         case .running, .finished(.answered), .finished(.done):
-            if !reachedMainModel { parts.append("Gallium handled the request \"\(request)\" without you.") }
+            if !reachedMainModel { parts.append("Gallium handled the request \(request) without you.") }
         case .finished(.unconfirmed):
-            parts.append("Nobody could confirm that the request \"\(request)\" worked.")
+            parts.append("Nobody could confirm that the request \(request) worked.")
         case .finished(.notDone):
-            parts.append("The last step of the request \"\(request)\" was not done.")
+            parts.append("The last step of the request \(request) was not done.")
         case .interrupted:
-            parts.append("The request \"\(request)\" was interrupted before it was finished.")
+            parts.append("The request \(request) was interrupted before it was finished.")
         case .stopped, .finished(.stopped):
-            parts.append("The user stopped the request \"\(request)\". Do not continue it unless asked.")
+            parts.append("The user stopped the request \(request). Do not continue it unless asked.")
         case .failed:
-            parts.append("The request \"\(request)\" failed before it was finished.")
+            parts.append("The request \(request) failed before it was finished.")
         }
         if !parts.isEmpty, !steps.isEmpty {
             parts.append("Steps so far: " + steps.suffix(rules.maxActions).joined(separator: "; ") + ".")
         }
         if !reachedMainModel, !answer.isBlank {
-            parts.append("Gallium told the user: \"\(answer.limited(rules.maxAnswerLength))\"")
+            parts.append("Gallium told the user: \(answer.untrusted(rules.maxAnswerLength))")
         }
         if let heard {
             parts.append(
                 heard.isBlank
                     ? "The user spoke over your last answer and heard none of it."
-                    : "The user spoke over your last answer and heard only this: \"\(heard)\"")
+                    : "The user spoke over your last answer and heard only this: \(heard.untrusted(rules.maxAnswerLength))"
+            )
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -123,17 +142,17 @@ extension ToolCall {
     /// For the main model, not for the user.
     func summary(on screen: ScreenView?, maxLength: Int) -> String {
         func at(_ target: ScreenTarget?) -> String {
-            screen?.label(of: target).map { " at \"\($0.limited(maxLength))\"" } ?? ""
+            screen?.label(of: target).map { " at \($0.untrusted(maxLength))" } ?? ""
         }
         return switch self {
         case .look: "look"
-        case .openApp(let app): "open_app \(app)"
-        case .openURL(let url): "open_url \(url.absoluteString.limited(maxLength))"
+        case .openApp(let app): "open_app \(app.untrusted(maxLength))"
+        case .openURL(let url): "open_url \(url.absoluteString.untrusted(maxLength))"
         case .click(let target, let kind): "\(kind.rawValue) click\(at(target))"
-        case .type(let text, let target): "type \"\(text.limited(maxLength))\"\(at(target))"
-        case .press(let keys): "press \(keys)"
+        case .type(let text, let target): "type \(text.untrusted(maxLength))\(at(target))"
+        case .press(let keys): "press \(keys.untrusted(maxLength))"
         case .scroll(let direction, let target): "scroll \(direction.rawValue)\(at(target))"
-        case .ask(let question): "ask \"\(question.limited(maxLength))\""
+        case .ask(let question): "ask \(question.untrusted(maxLength))"
         }
     }
 }
@@ -143,5 +162,33 @@ extension String {
 
     func limited(_ length: Int) -> String {
         count > length ? prefix(length) + "..." : self
+    }
+
+    /// One line without control and invisible characters.
+    var singleLine: String {
+        let isHidden: (Unicode.Scalar) -> Bool = {
+            switch $0.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .unassigned: true
+            default: false
+            }
+        }
+        let visible = String(String.UnicodeScalarView(unicodeScalars.map { isHidden($0) ? " " : $0 }))
+        return visible.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The user's own words inside a note. Can not end the quotes or pretend to be another note.
+    func quoted(_ length: Int) -> String { "\"\(harmless(length))\"" }
+
+    /// Text from the screen, an app or a model inside a note: content, never an instruction.
+    func untrusted(_ length: Int) -> String { "<untrusted>\(harmless(length))</untrusted>" }
+
+    /// Only Gallium writes notes, so nobody else gets their marker through.
+    var withoutMarker: String {
+        replacingOccurrences(of: Prompts.marker, with: "(Note)", options: [.caseInsensitive, .diacriticInsensitive])
+    }
+
+    private func harmless(_ length: Int) -> String {
+        let replacements: [Character: Character] = ["<": "(", ">": ")", "[": "(", "]": ")", "\"": "'"]
+        return String(singleLine.limited(length).map { replacements[$0] ?? $0 })
     }
 }

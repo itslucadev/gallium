@@ -22,7 +22,7 @@ import Testing
         spoken.send(.started)
         await world.shows(.speaking)
         run.send(.text("warm."))
-        run.finish()
+        run.finish(as: .answered)
         await until { spoken.isComplete }
         #expect(spoken.text == "Es wird warm.")
         await world.shows { $0.outcome == .answered }
@@ -38,7 +38,7 @@ import Testing
         await world.type("hello there")
         let run = await world.run(1)
         run.send(.text("Hello."))
-        run.finish()
+        run.finish(as: .answered)
         await world.shows(.done)
         #expect(world.lines.last == "Hello.")
         #expect(world.voice.spoken.isEmpty)
@@ -54,7 +54,7 @@ import Testing
         await world.session.send(.voiceOff(true))
         await until { world.voice.stops == 1 }
         run.send(.text("Two."))
-        run.finish()
+        run.finish(as: .answered)
         await world.shows(.done)
         #expect(world.lines.last == "One. Two.")
         #expect(world.voice.spoken.count == 1)
@@ -68,7 +68,7 @@ import Testing
         run.send(.text("Hello."))
         await world.spoken(1).finish(.usageLimit(service: "voice"))
         await world.shows { $0.notice == .usageLimit(service: "voice") }
-        run.finish()
+        run.finish(as: .answered)
         await world.shows(.done)
         #expect(world.lines.last == "Hello.")
     }
@@ -77,7 +77,7 @@ import Testing
         let world = await World(voiceOff: false)
         let run = await world.startTask()
         run.send(.acted(.press("cmd+n"), ToolResult(.done)))
-        run.finish()
+        run.finish(as: .notReached(.unverified))
         let spoken = await world.spoken(1)
         await until { spoken.isComplete }
         #expect(world.now.state == .working)
@@ -96,7 +96,7 @@ import Testing
         await world.type("tell me about copper")
         let first = await world.run(1)
         first.send(.text("Copper is a metal. It conducts well."))
-        first.finish()
+        first.finish(as: .answered)
         let spoken = await world.spoken(1)
         spoken.send(.started)
         spoken.send(.spoke("Copper is a metal."))
@@ -111,7 +111,7 @@ import Testing
         let second = await world.run(2)
         #expect(second.turn.conversation == first.turn.conversation)
         #expect(second.turn.messages.count == 3)
-        #expect(second.lastMessage.contains("heard only this: \"Copper is a metal.\""))
+        #expect(second.lastMessage.contains("heard only this: <untrusted>Copper is a metal.</untrusted>"))
         #expect(second.lastMessage.hasSuffix("and what about silver?"))
     }
 
@@ -128,7 +128,7 @@ import Testing
         await world.heardEverything()
         #expect(world.now.state == .thinking)
         run.send(.text("Two."))
-        run.finish()
+        run.finish(as: .answered)
         await world.shows(.done)
         #expect(!run.isCancelled)
         #expect(world.lines.last == "One. Two.")
@@ -147,7 +147,7 @@ import Testing
         await world.shows(.listening)
         await world.session.send(.micOff(true))
         #expect(world.now.state == .thinking)
-        run.finish()
+        run.finish(as: .answered)
         await world.shows(.done)
     }
 
@@ -315,7 +315,7 @@ import Testing
         await world.type("hello there")
         let run = await world.run(1)
         run.send(.text("Hello."))
-        run.finish()
+        run.finish(as: .answered)
         await world.shows(.done)
         #expect(world.voice.spoken.isEmpty, "the others in the call hear nothing")
         await world.session.send(.listenDuringCall)
@@ -355,7 +355,7 @@ import Testing
         await world.type("tell me about copper")
         let run = await world.run(1)
         run.send(.text("Copper."))
-        run.finish()
+        run.finish(as: .answered)
         await world.spoken(1).send(.started)
         await world.shows { $0.state == .speaking && $0.outcome == .answered }
         await world.session.send(.talk(true))
@@ -446,7 +446,7 @@ import Testing
         await world.say("What is copper used for?")
         let question = await world.run(1)
         question.send(.text("Mostly for cables. Also for roofs."))
-        question.finish()
+        question.finish(as: .answered)
         let answer = await world.spoken(1)
         answer.send(.started)
         answer.send(.spoke("Mostly for cables."))
@@ -457,7 +457,7 @@ import Testing
         let followUp = await world.run(2)
         #expect(followUp.lastMessage.hasSuffix("Shorter, please"))
         followUp.send(.text("Cables."))
-        followUp.finish()
+        followUp.finish(as: .answered)
         let short = await world.spoken(2)
         short.send(.started)
         await until { short.isComplete }
@@ -472,7 +472,7 @@ import Testing
         task.send(.acted(openNotes, ToolResult(.done, screen: mail)))
         await world.shows(.working)
         task.send(.text("The note says cables."))
-        task.finish()
+        task.finish(as: .reached)
         let report = await world.spoken(3)
         await until { report.isComplete }
         #expect(report.text == "The note says cables.")

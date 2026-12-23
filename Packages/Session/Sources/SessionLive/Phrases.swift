@@ -13,7 +13,7 @@ struct Phrases: Sendable {
         case .openApp(let app): text("did.openApp", in: language, appName(app))
         case .openURL(let url): text("did.openURL", in: language, url.host() ?? url.absoluteString)
         case .click(let target, _):
-            screen?.label(of: target).map { text("did.click", in: language, $0) }
+            screen?.label(of: target).map { text("did.click", in: language, $0.singleLine.limited(80)) }
                 ?? text("did.clickUnnamed", in: language)
         case .scroll: text("did.scroll", in: language)
         case .type: text("did.type", in: language)
@@ -23,7 +23,7 @@ struct Phrases: Sendable {
     }
 
     func question(for confirmation: Confirmation, in language: Locale.Language) -> String {
-        text("confirm.\(confirmation.kind.rawValue)", in: language, confirmation.target)
+        text("confirm.\(confirmation.kind.rawValue)", in: language, confirmation.target.singleLine)
     }
 
     func text(_ key: String, in language: Locale.Language, _ arguments: String...) -> String {

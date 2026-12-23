@@ -81,6 +81,13 @@ public actor LiveSession: SessionController {
                 await self.adoptSettings()
             }
         }
+        let brakes = parts.emergencyStops()
+        Task { [weak self] in
+            for await _ in brakes {
+                guard let self else { return }
+                await self.brake()
+            }
+        }
         let listening = parts.hearing.snapshots()
         Task { [weak self] in
             for await snapshot in listening {
@@ -177,6 +184,13 @@ public actor LiveSession: SessionController {
         machine.handle(.stopped)
     }
 
+    /// The keys were pressed somewhere on the Mac. With nothing to stop they were meant for another app.
+    private func brake() {
+        guard run != nil || output.isBusy || machine.state == .listening else { return }
+        stop()
+        publish()
+    }
+
     private func startOver() {
         stop()
         conversation = Conversation(rules: rules)
@@ -252,7 +266,8 @@ public actor LiveSession: SessionController {
             SessionSnapshot(
                 state: machine.state, switches: machine.switches, problem: machine.problem, entries: entries,
                 confirmation: inquiry?.confirmation, question: inquiry?.question, answerBy: inquiry?.answerBy,
-                wasYesIgnored: inquiry?.wasYesIgnored ?? false, usage: usage, hearing: hearingStatus,
+                wasYesIgnored: inquiry?.wasYesIgnored ?? false,
+                wasAnswerIgnored: inquiry?.wasAnswerIgnored ?? false, usage: usage, hearing: hearingStatus,
                 isMicrophoneOpen: isMicrophoneOpen, heard: heard, step: run?.step, pauses: pauses, outcome: outcome,
                 notice: notice))
     }

@@ -141,10 +141,16 @@ final class TestPilot: TaskPilot {
         let scope: UUID?
         fileprivate let events: AsyncThrowingStream<PilotEvent, any Error>.Continuation
         fileprivate let ended: Flag
+        fileprivate let onEnd: @Sendable (TaskEnd) -> Void
 
         var isCancelled: Bool { ended.isSet }
         func send(_ events: PilotEvent...) { for event in events { self.events.yield(event) } }
+        /// Without saying how the task ended, or with the error as the result.
         func finish(_ problem: (any Error)? = nil) { events.finish(throwing: problem) }
+        func finish(as end: TaskEnd) {
+            onEnd(end)
+            events.finish()
+        }
         /// Everything the main model reads in the last message.
         var lastMessage: String { turn.messages.last.map(text) ?? "" }
     }
@@ -185,11 +191,17 @@ final class TestPilot: TaskPilot {
     func run(
         _ turn: Turn, on route: ModelRoute, caution: Caution
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
+        run(turn, on: route, caution: caution) { _ in }
+    }
+    func run(
+        _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
+    ) -> AsyncThrowingStream<PilotEvent, any Error> {
         let (stream, continuation) = AsyncThrowingStream<PilotEvent, any Error>.makeStream()
         let ended = Flag()
         continuation.onTermination = { if case .cancelled = $0 { ended.set() } }
         let run = Run(
-            turn: turn, route: route, caution: caution, scope: RunScope.run, events: continuation, ended: ended)
+            turn: turn, route: route, caution: caution, scope: RunScope.run, events: continuation, ended: ended,
+            onEnd: onEnd)
         state.withLock { $0.runs.append(run) }
         return stream
     }
@@ -263,6 +275,7 @@ func text(_ message: Message) -> String {
 /// A session with everything around it replaced.
 final class World: Sendable {
     let hearing = TestHearing()
+    let brakes = AsyncStream<Void>.makeStream()
     let decider = TestDecider()
     let pilot = TestPilot()
     let voice = TestVoice()
@@ -283,6 +296,7 @@ final class World: Sendable {
         session = LiveSession(
             SessionParts(
                 hearing: hearing, decider: decider, pilot: pilot, voice: voice, settings: settings, contact: contact,
+                emergencyStops: { [brakes] in brakes.stream },
                 mainModel: {
                     if let problem = box.problem { throw problem }
                     return MainModel(route: .agent(box.agent), name: "test")

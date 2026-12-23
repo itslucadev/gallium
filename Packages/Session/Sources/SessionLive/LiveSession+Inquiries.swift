@@ -21,6 +21,7 @@ struct Inquiry {
     var shownAt: ContinuousClock.Instant?
     var answerBy: Date?
     var wasYesIgnored = false
+    var wasAnswerIgnored = false
     var timer: Task<Void, Never>?
 
     var confirmation: Confirmation? { if case .confirmation(let it) = subject { it } else { nil } }
@@ -41,7 +42,7 @@ extension LiveSession {
         guard let asking = askingRun, !question.isBlank else { return nil }
         guard case .text(let answer) = await put(.question(question)), run?.id == asking, !Task.isCancelled
         else { return nil }
-        run?.exchange.steps.append("the user answered \"\(answer)\"")
+        run?.exchange.steps.append("the user answered \(answer.quoted(rules.maxTypedLength))")
         return answer
     }
 
@@ -84,7 +85,7 @@ extension LiveSession {
             show(question, from: .assistant)
             // The answer goes on below the question.
             self.run?.entry = nil
-            self.run?.exchange.steps.append("asked \"\(question)\"")
+            self.run?.exchange.steps.append("asked \(question.untrusted(rules.maxTypedLength))")
             speak(question, for: run.id, in: run.request.language)
         }
         flushVoice()

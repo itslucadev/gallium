@@ -59,6 +59,9 @@ public struct SessionSnapshot: Sendable, Equatable {
     /// Someone said yes, but it did not count: while Gallium spoke, before anyone could read the question, or too
     /// briefly to tell whose voice it was. A click counts, or a yes with the talk key held.
     public var wasYesIgnored: Bool
+    /// Someone spoke while the question was open, but too briefly to tell whose voice it was. Typing counts, a longer
+    /// sentence, or an answer with the talk key held.
+    public var wasAnswerIgnored: Bool
     /// Sum over the session.
     public var usage: Usage
     public var hearing: HearingStatus
@@ -77,7 +80,8 @@ public struct SessionSnapshot: Sendable, Equatable {
     public init(
         state: AppState = .idle, switches: Switches = Switches(), problem: Problem? = nil, entries: [Entry] = [],
         confirmation: Confirmation? = nil, question: String? = nil, answerBy: Date? = nil,
-        wasYesIgnored: Bool = false, usage: Usage = Usage(), hearing: HearingStatus = .off,
+        wasYesIgnored: Bool = false, wasAnswerIgnored: Bool = false, usage: Usage = Usage(),
+        hearing: HearingStatus = .off,
         isMicrophoneOpen: Bool = false, heard: String? = nil, step: ToolCall? = nil, pauses: Set<PauseReason> = [],
         outcome: RequestOutcome? = nil, notice: Problem? = nil
     ) {
@@ -89,6 +93,7 @@ public struct SessionSnapshot: Sendable, Equatable {
         self.question = question
         self.answerBy = answerBy
         self.wasYesIgnored = wasYesIgnored
+        self.wasAnswerIgnored = wasAnswerIgnored
         self.usage = usage
         self.hearing = hearing
         self.isMicrophoneOpen = isMicrophoneOpen

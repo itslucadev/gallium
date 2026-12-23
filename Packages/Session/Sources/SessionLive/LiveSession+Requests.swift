@@ -4,6 +4,7 @@ import Foundation
 import Models
 import Pilot
 import Session
+import Synchronization
 
 /// Something the user wants, typed or spoken.
 struct Request: Sendable {
@@ -35,8 +36,12 @@ struct Run {
     var mustConfirm: Bool
     /// Continues a task that was interrupted.
     let continues: Bool
+    /// Interrupted requests it continues whose risk nobody has judged yet. They are judged together with this one.
+    let unjudged: [Exchange]
+    var isJudged = false
     var exchange: Exchange
-    var evidence = Evidence()
+    /// How the last action ended.
+    var lastAction: ToolResult.Outcome?
     var step: ToolCall?
     /// The line that grows with the answer.
     var entry: UUID?
@@ -47,31 +52,6 @@ struct Run {
 
     /// The decision model does not say which kind of risk it sees.
     var caution: Caution { mustConfirm ? .mustConfirm(.other) : .standard }
-}
-
-/// What is known about whether the actions of a task worked.
-struct Evidence: Sendable {
-    private(set) var last: ToolResult.Outcome?
-    private var wasSeen = false
-
-    /// An effect was seen if the screen was read after the last action.
-    mutating func record(_ call: ToolCall, _ result: ToolResult) {
-        switch call {
-        case .ask: break
-        case .look: if result.outcome == .done { wasSeen = true }
-        default:
-            last = result.outcome
-            wasSeen = result.screen != nil
-        }
-    }
-
-    var outcome: RequestOutcome {
-        switch last {
-        case nil: .answered
-        case .done: wasSeen ? .done : .unconfirmed
-        case .refused, .failed: .notDone
-        }
-    }
 }
 
 extension LiveSession {
@@ -96,6 +76,8 @@ extension LiveSession {
     /// Accepts a request. It takes the place of a running one, which stops at once; a task is continued, not lost.
     func begin(_ request: Request, _ decided: Decided? = nil) {
         let continuesTask = run.map { $0.kind != .chat } ?? false
+        var unjudged: [Exchange] = []
+        if let run, continuesTask, !run.isJudged || !run.unjudged.isEmpty { unjudged = run.unjudged + [run.exchange] }
         let mustConfirm = request.isRisky || (continuesTask && run?.mustConfirm == true)
         endRun(.interrupted)
         silence()
@@ -109,7 +91,7 @@ extension LiveSession {
         let id = UUID()
         run = Run(
             id: id, request: request, start: clock.now(), mustConfirm: mustConfirm, continues: continuesTask,
-            exchange: Exchange(id: id, request: request.text))
+            unjudged: unjudged, exchange: Exchange(id: id, request: request.text))
         run?.task = Task {
             await RunScope.$run.withValue(id) { await work(on: id, decided) }
         }
@@ -121,6 +103,7 @@ extension LiveSession {
     func endRun(_ ending: Exchange.Ending) -> Bool {
         guard var run else { return false }
         run.exchange.ending = ending
+        if run.kind != .chat { run.exchange.risk = run.mustConfirm ? .found : run.isJudged ? .none : .unjudged }
         // First, so that whatever the cancelled task still sends or asks finds nothing.
         self.run = nil
         isLookFresh = false
@@ -163,13 +146,15 @@ extension LiveSession {
     // MARK: The path of every request
 
     private func work(on id: UUID, _ given: Decided?) async {
-        guard let request = run?.request, isCurrent(id) else { return }
+        guard let request = run?.request, let unjudged = run?.unjudged, isCurrent(id) else { return }
 
         let decided: Decided
-        if let given {
+        if let given, unjudged.isEmpty {
             decided = given
         } else {
-            decided = await decide(request.text, origin: request.origin, screen: look())
+            // A correction such as "only the old ones" is harmless only without what it corrects.
+            let text = (unjudged.map(\.request) + [request.text]).joined(separator: "\n")
+            decided = await decide(text, origin: request.origin, screen: look())
             guard isCurrent(id) else { return }
             take(decided.decision)
         }
@@ -182,7 +167,16 @@ extension LiveSession {
         var route = decided.decision.route
         if case .act(let call) = route, !isStillThere(call, decided.screen, newest) { route = .mainModel }
         if case .askFirst(let call?) = route, !isStillThere(call, decided.screen, newest) { route = .askFirst(nil) }
-        if case .askFirst = route { self.run?.mustConfirm = true }
+        self.run?.isJudged = true
+        // The route says nothing about risk if the request looks like a question.
+        let isRisky = decided.decision.judgements?.isRisky.answer
+        if case .askFirst = route {
+            self.run?.mustConfirm = true
+        } else if isRisky == true {
+            self.run?.mustConfirm = true
+        } else if isRisky == false {
+            conversation.wereJudgedHarmless(unjudged.map(\.id))
+        }
 
         if run.continues { return await askMainModel(id, for: .task) }
         switch route {
@@ -271,8 +265,11 @@ extension LiveSession {
     // MARK: The main model
 
     private func askMainModel(_ id: UUID, for kind: Run.Kind, note: String? = nil) async {
-        guard isCurrent(id), let current = run else { return }
+        guard isCurrent(id) else { return }
         run?.kind = kind
+        // The model reads about unfinished requests and may continue them, also after a plain "go on".
+        if kind != .chat, conversation.hasOpenRisk { run?.mustConfirm = true }
+        guard let current = run else { return }
         if kind == .task { markAsTask() }
         publish()
 
@@ -282,7 +279,7 @@ extension LiveSession {
         case .retry: notes.append(Prompts.retry)
         }
         if kind == .chat { notes.append(Prompts.question) }
-        if current.mustConfirm { notes.append(Prompts.risky) }
+        if kind != .chat, current.mustConfirm { notes.append(Prompts.risky) }
         if let note { notes.append(note) }
 
         do {
@@ -292,15 +289,17 @@ extension LiveSession {
                 conversation: conversation.id, instructions: Prompts.instructions,
                 messages: conversation.messages(for: current.request.text, notes: notes), model: model.name)
             run?.exchange.reachedMainModel = true
+            let taskEnd = Mutex<TaskEnd?>(nil)
             let events = parts.pilot.run(
-                turn, on: kind == .chat ? model.route.lookingOnly : model.route, caution: current.caution)
+                turn, on: kind == .chat ? model.route.lookingOnly : model.route, caution: current.caution
+            ) { end in taskEnd.withLock { $0 = end } }
             for try await event in events {
                 guard isCurrent(id) else { return }
                 handle(event)
                 publish()
             }
             guard isCurrent(id) else { return }
-            conclude(id, as: run?.evidence.outcome ?? .unconfirmed)
+            conclude(id, taskEnd.withLock { $0 }, afterDirect: note == nil ? nil : current.lastAction)
         } catch is CancellationError {
             // The emergency brake: the pilot stopped by itself.
             guard isCurrent(id) else { return }
@@ -308,7 +307,7 @@ extension LiveSession {
             publish()
         } catch {
             guard isCurrent(id) else { return }
-            if note != nil, run?.exchange.answer.isBlank == true, run?.evidence.last == .done {
+            if note != nil, run?.exchange.answer.isBlank == true, current.lastAction == .done {
                 // The direct action was done, only its effect is unknown. That is the news, not the missing model.
                 notice = error as? Problem
                 conclude(id, as: .unconfirmed)
@@ -341,7 +340,23 @@ extension LiveSession {
         }
     }
 
-    /// The model is finished. What it claims counts only as far as there is evidence.
+    /// The pilot knows what was seen. A pilot that does not say how the task ended does not vouch for it.
+    /// - Parameter direct: The result of a direct action that was not confirmed before the model took over.
+    private func conclude(_ id: UUID, _ end: TaskEnd?, afterDirect direct: ToolResult.Outcome?) {
+        switch end {
+        case nil, .notReached(.unverified): conclude(id, as: .unconfirmed)
+        case .reached: conclude(id, as: .done)
+        // The model only talked, so nothing has changed about the direct action.
+        case .answered: conclude(id, as: direct.map { $0 == .done ? .unconfirmed : .notDone } ?? .answered)
+        case .notReached(.refused), .notReached(.failed): conclude(id, as: .notDone)
+        case .notReached(.gaveUp(let reason)):
+            // Usually the model has said it already. For the user only; notes never repeat it.
+            if run?.exchange.answer.isBlank == true { say(reason.singleLine.limited(rules.maxTypedLength)) }
+            if run?.exchange.answer.isBlank == true { return conclude(id, as: .notDone) }
+            finish(id, .notDone)
+        }
+    }
+
     private func conclude(_ id: UUID, as outcome: RequestOutcome) {
         guard let run else { return }
         let language = run.request.language
@@ -370,15 +385,15 @@ extension LiveSession {
 
     private func record(_ call: ToolCall, _ result: ToolResult) {
         guard let run else { return }
-        self.run?.evidence.record(call, result)
         self.run?.needsBreak = true
         if let screen = result.screen { self.run?.screen = screen }
         switch call {
         case .look, .ask: return
         default: break
         }
-        if run.evidence.last == nil { time(.firstAction, run) }
+        if run.lastAction == nil { time(.firstAction, run) }
         markAsTask()
+        self.run?.lastAction = result.outcome
         self.run?.step = call
         let summary = call.summary(on: run.screen, maxLength: rules.maxTypedLength)
         self.run?.exchange.steps.append("\(summary) (\(result.outcome.rawValue))")
