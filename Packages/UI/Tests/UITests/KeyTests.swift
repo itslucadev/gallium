@@ -105,12 +105,20 @@ struct HotkeyTests {
         #expect(await eventually { controller.commands == [.talk(true)] })
     }
 
-    @Test(arguments: [true, false])
-    func talkKeysHeldByAProgramAreLetGoWhenAConfirmationAppears(isReallyDown: Bool) async throws {
+    /// F5 alone, nothing down; the default with only its modifiers down; the default held for real.
+    @Test(
+        arguments: [
+            (Hotkey(keyCode: 96, modifiers: []), [], false), (AppSettings().talkHotkey, [59, 58], false),
+            (AppSettings().talkHotkey, [59, 58, 49], true),
+        ] as [(Hotkey, Set<UInt16>, Bool)])
+    func talkKeysHeldByAProgramAreLetGoWhenAConfirmationAppears(
+        hotkey: Hotkey, down: Set<UInt16>, isReallyDown: Bool
+    ) async throws {
+        settings.update { $0.talkHotkey = hotkey }
         let (controller, model) = await session(showing: SessionSnapshot())
         let center = HotkeyCenter(
             settings: settings, registrar: registrar, model: model, confirmationKeys: keys,
-            isKeyDown: { _ in isReallyDown })
+            isKeyDown: { down.contains($0) })
         center.start()
         registrar.pressed(.talk, true)
         controller.show(SessionSnapshot(state: .working, confirmation: Core.Confirmation(kind: .pay, target: "Pay")))

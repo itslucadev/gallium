@@ -179,7 +179,13 @@ final class HotkeyCenter {
         }
         canAgree = confirmationKeys.start(talk: hotkeys[.talk])
         // Held talk keys make a spoken yes count, so a program must not hold them for the user.
-        if isTalking, hotkeys[.talk]?.modifiers.areDown(isKeyDown) != true { talk(false) }
+        if isTalking, !isTalkKeyDown { talk(false) }
+    }
+
+    /// The key itself too: a shortcut such as F5 has no modifiers.
+    private var isTalkKeyDown: Bool {
+        guard let hotkey = hotkeys[.talk] else { return false }
+        return isKeyDown(hotkey.keyCode) && hotkey.modifiers.areDown(isKeyDown)
     }
 
     private func agree() {
