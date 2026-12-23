@@ -56,8 +56,8 @@ public struct SessionSnapshot: Sendable, Equatable {
     public var question: String?
     /// Until when the confirmation waits; after that it counts as no.
     public var answerBy: Date?
-    /// Someone said yes, but it did not count: while Gallium spoke, before anyone could read the question, or too
-    /// briefly to tell whose voice it was. A click counts, or a yes with the talk key held.
+    /// Someone said yes, but it did not count: typed, while Gallium spoke, before anyone could read the question, or
+    /// too briefly to tell whose voice it was. A click counts, or a yes with the talk key held.
     public var wasYesIgnored: Bool
     /// Someone spoke while the question was open, but too briefly to tell whose voice it was. Typing counts, a longer
     /// sentence, or an answer with the talk key held.

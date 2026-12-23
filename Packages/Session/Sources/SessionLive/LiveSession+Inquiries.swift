@@ -141,7 +141,9 @@ extension LiveSession {
         }
         switch SpokenWords.consent(text, to: confirmation.kind) {
         case .yes:
-            if isAnswerable(inquiry) { answer(inquiry.id, .yes) }
+            // Any program can fill in a text field. A yes comes from the button, or from a voice.
+            inquiries[0].wasYesIgnored = true
+            publish()
             return true
         case .no:
             answer(inquiry.id, .no)

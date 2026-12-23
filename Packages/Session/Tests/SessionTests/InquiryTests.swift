@@ -271,8 +271,18 @@ import Testing
         world.hearing.send(.utterance(Utterance(text: "yes", isFinal: true)))
         await world.settle()
         #expect(world.now.confirmation?.id == id)
-        await world.type("yes")
+        await world.session.send(.confirm(id, true))
         #expect(await reply.value)
+    }
+
+    @Test(arguments: ["yes", "Ja, mach das"]) func aTypedYesNeverConfirms(text: String) async {
+        let world = await World()
+        _ = await world.startTask()
+        let (id, reply) = await world.startConfirmation()
+        await world.type(text)
+        #expect(world.now.confirmation?.id == id && world.now.wasYesIgnored)
+        await world.type("no")
+        #expect(await reply.value == false)
     }
 
     // MARK: Questions
