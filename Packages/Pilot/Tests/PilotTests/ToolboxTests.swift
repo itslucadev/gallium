@@ -1,5 +1,6 @@
 import Core
 import CoreGraphics
+import Decider
 import Foundation
 import Models
 import Pilot
@@ -269,14 +270,25 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(await outcome("Next") { _, _ in .pay } == (.refused, [.pay]))
         #expect(await outcome("Next") { _, _ in nil } == (.done, []))
         #expect(await outcome("Send") { _, _ in nil } == (.refused, [.send]))
-        // Failing or slow: the rules decide alone.
-        #expect(await outcome("Next") { _, _ in throw Broken() } == (.done, []))
+        // Failing or slow: the user decides.
+        #expect(await outcome("Next") { _, _ in throw Broken() } == (.refused, [.other]))
         #expect(await outcome("Send") { _, _ in throw Broken() } == (.refused, [.send]))
         #expect(
             await outcome("Next") { _, _ in
                 try await Task.sleep(for: .seconds(9))
                 return .pay
-            } == (.done, []))
+            } == (.refused, [.other]))
+    }
+
+    @Test func onlyAMissingKeyLeavesTheRulesAlone() async throws {
+        var model = FakeDecisionModel()
+        model.problem = .notSignedIn(service: "x")
+        #expect(try await LiveTaskPilot.judge(model)(.press("a"), ScreenView()) == nil)
+        for problem in [Problem.offline, .invalidKey(service: "x"), .unavailable(service: "x")] {
+            model.problem = problem
+            let judge = LiveTaskPilot.judge(model)
+            await #expect(throws: problem) { try await judge(.press("a"), ScreenView()) }
+        }
     }
 
     @Test func galliumNeverPressesItsOwnButtons() async {

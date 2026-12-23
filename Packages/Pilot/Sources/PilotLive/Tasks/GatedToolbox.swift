@@ -102,8 +102,12 @@ final class GatedToolbox: Sendable {
         if case .allow = verdict, let judge, !gate.isHarmlessStep(action, in: state) {
             hasWaited = true
             let view = state.view
-            let kind = await run.wait(atMost: limits.judge) { try? await judge(call, view) }
-            if let kind { verdict = .confirm(confirmation(kind, action, state)) }
+            let answer: Confirmation.Kind?? = await run.wait(atMost: limits.judge) {
+                do { return .some(try await judge(call, view)) } catch { return nil }
+            }
+            try await run.checkpoint()
+            // No answer means risky.
+            if let kind = answer ?? .other { verdict = .confirm(confirmation(kind, action, state)) }
         }
 
         var agreed: Confirmation?

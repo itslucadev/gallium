@@ -42,7 +42,7 @@ public enum Caution: Sendable, Equatable {
 }
 
 /// Judges actions that the main model chose, in addition to the rules in code. Nil means harmless.
-/// It can only make a verdict stricter. If it throws or is slow, the rules decide alone.
+/// It can only make a verdict stricter. If it throws or is slow, the user is asked.
 public typealias RiskJudge = @Sendable (ToolCall, ScreenView) async throws -> Confirmation.Kind?
 
 /// Runs tasks as a loop of look, decide, act and verify.

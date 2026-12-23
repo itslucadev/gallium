@@ -24,6 +24,6 @@ let package = Package(
             resources: [.process("Resources")],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
-        .testTarget(name: "PilotTests", dependencies: ["Pilot", "PilotLive"]),
+        .testTarget(name: "PilotTests", dependencies: ["Decider", "Pilot", "PilotLive"]),
     ]
 )

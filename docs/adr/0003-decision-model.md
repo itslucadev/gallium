@@ -89,7 +89,7 @@ Applied in this order. The first match wins.
 - No answer after 500 ms: send the same request again, use the first answer. No answer after 1.2 s: fall back. Both numbers come from the measured times; the second request itself was not tested.
 - **Fallback without a model**: a small fixed grammar for whole sentences ("open X", "scroll down", "click X", in both languages), only if the name matches exactly one app or control. It answered 12 of 176 test sentences, all 12 correctly. Everything else goes to the main model.
 - Without the model nobody judges whether speech was meant for Gallium. The fallback therefore acts only after the talk hotkey, on typed text, or as a direct answer to Gallium. Other speech is ignored.
-- Risk fails closed: no answer means risky, so Gallium asks. An unanswered `worked` counts as not confirmed.
+- Risk fails closed: no answer means risky, so Gallium asks. Only without a key for the decision model do the rules in code decide alone. An unanswered `worked` counts as not confirmed.
 - Error 402 or 403 (credit or limit used up): switch the model off for the session and say so once. 429, 5xx: fall back for this request.
 
 ## Measurements

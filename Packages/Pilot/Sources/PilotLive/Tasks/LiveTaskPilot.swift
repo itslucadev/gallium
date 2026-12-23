@@ -126,8 +126,15 @@ public final class LiveTaskPilot: TaskPilot {
 }
 
 extension LiveTaskPilot {
-    /// Connects the decision model as the second opinion on risk.
+    /// Connects the decision model as the second opinion on risk. Without a key there is no second opinion and the
+    /// rules decide alone; any other failure makes the pilot ask the user.
     public static func judge(_ model: any DecisionModel) -> RiskJudge {
-        { call, screen in try await model.risk(of: call, on: screen).answer }
+        { call, screen in
+            do {
+                return try await model.risk(of: call, on: screen).answer
+            } catch Problem.notSignedIn {
+                return nil
+            }
+        }
     }
 }
