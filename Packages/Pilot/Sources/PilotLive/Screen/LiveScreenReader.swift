@@ -1,0 +1,249 @@
+import Core
+import CoreGraphics
+import Foundation
+import Pilot
+
+/// Reads the front window through accessibility and takes a screenshot of its display.
+/// Runs on a queue of its own, because accessibility calls block until the other app answers.
+actor LiveScreenReader: ScreenReader {
+    private static let maxElements = 250
+    private static let maxNodes = 3000
+    private static let timeLimit = Duration.seconds(1.5)
+
+    private let queue = DispatchSerialQueue(label: "app.getgallium.screen", qos: .userInitiated)
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    private let access: any AccessibilityAccess
+    private let capture: any ScreenCapturing
+    private let apps: any AppControlling
+    private let elements: ElementReader
+    /// Ids stay the same while an element exists and are never given to another one, so an old id cannot hit a new
+    /// button.
+    private var ids: [NodeRef: String] = [:]
+    private var lastID = 0
+    private var menus: (process: pid_t, shortcuts: [KeyCombo: String])?
+    private(set) var last: ScreenState?
+
+    init(access: any AccessibilityAccess, capture: any ScreenCapturing, apps: any AppControlling) {
+        self.access = access
+        self.capture = capture
+        self.apps = apps
+        elements = ElementReader(access: access)
+    }
+
+    func look() async throws -> ScreenView { try await observe(withImage: true).view }
+
+    /// Reads the screen. Without an image it keeps the geometry of the last screenshot, so points stay valid.
+    func observe(withImage: Bool) async throws -> ScreenState {
+        guard access.isTrusted else { throw Problem.permissionMissing(.accessibility) }
+        if withImage, !capture.isPermitted { throw Problem.permissionMissing(.screenRecording) }
+
+        var state = ScreenState()
+        state.app = await apps.frontmost()
+        state.isSecureInputActive = access.isSecureInputActive
+        let showsSecrets = KnownApps.contains(KnownApps.secrets, state.app?.bundleIdentifier)
+        var found: [Found] = []
+        var title: String?
+        var windowFrame: CGRect?
+        if let app = state.app, !showsSecrets {
+            let root = access.application(app.process)
+            let node = access.node(root)
+            state.window = node?.focusedWindow
+            let window = state.window.flatMap(access.node)
+            title = window?.title
+            windowFrame = window?.frame
+            found = read(root: node, window: state.window, state: &state)
+            readFocus(node, window: window, state: &state)
+            state.shortcuts = shortcuts(process: app.process, menuBar: node?.menuBar)
+        }
+
+        var image: ScreenImage?
+        if withImage {
+            let picture: CapturedDisplay
+            do {
+                picture = try await capture.capture(around: windowFrame, hiding: KnownApps.secrets)
+            } catch let error as CancellationError {
+                throw error
+            } catch {
+                throw Problem.unexpected(
+                    detail: "screen capture: \((error as NSError).domain) \((error as NSError).code)")
+            }
+            let size = CGSize(width: picture.image.width, height: picture.image.height)
+            state.display = picture.frame
+            state.scale = size.width / max(picture.frame.width, 1)
+            state.imprint = Imprint(picture.image)
+            guard let data = try? picture.image.jpeg() else { throw Problem.unexpected(detail: "screenshot encoding") }
+            image = ScreenImage(data: data, format: .jpeg, size: size)
+        } else if let last {
+            state.display = last.display
+            state.scale = last.scale
+        }
+
+        var facts = found.map(\.facts)
+        ElementReader.borrowNames(for: &facts)
+        found = zip(found, facts).map { Found(ref: $0.ref, facts: $1) }
+
+        var newIDs: [NodeRef: String] = [:]
+        var list: [ScreenElement] = []
+        for item in found where newIDs[item.ref] == nil {
+            let id = ids[item.ref] ?? nextID()
+            newIDs[item.ref] = id
+            state.elements[id] = item.facts
+            list.append(describe(item.facts, id: id, in: state))
+        }
+        ids = newIDs
+        state.view = ScreenView(
+            frontApp: state.app?.bundleIdentifier, windowTitle: title.map { ElementReader.clean($0, limit: 200) },
+            elements: list, image: image)
+        last = state
+        return state
+    }
+
+    private struct Found {
+        let ref: NodeRef
+        let facts: ElementFacts
+    }
+
+    private func nextID() -> String {
+        lastID += 1
+        return "e\(lastID)"
+    }
+
+    private func describe(_ facts: ElementFacts, id: String, in state: ScreenState) -> ScreenElement {
+        let isSecure = facts.isSecret
+        var label = facts.label
+        if facts.isTextEntry, !isSecure, !facts.value.isEmpty {
+            label += (label.isEmpty ? "" : ": ") + ElementReader.clean(facts.value, limit: 300)
+        }
+        let frame = CGRect(
+            x: (facts.frame.minX - state.display.minX) * state.scale,
+            y: (facts.frame.minY - state.display.minY) * state.scale, width: facts.frame.width * state.scale,
+            height: facts.frame.height * state.scale)
+        return ScreenElement(id: id, role: facts.role, label: label, frame: frame.integral, isSecure: isSecure)
+    }
+
+    /// Open menus first, then the window, then the menu bar.
+    private func read(root: AXNode?, window: NodeRef?, state: inout ScreenState) -> [Found] {
+        guard let root else { return [] }
+        var found: [Found] = []
+        var budget = Self.maxNodes
+        let deadline = ContinuousClock.now + Self.timeLimit
+        let app = state.app?.bundleIdentifier
+
+        func walk(_ ref: NodeRef, clip: CGRect?, isWeb: Bool, depth: Int, state: inout ScreenState) {
+            guard budget > 0, found.count < Self.maxElements, depth < 80, ContinuousClock.now < deadline else {
+                state.hasMoreElements = true
+                return
+            }
+            budget -= 1
+            guard let node = access.node(ref) else { return }
+            let isWeb = isWeb || node.role == "AXWebArea"
+            let isVisible = !node.frame.isEmpty && (clip.map(node.frame.intersects) ?? true)
+            let isControl = ElementFacts.pressableRoles.contains(node.role)
+            let isTextEntry = ElementFacts.textEntryRoles.contains(node.role)
+            let isText = ["AXStaticText", "AXHeading", "AXImage"].contains(node.role)
+            if node.isSelected, ["AXRow", "AXCell", "AXImage", "AXGroup", "AXMenuItem"].contains(node.role) {
+                let facts = elements.facts(of: node, ref: ref, isWeb: isWeb, app: app)
+                if node.role == "AXMenuItem" { state.selectedMenuItem = facts } else { state.selection.append(facts) }
+            }
+            if isVisible, isControl || isTextEntry || isText {
+                let facts = elements.facts(of: node, ref: ref, isWeb: isWeb, app: app)
+                // Unnamed pictures tell a model nothing; unnamed controls can be seen in the screenshot.
+                if isControl || isTextEntry || !facts.label.isEmpty { found.append(Found(ref: ref, facts: facts)) }
+            }
+            // What is inside a control belongs to its label. Lists keep only what can be seen.
+            if isTextEntry || node.role == "AXStaticText" || isControl && !hasMenu(node) { return }
+            if !isVisible, ["AXRow", "AXCell"].contains(node.role) { return }
+            let clip =
+                node.role == "AXScrollArea" && !node.frame.isEmpty ? node.frame.intersection(clip ?? node.frame) : clip
+            for child in node.children { walk(child, clip: clip, isWeb: isWeb, depth: depth + 1, state: &state) }
+        }
+
+        for child in root.children where access.node(child)?.role == "AXMenu" {
+            state.hasOpenMenu = true
+            walk(child, clip: nil, isWeb: false, depth: 0, state: &state)
+        }
+        for item in root.menuBar.flatMap(access.node)?.children ?? [] {
+            guard let node = access.node(item) else { continue }
+            let facts = elements.facts(of: node, ref: item, isWeb: false, app: app)
+            found.append(Found(ref: item, facts: facts))
+            if node.isSelected {
+                state.hasOpenMenu = true
+                for child in node.children { walk(child, clip: nil, isWeb: false, depth: 0, state: &state) }
+            }
+        }
+        if let window {
+            walk(window, clip: access.node(window)?.frame, isWeb: false, depth: 0, state: &state)
+        }
+        return found
+    }
+
+    /// Buttons that show their menu as a child stay readable while it is open.
+    private func hasMenu(_ node: AXNode) -> Bool {
+        ["AXPopUpButton", "AXMenuButton", "AXMenuItem"].contains(node.role)
+            && node.children.contains { access.node($0).map { $0.role == "AXMenu" && !$0.frame.isEmpty } ?? false }
+    }
+
+    private func readFocus(_ root: AXNode?, window: AXNode?, state: inout ScreenState) {
+        let app = state.app?.bundleIdentifier
+        state.focus = root?.focusedElement.flatMap { elements.facts(of: $0, app: app) }
+        state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, app: app) }
+    }
+
+    /// Reads the whole menu bar once per app, since it can hold hundreds of items.
+    private func shortcuts(process: pid_t, menuBar: NodeRef?) -> [KeyCombo: String] {
+        if let menus, menus.process == process { return menus.shortcuts }
+        var result: [KeyCombo: String] = [:]
+        var queue = menuBar.map { [$0] } ?? []
+        var budget = 800
+        while let ref = queue.popLast(), budget > 0 {
+            budget -= 1
+            guard let node = access.node(ref) else { continue }
+            if let shortcut = node.shortcut, !node.title.isEmpty {
+                // The same shortcut twice: keep both names, the gate judges all of them.
+                result[shortcut] = [result[shortcut], ElementReader.clean(node.title, limit: 80)].compactMap(\.self)
+                    .joined(separator: " / ")
+            }
+            queue += node.children
+        }
+        if !result.isEmpty { menus = (process, result) }
+        return result
+    }
+
+    // MARK: - Checks right before acting
+
+    /// The element as it is now.
+    func current(_ facts: ElementFacts) -> ElementFacts? {
+        facts.ref.flatMap { elements.facts(of: $0, app: facts.app) }
+    }
+
+    func isReachable(_ ref: NodeRef, at point: CGPoint) -> Bool { elements.isReachable(ref, at: point) }
+
+    func target(at point: CGPoint) async -> (facts: ElementFacts, process: pid_t)? {
+        await elements.target(at: point) { [apps] in await apps.app(for: $0)?.bundleIdentifier }
+    }
+
+    /// Where typed text would go right now.
+    func currentFocus() async -> (process: pid_t, facts: ElementFacts?, isSecure: Bool)? {
+        guard let app = await apps.frontmost() else { return nil }
+        let focus = access.node(access.application(app.process))?.focusedElement
+        return (
+            app.process, focus.flatMap { elements.facts(of: $0, app: app.bundleIdentifier) }, access.isSecureInputActive
+        )
+    }
+
+    /// What Return would press right now.
+    func currentDefaultButton() async -> ElementFacts? {
+        guard let app = await apps.frontmost() else { return nil }
+        let window = access.node(access.application(app.process))?.focusedWindow.flatMap(access.node)
+        return window?.defaultButton.flatMap { elements.facts(of: $0, app: app.bundleIdentifier) }
+    }
+
+    /// Whether `ref` is `container` or a part of it.
+    func isInside(_ ref: NodeRef, _ container: NodeRef) -> Bool { elements.ancestors(of: ref).contains(container) }
+
+    func windowFrame(of state: ScreenState) -> CGRect? { state.window.flatMap(access.node)?.frame }
+
+    func press(_ ref: NodeRef) -> PressResult { access.press(ref) }
+    func focus(_ ref: NodeRef) -> Bool { access.focus(ref) }
+}

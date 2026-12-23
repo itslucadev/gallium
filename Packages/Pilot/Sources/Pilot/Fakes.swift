@@ -7,14 +7,33 @@ public struct FakeTaskPilot: TaskPilot {
     public var tools: any Toolbox
     public var events: [PilotEvent]
     public var problem: Problem?
+    /// Reported if there is no problem.
+    public var end: TaskEnd
 
-    public init(tools: any Toolbox = FakeToolbox(), events: [PilotEvent] = [], problem: Problem? = nil) {
+    public init(
+        tools: any Toolbox = FakeToolbox(), events: [PilotEvent] = [], problem: Problem? = nil,
+        end: TaskEnd = .notReached(.unverified)
+    ) {
+        self.end = end
         self.tools = tools
         self.events = events
         self.problem = problem
     }
 
-    public func run(_ turn: Turn, on route: ModelRoute) -> AsyncThrowingStream<PilotEvent, any Error> {
+    public func tools(_ caution: Caution) -> any Toolbox { tools }
+
+    public func resume() {}
+
+    public func run(
+        _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
+    ) -> AsyncThrowingStream<PilotEvent, any Error> {
+        if problem == nil { onEnd(end) }
+        return run(turn, on: route, caution: caution)
+    }
+
+    public func run(
+        _ turn: Turn, on route: ModelRoute, caution: Caution
+    ) -> AsyncThrowingStream<PilotEvent, any Error> {
         AsyncThrowingStream { continuation in
             for event in events { continuation.yield(event) }
             continuation.finish(throwing: problem)

@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Pilot",
+    defaultLocalization: "en",
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "Pilot", targets: ["Pilot"]),
@@ -20,6 +21,7 @@ let package = Package(
         .target(
             name: "PilotLive",
             dependencies: ["Pilot", "Decider"],
+            resources: [.process("Resources")],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
         .testTarget(name: "PilotTests", dependencies: ["Pilot", "PilotLive"]),

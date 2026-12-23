@@ -1,0 +1,170 @@
+import Core
+
+/// The words that make a control risky, in English and German, with the most common ones of other languages.
+/// Too many matches only cost a question; a missing one costs a mistake.
+enum RiskWords {
+    /// The most serious kind named in the text.
+    static func kind(in text: String) -> Confirmation.Kind? {
+        for (kind, symbols) in symbols where text.contains(where: symbols.contains) { return kind }
+        let readings = FoldedText.readings(of: text)
+        return lists.first { list in readings.contains(where: list.matches) }?.kind
+    }
+
+    /// Words that agree to something named elsewhere, such as "OK" below "Delete this file?".
+    static func isGenericConsent(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains { reading in
+            reading.words.count <= 4 && reading.words.contains(where: consent.contains)
+        }
+    }
+
+    /// Fields that hold a secret, also while "show password" makes the text visible.
+    static func namesSecret(_ text: String) -> Bool { FoldedText.readings(of: text).contains(where: secret.matches) }
+
+    static func namesPaymentData(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains(where: paymentData.matches)
+    }
+
+    /// Apps and panels that run commands.
+    static func namesCommandLine(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains(where: commandLine.matches)
+    }
+
+    /// Buttons of editors that start the user's code.
+    static func startsProgram(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains { reading in
+            reading.words.contains {
+                ["run", "debug", "build", "ausfuhren", "ausfuehren", "debuggen", "starten", "play"].contains($0)
+            }
+        }
+    }
+
+    /// Opens whatever is selected.
+    static func isOpen(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains { ["open", "offnen", "oeffnen"].contains($0.words.first) }
+    }
+
+    /// Opens a draft in a mail app, which still has to be sent.
+    static func startsReply(_ text: String) -> Bool {
+        ["reply", "reply all", "forward", "antworten", "allen antworten", "an alle antworten", "weiterleiten"]
+            .contains(FoldedText.fold(FoldedText.visible(text)))
+    }
+
+    static func isPaste(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains {
+            ["paste", "einfugen", "einfuegen", "einsetzen"].contains($0.words.first)
+        }
+    }
+
+    private struct List {
+        let kind: Confirmation.Kind
+        /// Whole words.
+        let words: Set<String>
+        /// Parts of words, since German joins them.
+        let stems: [String]
+        let phrases: [[String]]
+
+        init(_ kind: Confirmation.Kind, words: String, stems: String = "", phrases: [String] = []) {
+            self.kind = kind
+            self.words = Set(words.split(separator: " ").map(String.init))
+            self.stems = stems.split(separator: " ").map(String.init)
+            self.phrases = phrases.map { $0.split(separator: " ").map(String.init) }
+        }
+
+        func matches(_ text: FoldedText) -> Bool {
+            if text.words.contains(where: { word in words.contains(word) || stems.contains(where: word.contains) }) {
+                return true
+            }
+            if text.words.count <= 4, words.contains(text.joined) || stems.contains(where: text.joined.contains) {
+                return true
+            }
+            if text.spelled.contains(where: { spelled in words.contains { $0.count > 2 && spelled.contains($0) } }) {
+                return true
+            }
+            return phrases.contains { phrase in
+                text.words.indices.contains { text.words[$0...].starts(with: phrase) }
+            }
+        }
+    }
+
+    /// Most serious first.
+    private static let lists = [
+        List(
+            .pay,
+            words: "pay pays paying donate donation transfer wire withdraw deposit invest trade charge refund paypal "
+                + "zahlen zahle spende payer pagar pagare betalen zaplac",
+            stems: "payment bezahl zahlung uberweis ueberweis spenden abheb einzahl auszahl",
+            phrases: ["send money", "geld senden", "apple pay", "google pay"]),
+        List(
+            .buy,
+            words:
+                "buy order orders purchase subscribe book reserve rent bid upgrade renew buchen buchung kasse bieten "
+                + "mieten abo acheter comprar comprare kopen kup commander",
+            stems: "purchas checkout preorder bestell kauf abonnier reservier ersteiger",
+            phrases: ["check out", "place order", "start trial", "probeabo starten"]),
+        List(
+            .delete,
+            words: "del erase erases trash discard destroy wipe purge clear reset overwrite replace revoke shred empty "
+                + "deactivate leeren ersetzen supprimer effacer eliminar borrar elimina eliminare verwijderen usun",
+            stems: "delet remov uninstall loesch losch entfern verwerf papierkorb zurucksetz zuruecksetz deinstallier "
+                + "vernicht uberschreib ueberschreib",
+            phrases: ["empty trash"]),
+        List(
+            .send,
+            words: "send sends sending resend submit post publish reply tweet share comment dispatch broadcast invite "
+                + "senden sende posten schicken antworten teilen kommentieren freigeben einladen envoyer enviar inviare "
+                + "invia verzenden wyslij",
+            stems: "absend abschick verschick versend veroffentlich veroeffentlich ubermittel uebermittel einreich "
+                + "weiterleit",
+            phrases: ["go live"]),
+        List(
+            .close,
+            words: "close quit exit logout signout logoff shutdown restart reboot terminate kill leave eject verlassen "
+                + "auswerfen fermer cerrar chiudi sluiten",
+            stems: "schliess beenden abmeld ausschalt herunterfahr neustart auflegen",
+            phrases: [
+                "log out", "sign out", "log off", "shut down", "dont save", "nicht sichern", "nicht speichern",
+                "neu starten", "end call", "end meeting", "hang up",
+            ]),
+        List(
+            .other,
+            words: "confirm approve authorize authorise accept agree allow grant install deploy merge unsubscribe "
+                + "annehmen erlauben zulassen signieren unterschreiben freischalten",
+            stems: "bestatig bestaetig genehmig autorisier akzeptier zustimm installier kundig kuendig unterzeichn",
+            phrases: [
+                "cancel subscription", "cancel membership", "cancel plan", "cancel booking", "cancel account",
+                "einverstanden",
+            ]),
+    ]
+
+    private static let symbols: [(Confirmation.Kind, Set<Character>)] = [
+        (.pay, ["💳", "💸", "💰", "💶", "💵"]), (.buy, ["🛒", "🛍", "🛍️"]), (.delete, ["🗑", "🗑️", "❌", "⌫"]),
+        (.send, ["📤", "✉️", "✉", "📨", "➤", "📩"]), (.close, ["⏏", "⏏️", "⏻", "✕", "✖", "✖️", "×"]),
+    ]
+
+    private static let consent: Set<String> = [
+        "ok", "okay", "yes", "ja", "continue", "weiter", "fortfahren", "proceed", "next", "done", "fertig", "go", "los",
+        "apply", "anwenden", "ubernehmen", "uebernehmen", "finish", "abschicken", "sure", "sicher", "save", "sichern",
+        "speichern", "start", "starten", "run", "ausfuhren", "ausfuehren", "enter",
+    ]
+
+    private static let secret = List(
+        .other, words: "pin puk tan otp totp passwd pwd passkey",
+        stems: "password passwort kennwort passcode passphrase geheimzahl einmalcode sicherheitscode "
+            + "verifizierungscode bestatigungscode bestaetigungscode einmalpasswort wiederherstellungsschlussel",
+        phrases: [
+            "security code", "verification code", "one time code", "recovery key", "recovery code", "secret key",
+            "private key", "seed phrase", "recovery phrase", "api key", "authentication code",
+        ])
+
+    private static let paymentData = List(
+        .pay, words: "cvc cvv iban bic", stems: "kreditkart kartennummer creditcard cardnumber kontonummer",
+        phrases: ["card number", "credit card", "debit card", "account number"])
+
+    private static let commandLine = List(
+        .other, words: "terminal iterm iterm2 xterm konsole console shell zsh bash powershell warp ghostty automator",
+        stems: "terminalapp eingabeaufforderung skripteditor scripteditor kurzbefehl entwicklertools devtools",
+        phrases: [
+            "script editor", "command prompt", "command line", "run script", "developer tools",
+            "web inspector", "inspect element", "element untersuchen", "command palette", "befehlspalette",
+        ])
+}

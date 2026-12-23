@@ -1,0 +1,381 @@
+import Core
+import Foundation
+import Pilot
+import Synchronization
+
+/// What a tool call did, before it is put into words for a model.
+struct Outcome: Sendable {
+    enum Effect: Sendable, Equatable {
+        /// The screen is different now.
+        case changed
+        /// Done, but nothing visible happened.
+        case unchanged
+        case failed, refused
+        /// Looked or asked.
+        case none
+    }
+
+    var effect: Effect
+    var text: String
+    var screen: ScreenState?
+    /// Ends the whole task, for example a missing permission.
+    var problem: Problem?
+}
+
+/// The only way from a tool call to the screen: look up, judge, ask, check again, act, look again. One at a time.
+final class GatedToolbox: Sendable {
+    struct Limits: Sendable {
+        var confirmation = Duration.seconds(60)
+        var question = Duration.seconds(300)
+        var login = Duration.seconds(600)
+        var judge = Duration.milliseconds(1200)
+        var poll = Duration.milliseconds(120)
+        /// How long an action may take to show an effect.
+        var effect = Duration.milliseconds(900)
+        var settling = Duration.milliseconds(2500)
+        var loginPoll = Duration.seconds(1)
+    }
+
+    let reader: LiveScreenReader
+    private let executor: LiveActionExecutor
+    private let apps: any AppControlling
+    private let contact: any UserContact
+    private let judge: RiskJudge?
+    private let gate = RuleGate()
+    private let limits: Limits
+    /// Gallium's own bundle identifier. Its windows are off limits, above all the one that asks for a yes.
+    private let ownApp: String?
+    private let turnstile = Turnstile()
+    /// What was typed lately, per process.
+    private let typed = Mutex<[pid_t: String]>([:])
+
+    init(
+        reader: LiveScreenReader, executor: LiveActionExecutor, apps: any AppControlling, contact: any UserContact,
+        judge: RiskJudge?, ownApp: String?, limits: Limits = Limits()
+    ) {
+        self.reader = reader
+        self.executor = executor
+        self.apps = apps
+        self.contact = contact
+        self.judge = judge
+        self.ownApp = ownApp
+        self.limits = limits
+    }
+
+    /// Runs one call. `shown` is the screen the call was decided on.
+    func perform(_ call: ToolCall, in run: Run, shown: ScreenState?) async -> Outcome {
+        await turnstile.enter()
+        defer { turnstile.leave() }
+        do {
+            try await run.checkpoint()
+            switch call {
+            case .look:
+                return Outcome(effect: .none, text: "", screen: try await reader.observe(withImage: true))
+            case .ask(let question):
+                let answer = await run.wait(atMost: limits.question, forUser: true) { [contact] in
+                    await contact.ask(question)
+                }
+                try await run.checkpoint()
+                return answer.map { Outcome(effect: .none, text: "The user answered: \($0)") }
+                    ?? Outcome(effect: .refused, text: "The user gave no answer. Do not guess.")
+            default:
+                return try await act(call, in: run, shown: shown)
+            }
+        } catch let failure as ActionFailure {
+            return Outcome(effect: .failed, text: failure.text, screen: try? await reader.observe(withImage: true))
+        } catch let problem as Problem {
+            return Outcome(effect: .failed, text: "Not possible right now.", problem: problem)
+        } catch is CancellationError {
+            return Outcome(effect: .refused, text: "Stopped by the user.")
+        } catch {
+            return Outcome(effect: .failed, text: "Not possible right now.")
+        }
+    }
+
+    private func act(_ call: ToolCall, in run: Run, shown: ScreenState?) async throws -> Outcome {
+        var (action, state) = try await prepare(call, shown: shown)
+        var verdict = gate.verdict(for: action, in: state)
+        if case .allow = verdict, let kind = caution(run, call: call, action: action, state: state) {
+            verdict = .confirm(confirmation(kind, action, state))
+        }
+        var hasWaited = false
+        if case .allow = verdict, let judge, !gate.isHarmlessStep(action, in: state) {
+            hasWaited = true
+            let view = state.view
+            let kind = await run.wait(atMost: limits.judge) { try? await judge(call, view) }
+            if let kind { verdict = .confirm(confirmation(kind, action, state)) }
+        }
+
+        var agreed: Confirmation?
+        switch verdict {
+        case .allow: break
+        case .deny(.password):
+            if case .openApp = call {
+                return Outcome(effect: .refused, text: "Refused: Gallium does not open apps that hold passwords.")
+            }
+            return await handOver(in: run, state: state)
+        case .deny(.dangerousCommand):
+            return Outcome(
+                effect: .refused,
+                text: "Refused: Gallium never opens or uses anything that runs commands. Do not try another way.")
+        case .confirm(let confirmation):
+            let isAgreed: Bool
+            if run.wasRefused(confirmation) {
+                isAgreed = false
+            } else {
+                hasWaited = true
+                isAgreed =
+                    await run.wait(atMost: limits.confirmation, forUser: true) { [contact] in
+                        await contact.confirm(confirmation)
+                    } ?? false
+                try await run.checkpoint()
+                if !isAgreed { run.remember(refusal: confirmation) }
+            }
+            guard isAgreed else {
+                return Outcome(
+                    effect: .refused, text: "The user did not agree. Do not try it again or in another way.")
+            }
+            agreed = confirmation
+        }
+
+        // While the user or the judge was thinking, the screen may have become another one.
+        if hasWaited {
+            try await run.checkpoint()
+            let (newAction, newState) = try await prepare(call, shown: state, chosen: action.target)
+            try requireSame(newAction, newState, as: action, state)
+            switch gate.verdict(for: newAction, in: newState) {
+            case .allow: break
+            case .confirm(let new):
+                guard let agreed, new.kind == agreed.kind, new.target == agreed.target, new.app == agreed.app else {
+                    throw ActionFailure.changed
+                }
+            case .deny: throw ActionFailure.changed
+            }
+            (action, state) = (newAction, newState)
+        }
+
+        state.imprint = shown?.imprint
+        do {
+            try await executor.perform(ApprovedCall(call), action, in: state, run: run)
+        } catch let failure as ActionFailure where failure.isPartial {
+            remember(action, state)
+            throw failure
+        }
+        remember(action, state)
+        let (after, isChanged) = try await settle(from: state, run: run)
+        if case .openApp = call { return Outcome(effect: .changed, text: "Done.", screen: after) }
+        return isChanged
+            ? Outcome(effect: .changed, text: "Done. The screen changed.", screen: after)
+            : Outcome(
+                effect: .unchanged,
+                text: "Done, but nothing visible changed. Check whether it worked, and try another way if not.",
+                screen: after)
+    }
+
+    // MARK: Looking up
+
+    /// `chosen` is the target the user has just agreed to.
+    private func prepare(
+        _ call: ToolCall, shown: ScreenState?, chosen: ElementFacts? = nil
+    ) async throws -> (Action, ScreenState) {
+        var state = try await reader.observe(withImage: false)
+        // The menu closed when the user clicked on yes. Its item still exists and can be pressed.
+        if case .click(.element(let id), .single) = call, let chosen, chosen.role == "AXMenuItem",
+            state.elements[id] == nil, await reader.current(chosen)?.isSame(as: chosen) == true
+        {
+            state.elements[id] = chosen
+        }
+        switch call {
+        case .openApp, .openURL: break
+        default:
+            guard let shown else { throw ActionFailure(text: "Not done: look at the screen first.") }
+            guard shown.app?.process == state.app?.process else { throw ActionFailure.changed }
+        }
+        var action = try await Action.resolve(call, in: state, reader: reader, apps: apps)
+        if let process = state.app?.process { action.typedBefore = typed.withLock { $0[process] ?? "" } }
+        if let shown { try requireDecidedTarget(action, shown: shown, state: state) }
+
+        if let ownApp {
+            var apps = [action.target?.app, action.app?.bundleIdentifier]
+            if case .openApp = call {} else if case .openURL = call {} else { apps.append(state.app?.bundleIdentifier) }
+            if apps.contains(ownApp) { throw ActionFailure(text: "Not done: this belongs to Gallium itself.") }
+        }
+        if case .openApp = call, action.app == nil, gate.verdict(for: action, in: state) == .allow {
+            throw ActionFailure(text: "There is no app with exactly this name, or more than one. Try its full name.")
+        }
+        return (action, state)
+    }
+
+    /// The model decided on `shown`. If that spot or window means something else now, it must decide again.
+    private func requireDecidedTarget(_ action: Action, shown: ScreenState, state: ScreenState) throws {
+        switch action.call {
+        case .look, .ask, .openApp, .openURL: return
+        case .press, .type(_, into: nil):
+            guard shown.window == state.window else { throw ActionFailure.changed }
+        case .click(.element(let id), _), .type(_, into: .element(let id)?), .scroll(_, at: .element(let id)?):
+            guard let before = shown.elements[id], let now = action.target, before.role == now.role,
+                before.isTextEntry || before.label == now.label
+            else { throw ActionFailure.changed }
+        case .click(.point, _), .type(_, into: .point?):
+            guard shown.window == state.window, let point = action.point else { throw ActionFailure.changed }
+            let controls = shown.elements.values.filter {
+                $0.frame.contains(point) && ElementFacts.pressableRoles.contains($0.role)
+            }
+            guard controls.isEmpty || controls.contains(where: { $0.ref == action.target?.ref }) else {
+                throw ActionFailure.changed
+            }
+        case .scroll: return
+        }
+    }
+
+    private func requireSame(
+        _ action: Action, _ state: ScreenState, as before: Action, _ stateBefore: ScreenState
+    ) throws {
+        let isSameTarget =
+            switch (action.target, before.target) {
+            case (nil, nil): true
+            case (let now?, let then?): now.isSame(as: then)
+            default: false
+            }
+        guard isSameTarget, action.app == before.app, state.app?.process == stateBefore.app?.process else {
+            throw ActionFailure.changed
+        }
+        switch action.call {
+        case .type(_, into: nil), .press:
+            guard state.focus?.ref == stateBefore.focus?.ref else { throw ActionFailure.changed }
+        default: break
+        }
+    }
+
+    // MARK: Asking
+
+    private func caution(_ run: Run, call: ToolCall, action: Action, state: ScreenState) -> Confirmation.Kind? {
+        guard case .mustConfirm(let kind) = run.caution else { return nil }
+        if run.isSingleCall { return kind }
+        return gate.isHarmlessStep(action, in: state) ? nil : kind
+    }
+
+    /// Names the action as exactly as the gate would.
+    private func confirmation(_ kind: Confirmation.Kind, _ action: Action, _ state: ScreenState) -> Confirmation {
+        let target =
+            switch action.call {
+            case .openApp(let name): action.app?.names.first ?? name
+            case .openURL(let url): url.absoluteString
+            case .press(let keys):
+                action.keys.map { keys in
+                    state.shortcuts[keys].map { "\(keys.symbols) (\($0))" } ?? keys.symbols
+                } ?? keys
+            case .type(let text, _): text
+            default: action.target.map { $0.label.isEmpty ? Words.unnamed : $0.label } ?? Words.unknownSpot
+            }
+        return Confirmation(
+            kind: kind, target: ElementReader.clean(target, limit: 1800), app: action.target?.app ?? state.view.frontApp
+        )
+    }
+
+    /// Waits until the user has signed in: told by an answer, or seen by the password field being gone.
+    private func handOver(in run: Run, state: ScreenState) async -> Outcome {
+        let canSeeLogin = asksForSecret(state)
+        let isSignedIn = await run.wait(atMost: limits.login, forUser: true) { [contact, limits] () -> Bool? in
+            // Not a task group: the question may stay open although the login is done.
+            let (answers, continuation) = AsyncStream<Bool>.makeStream()
+            let question = Task { continuation.yield(await contact.ask(Words.handOver) != nil) }
+            let look = Task {
+                var timesGone = 0
+                while canSeeLogin, timesGone < 2 {
+                    try await Task.sleep(for: limits.loginPoll)
+                    guard let now = try? await self.reader.observe(withImage: false) else { continue }
+                    timesGone = self.asksForSecret(now) ? 0 : timesGone + 1
+                }
+                if canSeeLogin { continuation.yield(true) }
+            }
+            defer {
+                question.cancel()
+                look.cancel()
+            }
+            for await answer in answers { return answer }
+            return nil
+        }
+        if isSignedIn == true {
+            return Outcome(
+                effect: .none, text: "Gallium never types passwords. The user took care of the login. Continue.",
+                screen: try? await reader.observe(withImage: true))
+        }
+        return Outcome(
+            effect: .refused, text: "Gallium never types passwords, and the user did not sign in. Stop and say so.")
+    }
+
+    private func asksForSecret(_ state: ScreenState) -> Bool {
+        state.focus?.isSecret == true || state.elements.values.contains(where: \.isSecret)
+            || KnownApps.contains(KnownApps.secrets, state.app?.bundleIdentifier)
+    }
+
+    // MARK: Afterwards
+
+    private func remember(_ action: Action, _ state: ScreenState) {
+        guard let process = state.app?.process else { return }
+        typed.withLock { typed in
+            var text = typed[process] ?? ""
+            switch action.call {
+            case .type(let new, _): text += new
+            case .press:
+                switch action.keys?.key {
+                case .named(.return): text += "\n"
+                case .named(.space): text += " "
+                case .named(.delete): text = String(text.dropLast())
+                case .character(let key) where action.keys?.modifiers.isSubset(of: .shift) == true: text.append(key)
+                default: return
+                }
+            default: return
+            }
+            typed[process] = String(text.suffix(1000))
+        }
+    }
+
+    /// Waits until the screen has reacted and come to rest.
+    private func settle(from before: ScreenState, run: Run) async throws -> (ScreenState, isChanged: Bool) {
+        let start = ContinuousClock.now
+        var last = before
+        while .now - start < limits.settling {
+            try await Task.sleep(for: limits.poll)
+            try await run.checkpoint()
+            let now = try await reader.observe(withImage: false)
+            let isResting = now.looksLike(last)
+            let hasReacted = !now.looksLike(before)
+            last = now
+            if isResting, hasReacted || .now - start >= limits.effect { break }
+        }
+        let after = try await reader.observe(withImage: true)
+        return (after, !after.looksLike(before))
+    }
+}
+
+/// Lets one caller through at a time, in order. Agents may call several tools at once.
+final class Turnstile: Sendable {
+    private struct State {
+        var isTaken = false
+        var line: [CheckedContinuation<Void, Never>] = []
+    }
+    private let state = Mutex(State())
+
+    func enter() async {
+        await withCheckedContinuation { continuation in
+            let isFree = state.withLock { state in
+                if state.isTaken { state.line.append(continuation) }
+                defer { state.isTaken = true }
+                return !state.isTaken
+            }
+            if isFree { continuation.resume() }
+        }
+    }
+
+    func leave() {
+        state.withLock { state -> CheckedContinuation<Void, Never>? in
+            guard !state.line.isEmpty else {
+                state.isTaken = false
+                return nil
+            }
+            return state.line.removeFirst()
+        }?.resume()
+    }
+}

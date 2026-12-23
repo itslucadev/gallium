@@ -1,0 +1,160 @@
+import CoreGraphics
+import Foundation
+
+/// Turns accessibility nodes into facts, the same way for reading a window and for checking a single target.
+struct ElementReader: Sendable {
+    let access: any AccessibilityAccess
+
+    /// Everything known about one element, read fresh. Nil if it is gone.
+    func facts(of ref: NodeRef, app: String?) -> ElementFacts? {
+        guard let node = access.node(ref) else { return nil }
+        return facts(of: node, ref: ref, isWeb: isInWebPage(ref, node), app: app)
+    }
+
+    func facts(of node: AXNode, ref: NodeRef, isWeb: Bool, app: String?) -> ElementFacts {
+        var facts = ElementFacts(ref: ref, role: node.role, subrole: node.subrole)
+        let isTextEntry = facts.isTextEntry
+        facts.opensApp = node.opensApp
+        facts.file = node.file
+        let inside = isTextEntry ? [] : texts(inside: node, of: &facts)
+        // A web area or window is not named by the page inside it.
+        let own = [node.title, node.details].filter { !$0.isEmpty }
+        let shown = isTextEntry || Double(node.value) != nil ? "" : node.value
+        let fallbacks = [
+            shown, inside.joined(separator: " "), node.placeholder, node.help, Self.words(in: node.identifier),
+            Self.subroleNames[node.subrole] ?? "",
+        ]
+        let name =
+            own.first { !Self.clean($0, limit: 1).isEmpty } ?? fallbacks.first { !Self.clean($0, limit: 1).isEmpty }
+        facts.label = Self.clean(name ?? "", limit: 200)
+        facts.isNamed = !facts.label.isEmpty
+        // The end of a long name must not get lost.
+        let rest = (name ?? "").count > 200 ? [name ?? ""] : []
+        facts.hints = ([node.title, node.details, node.help, node.placeholder, node.identifier, shown] + inside + rest)
+            .map { Self.clean($0, limit: 2000) }.filter { !$0.isEmpty && $0 != facts.label }
+        if let url = node.url, let hint = AddressRisk.hint(in: url) { facts.hints.append(hint) }
+        if isTextEntry, node.subrole != "AXSecureTextField" { facts.value = String(node.value.prefix(500)) }
+        facts.frame = node.frame
+        facts.isEnabled = node.isEnabled
+        facts.isWeb = isWeb
+        facts.selectionLength = node.selectionLength
+        facts.app = app
+        return facts
+    }
+
+    /// What a click at the point hits: the control around it, or the element itself.
+    /// Every text on the way counts as a hint.
+    func target(at point: CGPoint, app: (pid_t) async -> String?) async -> (facts: ElementFacts, process: pid_t)? {
+        guard let hit = access.element(at: point), let process = access.process(of: hit),
+            let node = access.node(hit)
+        else { return nil }
+        let bundle = await app(process)
+        let isWeb = isInWebPage(hit, node)
+        var best = facts(of: node, ref: hit, isWeb: isWeb, app: bundle)
+        var texts = best.texts
+        var current = node
+        for _ in 0..<5 {
+            if ElementFacts.pressableRoles.contains(best.role) || best.isTextEntry { break }
+            guard let parent = current.parent, let parentNode = access.node(parent) else { break }
+            let role = parentNode.role
+            guard role != "AXWindow", role != "AXWebArea", role != "AXApplication" else { break }
+            current = parentNode
+            if ElementFacts.pressableRoles.contains(role) || role == "AXTextField" || role == "AXTextArea" {
+                best = facts(of: parentNode, ref: parent, isWeb: isWeb, app: bundle)
+                texts += best.texts
+            }
+        }
+        best.hints = Array(Set(texts).subtracting([best.label, ""])).sorted()
+        return (best, process)
+    }
+
+    /// Whether the element at the point is `ref`, inside it or around it, so that nothing else covers it.
+    func isReachable(_ ref: NodeRef, at point: CGPoint) -> Bool {
+        guard let hit = access.element(at: point) else { return false }
+        return ancestors(of: hit).contains(ref) || ancestors(of: ref).contains(hit)
+    }
+
+    func ancestors(of ref: NodeRef) -> [NodeRef] {
+        var result = [ref]
+        while result.count < 15, let parent = access.node(result[result.count - 1])?.parent { result.append(parent) }
+        return result
+    }
+
+    private func isInWebPage(_ ref: NodeRef, _ node: AXNode) -> Bool {
+        var current: AXNode? = node
+        for _ in 0..<60 {
+            guard let node = current else { return false }
+            if node.role == "AXWebArea" { return true }
+            current = node.parent.flatMap(access.node)
+        }
+        // Too deep to tell. Pages nest without limit, native windows do not.
+        return true
+    }
+
+    /// Texts and names below a control, for buttons made of an icon and a text. Rows keep their file there, too.
+    private func texts(inside node: AXNode, of facts: inout ElementFacts) -> [String] {
+        guard ElementFacts.pressableRoles.contains(node.role) || ["AXRow", "AXCell", "AXGroup"].contains(node.role)
+        else {
+            return []
+        }
+        var texts: [String] = []
+        var level = node.children
+        var budget = 30
+        for _ in 0..<5 where !level.isEmpty {
+            var next: [NodeRef] = []
+            for child in level where budget > 0 {
+                budget -= 1
+                guard let child = access.node(child), child.role != "AXMenu", child.subrole != "AXSecureTextField"
+                else {
+                    continue
+                }
+                if facts.file != .program, let file = child.file { facts.file = file }
+                facts.opensApp = facts.opensApp ?? child.opensApp
+                for text in [child.title, child.details, child.role == "AXStaticText" ? child.value : ""]
+                where !text.isEmpty && !texts.contains(text) { texts.append(text) }
+                next += child.children
+            }
+            level = next
+        }
+        return texts
+    }
+
+    /// Names the unnamed controls after the nearest text on the same line, or else the nearest one just above.
+    static func borrowNames(for list: inout [ElementFacts]) {
+        let texts = list.filter { $0.role == "AXStaticText" && !$0.label.isEmpty }
+        for index in list.indices where list[index].label.isEmpty {
+            let frame = list[index].frame
+            func distance(_ text: ElementFacts) -> CGFloat? {
+                let sideways = max(text.frame.minX - frame.maxX, frame.minX - text.frame.maxX, 0)
+                let isSameLine = abs(text.frame.midY - frame.midY) < max(frame.height, text.frame.height) / 2
+                if isSameLine, sideways < 150 { return sideways }
+                let gap = frame.minY - text.frame.maxY
+                return (0..<20).contains(gap) && sideways == 0 ? 150 + gap : nil
+            }
+            let nearest = texts.compactMap { text in distance(text).map { (text.label, $0) } }.min { $0.1 < $1.1 }
+            guard let nearest else { continue }
+            list[index].label = nearest.0
+            list[index].isLabelBorrowed = true
+            list[index].isNamed = ElementFacts.rolesNamedByNeighbours.contains(list[index].role)
+        }
+    }
+
+    /// Developers name controls for themselves: "newNoteButton". Generated identifiers say nothing.
+    private static func words(in identifier: String) -> String {
+        guard !identifier.hasPrefix("_NS"), !identifier.contains(where: \.isNumber) else { return "" }
+        let words = identifier.replacing(/([a-z])([A-Z])/) { "\($0.output.1) \($0.output.2)" }
+            .split { !$0.isLetter }
+        return words.contains { $0.count >= 3 } ? words.joined(separator: " ") : ""
+    }
+
+    private static let subroleNames = [
+        "AXCloseButton": "Close", "AXMinimizeButton": "Minimize", "AXZoomButton": "Zoom",
+        "AXFullScreenButton": "Full screen", "AXIncrementArrow": "Increase", "AXDecrementArrow": "Decrease",
+        "AXIncrementPage": "Page down", "AXDecrementPage": "Page up", "AXSearchField": "Search",
+        "AXSortButton": "Sort",
+    ]
+
+    static func clean(_ text: String, limit: Int) -> String {
+        String(FoldedText.visible(String(text.prefix(2000))).prefix(limit))
+    }
+}
