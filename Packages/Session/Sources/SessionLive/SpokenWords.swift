@@ -13,6 +13,9 @@ enum SpokenWords {
 
     static func isStop(_ text: String) -> Bool { stop.contains(normalized(text)) }
 
+    /// Whether this only asks to continue what came right before.
+    static func isGoOn(_ text: String) -> Bool { goOn.contains(normalized(text)) }
+
     /// Whether Gallium itself just said these words.
     static func isEcho(_ text: String, of spoken: String) -> Bool {
         let words = normalized(text)
@@ -42,6 +45,9 @@ enum SpokenWords {
         "no", "nope", "no thanks", "no thank you", "don't", "no don't", "don't do it", "never mind",
         "nein", "nee", "nein danke", "lieber nicht", "nein lieber nicht", "nicht", "mach das nicht",
         "nein mach das nicht")
+    private static let goOn = set(
+        "go on", "please go on", "continue", "please continue", "carry on", "keep going", "resume",
+        "weiter", "mach weiter", "bitte mach weiter", "mach bitte weiter", "fortfahren", "fahr fort")
     private static let stop = set(
         "stop", "stop it", "stop that", "please stop", "cancel", "cancel that", "halt",
         "stopp", "stopp das", "hör auf", "aufhören", "abbrechen", "brich ab", "brich das ab")

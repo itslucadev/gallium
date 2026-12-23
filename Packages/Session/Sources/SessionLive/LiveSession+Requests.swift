@@ -78,8 +78,15 @@ extension LiveSession {
         let continuesTask = run.map { $0.kind != .chat } ?? false
         var unjudged: [Exchange] = []
         if let run, continuesTask, !run.isJudged || !run.unjudged.isEmpty { unjudged = run.unjudged + [run.exchange] }
-        let mustConfirm = request.isRisky || (continuesTask && run?.mustConfirm == true)
+        let mustConfirm = request.isRisky || run?.mustConfirm == true
+        let isInterrupting = run != nil
         endRun(.interrupted)
+        var exchange = Exchange(id: UUID(), request: request.text)
+        if isInterrupting || request.kind == .retry || SpokenWords.isGoOn(request.text),
+            let last = conversation.exchanges.last
+        {
+            exchange.continues = last.continues.union([last.id])
+        }
         silence()
         prepareForRequest()
         output.isMuted = false
@@ -88,10 +95,10 @@ extension LiveSession {
         // Somebody may be speaking again already.
         if ears.speech != nil { machine.handle(.speechStarted) }
 
-        let id = UUID()
+        let id = exchange.id
         run = Run(
             id: id, request: request, start: clock.now(), mustConfirm: mustConfirm, continues: continuesTask,
-            unjudged: unjudged, exchange: Exchange(id: id, request: request.text))
+            unjudged: unjudged, exchange: exchange)
         run?.task = Task {
             await RunScope.$run.withValue(id) { await work(on: id, decided) }
         }
@@ -103,7 +110,12 @@ extension LiveSession {
     func endRun(_ ending: Exchange.Ending) -> Bool {
         guard var run else { return false }
         run.exchange.ending = ending
-        if run.kind != .chat { run.exchange.risk = run.mustConfirm ? .found : run.isJudged ? .none : .unjudged }
+        run.exchange.isTalk = run.kind == .chat || ending == .finished(.answered)
+        if run.mustConfirm {
+            run.exchange.risk = .found
+        } else if run.kind != .chat {
+            run.exchange.risk = run.isJudged ? .none : .unjudged
+        }
         // First, so that whatever the cancelled task still sends or asks finds nothing.
         self.run = nil
         isLookFresh = false
@@ -167,7 +179,8 @@ extension LiveSession {
         var route = decided.decision.route
         if case .act(let call) = route, !isStillThere(call, decided.screen, newest) { route = .mainModel }
         if case .askFirst(let call?) = route, !isStillThere(call, decided.screen, newest) { route = .askFirst(nil) }
-        self.run?.isJudged = true
+        // Without an answer in time nobody has judged anything.
+        self.run?.isJudged = decided.decision.source != .none
         // The route says nothing about risk if the request looks like a question.
         let isRisky = decided.decision.judgements?.isRisky.answer
         if case .askFirst = route {

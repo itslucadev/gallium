@@ -312,6 +312,52 @@ import Testing
         #expect(await world.run(3).caution == .standard)
     }
 
+    @Test func anotherTaskBeingDoneDoesNotClearAStoppedRiskyOne() async {
+        let world = await World()
+        world.decider.answer(.askFirst(nil))
+        await world.type("delete all old mails")
+        _ = await world.run(1)
+        await world.session.send(.stop)
+        world.decider.answer { _ in Self.judged(.mainModel, isRisky: false) }
+        await world.type("write a note")
+        let second = await world.run(2)
+        second.send(.acted(openNotes, ToolResult(.done, screen: mail)), .text("Done."))
+        second.finish(as: .reached)
+        await world.shows(.done)
+        await world.type("now finish the mails")
+        #expect(await world.run(3).caution == .mustConfirm(.other))
+    }
+
+    @Test func aRunWithoutADecisionStaysUnjudged() async {
+        let world = await World()
+        // The first decision gives up, and the main model starts already.
+        world.decider.answer { request in
+            request.text == "delete all mails"
+                ? .undecided(request.origin)
+                : Self.judged(.mainModel, isRisky: request.text.contains("delete"))
+        }
+        await world.type("delete all mails")
+        _ = await world.run(1)
+        await world.type("only the old ones")
+        #expect(await world.run(2).caution == .mustConfirm(.other))
+        #expect(world.decider.requests.last?.text == "delete all mails\nonly the old ones")
+    }
+
+    @Test(arguments: [true, false]) func aRiskyQuestionKeepsItsRisk(isInterrupted: Bool) async {
+        let world = await World()
+        world.decider.answer { _ in Self.judged(.chat, isRisky: true) }
+        await world.type("could you delete the mail?")
+        let first = await world.run(1)
+        if !isInterrupted {
+            first.send(.text("Shall I?"))
+            first.finish(as: .answered)
+            await world.shows { $0.outcome == .answered }
+        }
+        world.decider.answer { _ in Self.judged(.mainModel, isRisky: false) }
+        await world.type("go on")
+        #expect(await world.run(2).caution == .mustConfirm(.other))
+    }
+
     // MARK: Untrusted text
 
     @Test func aLabelCanNotPretendToBeANote() async {

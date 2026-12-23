@@ -18,6 +18,10 @@ struct Exchange: Sendable, Equatable {
     let id: UUID
     let request: String
     var risk = Risk.none
+    /// Only asked and answered. It leaves nothing half done.
+    var isTalk = false
+    /// Earlier requests that this one continues, so that finishing it finishes them.
+    var continues: Set<UUID> = []
     /// Whether the main model saw the request. It knows nothing of the others.
     var reachedMainModel = false
     var answer = ""
@@ -34,7 +38,7 @@ struct Conversation: Sendable {
     private(set) var exchanges: [Exchange] = []
     /// Requests that were risky, or never judged, and did not end well. Kept longer than the exchanges, because an
     /// agent has its own memory.
-    private var openRisks: [UUID: Exchange.Risk] = [:]
+    private var openRisks: [UUID: (risk: Exchange.Risk, isTalk: Bool)] = [:]
     let rules: SessionRules
 
     init(rules: SessionRules) {
@@ -42,10 +46,11 @@ struct Conversation: Sendable {
     }
 
     mutating func add(_ exchange: Exchange) {
-        if exchange.reachedMainModel, exchange.ending == .finished(.done) {
-            openRisks = [:]
+        if exchange.ending == .finished(.done) {
+            // Another task being done says nothing about a stopped one, which the model may still continue.
+            openRisks = openRisks.filter { !$0.value.isTalk && !exchange.continues.contains($0.key) }
         } else if exchange.risk != .none {
-            openRisks[exchange.id] = exchange.risk
+            openRisks[exchange.id] = (exchange.risk, exchange.isTalk)
         }
         exchanges.append(exchange)
         exchanges.removeFirst(max(0, exchanges.count - rules.maxExchanges))
@@ -58,7 +63,7 @@ struct Conversation: Sendable {
     var hasOpenRisk: Bool { !openRisks.isEmpty }
 
     mutating func wereJudgedHarmless(_ ids: [UUID]) {
-        for id in ids where openRisks[id] == .unjudged { openRisks[id] = nil }
+        for id in ids where openRisks[id]?.risk == .unjudged { openRisks[id] = nil }
     }
 
     mutating func wasInterrupted(_ id: UUID, heard: String) {
