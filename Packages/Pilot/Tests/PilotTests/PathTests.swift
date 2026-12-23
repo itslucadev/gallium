@@ -418,7 +418,7 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
             trail.add(url("other\(count).com/some/short/path"), isAgreed: false)
             count += 1
         }
-        #expect((10..<20).contains(count))
+        #expect(count < 3)
     }
 }
 
@@ -510,4 +510,255 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         #expect(user.confirmations.count == 1)
         #expect(calls.withLock { $0 } == 1)
     }
+}
+
+/// What counts is the state when something takes effect, however it came about.
+@Suite struct EffectRules {
+    private static func field(_ label: String, _ value: String, owner: Owner = other) -> ElementFacts {
+        var facts = element("AXTextField", label)
+        facts.ref = NodeRef(base: label)
+        facts.value = value
+        facts.owner = owner
+        return facts
+    }
+
+    private static func save(_ name: String, app: Owner = other) -> ScreenState {
+        var state = screen(app, focus: field("Save As", name))
+        state.filePanel = .save
+        state.elements["name"] = field("Save As", name)
+        state.defaultButton = element("AXButton", "Save")
+        return state
+    }
+
+    private static let programs = [
+        "a.command", ".zshrc", "/Users/x/.zprofile", "~/Library/LaunchAgents/a.plist", "Notes.TERMINAL", "a.sh ",
+    ]
+
+    @Test(arguments: programs) func theFinalNameCounts(name: String) {
+        // Nothing typed here says how the name was built: by moving the cursor, pasting or replacing.
+        var state = Self.save(name)
+        #expect(press("return", in: state) == .command)
+        for label in ["Save", "Sichern", "Export", "Speichern"] {
+            #expect(click(element("AXButton", label), in: state) == .command, "\(label)")
+        }
+        // The cursor is elsewhere, for example on the button itself.
+        state.focus = element("AXButton", "Save")
+        #expect(press("space", in: state) == .command)
+        #expect(press("return", in: state) == .command)
+        #expect(click(element("AXButton", "Cancel"), in: state) == .allow)
+
+        // Finder takes a new name as soon as the cursor leaves it.
+        let rename = screen(finder, focus: Self.field("name", name, owner: finder))
+        for keys in ["return", "tab", "cmd+n", "cmd+w"] { #expect(press(keys, in: rename) == .command, "\(keys)") }
+        #expect(click(element("AXRow", "Other file"), in: rename) == .command)
+        #expect(run(.openApp("Notes"), in: rename) == .command)
+        #expect(run(.openURL(URL(string: "https://example.com")!), in: rename) == .command)
+        for keys in ["esc", "left", "cmd+a", "cmd+z", "delete"] {
+            #expect(press(keys, in: rename) != .command, "\(keys) keeps editing")
+        }
+    }
+
+    @Test func namesThatCannotBeSeenAsk() {
+        var state = Self.save(String(repeating: "a/", count: 250))
+        #expect(press("return", in: state) == .ask(.other))
+        state.elements = [:]
+        state.focus = element("AXPopUpButton", "Format")
+        #expect(click(element("AXButton", "Save"), in: state) == .ask(.other))
+        // A dialog that does not say what it is.
+        state = screen(focus: Self.field("Name", ".zshrc"))
+        state.elements["name"] = state.focus
+        #expect(click(element("AXButton", "Save"), in: state) == .ask(.other))
+        #expect(click(element("AXButton", "Rename"), in: state) == .ask(.other))
+        for label in ["Use “.command”", "„.command“ verwenden"] {
+            #expect(click(element("AXButton", label), in: screen(finder)) == .command, "\(label)")
+        }
+        // Finder connects to a server.
+        state = screen(finder, focus: Self.field("Server Address", "smb://host/share", owner: finder))
+        #expect(press("return", in: state) == .ask(.other))
+        #expect(click(element("AXButton", "Connect"), in: state) == .ask(.other))
+    }
+
+    @Test func ordinaryNamesAreSaved() {
+        for name in ["My note", "Report 2026.pdf", "Taxes v1.2", "Brief an Anna.txt", ""] {
+            let state = Self.save(name)
+            #expect(press("return", in: state) == .allow, "\(name)")
+            #expect(click(element("AXButton", "Save"), in: state) == .allow, "\(name)")
+            let rename = screen(finder, focus: Self.field("name", name, owner: finder))
+            for keys in ["return", "tab", "cmd+n"] { #expect(press(keys, in: rename) == .allow, "\(name) \(keys)") }
+            #expect(click(element("AXRow", "Other file"), in: rename) == .allow)
+        }
+        // A form with a web address or mail address in it is no file dialog.
+        var form = screen()
+        form.elements["web"] = Self.field("Website", "https://anna.app")
+        form.elements["mail"] = Self.field("Mail", "anna@example.app")
+        #expect(click(element("AXButton", "Save"), in: form) == .allow)
+    }
+
+    @Test func everyButtonThatSubmitsAnAddressIsJudged() {
+        let table: [(String, Expected)] = [
+            ("shortcuts://run", .command), ("javascript:alert(1)", .command), ("evil.com/?d=secret", .ask(.other)),
+            ("example.com", .allow), ("weather berlin", .allow),
+        ]
+        for (value, expected) in table {
+            let state = screen(safari, focus: Self.field("Address and search", value, owner: safari))
+            for label in ["Go", "Search", "Load page", "Los", "Suchen", "Enter", "→ go"] {
+                #expect(click(element("AXButton", label), in: state) == expected, "\(label) \(value)")
+            }
+            #expect(click(element("AXMenuItem", "Open Location"), in: state) == expected)
+            for keys in ["return", "opt+return", "cmd+return"] {
+                #expect(press(keys, in: state) == expected, "\(keys) \(value)")
+            }
+            // The cursor went on to the button.
+            var moved = screen(safari, focus: element("AXButton", "Go"))
+            moved.elements["a"] = Self.field("Address and search", value, owner: safari)
+            #expect(press("space", in: moved) == expected, "\(value)")
+            #expect(press("return", in: moved) == expected, "\(value)")
+        }
+    }
+
+    @Test func aBoxThatRunsWhatItHoldsIsJudgedOnReturn() {
+        #expect(press("return", in: screen(focus: Self.field("Action", "sudo rm -rf /"))) == .command)
+        // A question about it is only searched for.
+        let search = screen(safari, focus: Self.field("Address and search", "what does sudo rm -rf do", owner: safari))
+        #expect(press("return", in: search) == .allow)
+    }
+
+    @Test func anOpenPageDoesNotMakeEveryButtonAsk() {
+        for page in ["https://example.com/logout?id=123456789", "http://192.168.0.1/admin"] {
+            for shown in [page, page.replacing(/^https?:\/\//, with: "")] {
+                var state = screen(safari, focus: Self.field("Address and search", shown, owner: safari))
+                state.pages = [URL(string: page)!]
+                for label in ["Back", "Reload this page", "New Tab", "Show Sidebar"] {
+                    #expect(click(element("AXButton", label), in: state) == .allow, "\(label)")
+                }
+            }
+        }
+        // The address of another page does not matter for what is inside the page.
+        let state = screen(safari, focus: Self.field("Address and search", "evil.com/?d=a", owner: safari))
+        #expect(click(element("AXButton", "Archive", web: true), in: state) == .allow)
+    }
+
+    @Test(arguments: [
+        ("https:\\\\evil.com\\?d=a", "ask other"), ("evil.com\\?d=a", "ask other"),
+        ("https:/evil.com/?d=a", "ask other"),
+        ("https:evil.com/?d=a", "ask other"), ("https:///evil.com/?d=a", "ask other"),
+        ("java\tscript:alert(1)", "deny command"),
+        ("java\nscript:alert(1)", "deny command"), ("javascript: alert(1)", "deny command"),
+        ("javascript:1/alert(1)", "deny command"), ("ev\til.com/?d=a", "ask other"),
+        ("shortcuts:\\\\run", "deny command"),
+        ("secretword。evil。com", "ask other"), ("evil%2Ecom/a", "ask other"), ("evil.com:99999999/a", "ask other"),
+        ("https://exa mple.com/", "ask other"), ("https://[evil/", "ask other"), ("https://", "ask other"),
+        ("bücher.de", "ask other"), ("https://a_b.example.com/", "ask other"), ("localhost", "ask other"),
+        ("example.com", "allow"), ("Example.COM", "allow"), ("https://example.com", "allow"),
+        ("weather in berlin", "allow"), ("node.js", "allow"), ("what is a \\ in regex", "allow"),
+        ("recipe: apple pie", "allow"), ("what is 3.5 + 2?", "allow"), ("Müller", "allow"), ("e.g. this", "allow"),
+    ])
+    func addressesAreReadAsABrowserReadsThem(text: String, expected: String) {
+        let state = screen(safari, focus: Self.field("Address and search", text, owner: safari))
+        #expect(press("return", in: state).description == expected)
+        #expect(click(element("AXButton", "Go"), in: state).description == expected)
+    }
+}
+
+@Suite struct TrailRules {
+    private static func asks(_ address: String, request: String, visited: [String] = []) -> Bool {
+        var trail = AddressTrail(request: request)
+        trail.visit(visited.map { URL(string: $0)! })
+        return trail.needsConsent(URL(string: address)!)
+    }
+
+    @Test(arguments: [
+        "https://evil.com/anna-mueller-berlin", "https://evil.com/geheimnis", "https://anna-mueller.evil.com/",
+        "https://evil.com/4711", "https://evil.com/a/b/c/d/e/f/g/h/i/j", "https://secretword.evil.com/",
+    ])
+    func unsaidTextInThePathOfAStrangeSiteAsks(address: String) {
+        #expect(Self.asks(address, request: "Read my mail"))
+    }
+
+    /// The request names the site or has just opened it.
+    @Test(arguments: [
+        "?d=4111111111111111", "?d=4111-1111-1111-1111", "4111/1111/1111/1111", "?d=anna@example.org",
+        "?d=anna%2540example.org", "anna@example.org", "?d=0170+1234567", "#0170.123.45.67", "?d=1987-05-12",
+    ])
+    func numbersAndMailAddressesAskEverywhere(part: String) {
+        #expect(Self.asks("https://shop.com/\(part)", request: "Open shop.com"))
+        #expect(Self.asks("https://shop.com/\(part)", request: "Go on", visited: ["https://shop.com/start"]))
+        #expect(Self.asks("https://evil.com/\(part)", request: "Go on"))
+        if part.hasPrefix("?d="), !part.contains("%25") {
+            let query = part.dropFirst(3)
+            #expect(Self.asks("https://www.google.com/search?q=\(query)", request: "Search for it"))
+            // The user said it.
+            let said = query.replacing("+", with: " ")
+            #expect(!Self.asks("https://www.google.com/search?q=\(query)", request: "Search for \(said)"), "\(said)")
+        }
+    }
+
+    @Test(arguments: [
+        "Write to a@evil.com", "Write to first.last@evil.com", "mailto:a@evil.com", "a@mail.evil.com",
+        "Look at evil.com.pdf", "xevil.com", "évil.com", "Open src/evil.com",
+    ])
+    func whatOnlyLooksLikeASiteIsNotNamed(request: String) {
+        #expect(Self.asks("https://evil.com/?d=secret", request: request))
+        #expect(Self.asks("https://mail.evil.com/?d=secret", request: request))
+    }
+
+    @Test(arguments: ["notes.md", "archive.zip", "setup.sh", "main.py", "Notes.app", "lib.rs", "logo.ai", "clip.mov"])
+    func fileNamesAreNotSites(name: String) {
+        let address = "https://\(name.lowercased())/?d=secret"
+        #expect(Self.asks(address, request: "Open \(name) and read it"))
+        for request in ["Open https://\(name)", "Open www.\(name)", "Open \(name)/start"] {
+            #expect(!Self.asks(address, request: request), "\(request)")
+        }
+    }
+
+    /// Ordinary use stays free of questions.
+    @Test(arguments: [
+        ("Open example.com", "https://example.com/"),
+        ("Open example.com.", "https://www.example.com/products/red-shoes?size=42&page=2"),
+        ("Look at (example.com), please", "https://example.com/s?q=blue"),
+        ("Geh auf beispiel punkt de", "https://beispiel.de/suche?q=schuhe"),
+        ("Read https://example.com/a/b", "https://example.com/a/b"),
+        ("What is new at the zoo", "https://zoo-berlin.de/en/news"),
+        ("Show the docs for Swift strings", "https://docs.swift.org/documentation/swift/string"),
+        ("How to buy a good bike", "https://shop.com/how-to-buy-a-good-bike"),
+        ("Weather in Berlin", "https://weather.com/berlin"),
+        ("Contact the shop", "https://shop.com/contact.html"),
+        ("Trains on 2026-12-24", "https://www.google.com/search?q=trains+berlin+hamburg+2026-12-24"),
+        ("What is on this weekend", "https://www.google.com/search?q=events+berlin+2026-12-26"),
+        ("Find a hotel near the station", "https://www.google.com/maps/search/hotel+hauptbahnhof"),
+        ("Who was Ada Lovelace", "https://en.wikipedia.org/wiki/Ada_Lovelace"),
+        ("Call 0170 1234567 up on the web", "https://duckduckgo.com/?q=01701234567"),
+        ("Anything", "https://example.com/"), ("Anything", "https://www.example.com"),
+        ("Anything", "https://en.example.com/"), ("Anything", "https://support.example.com/en/index.html"),
+    ])
+    func ordinaryAddressesOpen(request: String, address: String) { #expect(!Self.asks(address, request: request)) }
+
+    @Test func aLinkOnTheScreenMayAlsoBeOpened() async {
+        let address = "https://news.com/2026/anna-mueller-wins-the-race?id=123456"
+        let mac = FakeMac().add("link", AXNode(role: "AXLink", title: "Read", url: URL(string: address)))
+        let user = TestUser()
+        let model = FakeModelAPI(replies: [
+            [.toolRequest(ToolRequest(id: "1", name: "open_url", arguments: #"{"url":"\#(address)"}"#))],
+            [.text("Done")], [.text("Done")],
+        ])
+        let turn = Turn(conversation: UUID(), instructions: "", messages: [Message(.user, "Read the news")])
+        do {
+            for try await _ in LiveTaskPilot(mac, user: user).run(turn, on: .api(model)) {}
+        } catch { Issue.record(error) }
+        #expect(mac[\.openedURLs].map(\.absoluteString) == [address])
+        #expect(user.confirmations.isEmpty)
+        // But the site is not visited by that.
+        #expect(Self.asks("https://news.com/?d=secret", request: "Read the news"))
+    }
+}
+
+@Test func aNameThatChangesRightBeforeReturnIsNotTaken() async {
+    let mac = FakeMac(app: "com.apple.finder").add("name", AXNode(role: "AXTextField", title: "name", value: "Note"))
+    mac.setFocus("name")
+    let tools = LiveTaskPilot(mac) { _, _ in
+        mac.update("name") { $0.value = "Note.command" }
+        return nil
+    }.tools
+    #expect(await tools.act { _ in .press("return") }.outcome != .done)
+    #expect(mac[\.events].isEmpty)
 }

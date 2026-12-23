@@ -71,7 +71,7 @@ final class GatedToolbox: Sendable {
             switch call {
             case .look:
                 let screen = try await reader.observe(withImage: true)
-                run.visit(screen.pages)
+                run.visit(screen)
                 return Outcome(effect: .none, text: "", screen: screen)
             case .ask(let question):
                 let answer = await run.wait(atMost: limits.question, forUser: true) { [contact] in
@@ -190,7 +190,7 @@ final class GatedToolbox: Sendable {
         {
             state.elements[id] = chosen
         }
-        run.visit(state.pages)
+        run.visit(state)
         switch call {
         case .openApp, .openURL: break
         default:

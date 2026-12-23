@@ -20,7 +20,12 @@ enum AddressRisk {
     static func needsConsent(_ url: URL) -> Bool {
         let host = url.host()?.lowercased() ?? ""
         return hint(in: url) != nil || url.user() != nil || url.password() != nil || isLocal(host) || bringsProgram(url)
-            || host.contains("xn--") || !host.allSatisfy(\.isASCII) || url.absoluteString.count > 400
+            || host.contains("xn--") || !hasPlainName(host) || url.absoluteString.count > 400
+    }
+
+    /// Anything else in the name of a host is there to be read differently than it looks.
+    private static func hasPlainName(_ host: String) -> Bool {
+        host.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "." || $0 == "-" }
     }
 
     /// Downloads that run or change something once opened, and shared shortcuts, which open in their app.

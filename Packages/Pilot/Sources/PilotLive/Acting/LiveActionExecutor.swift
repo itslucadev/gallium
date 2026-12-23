@@ -88,6 +88,8 @@ struct LiveActionExecutor: ActionExecutor {
         guard now.isEnabled else { throw ActionFailure(text: "Not done: the control is disabled.") }
         guard let app = state.app, await apps.frontmost()?.process == app.process else { throw ActionFailure.changed }
 
+        try await checkLine(in: state)
+
         // Pressing through accessibility hits exactly this element and leaves the user's pointer alone.
         if kind == .single, let ref = target.ref, ElementFacts.pressableRoles.contains(target.role) {
             try await run.checkpoint()
@@ -215,8 +217,17 @@ struct LiveActionExecutor: ActionExecutor {
                 same(await reader.currentDefaultButton(), state.defaultButton)
             else { throw ActionFailure.changed }
         }
+        try await checkLine(in: state)
         try await run.checkpoint()
         input.post(.key(code, modifiers))
+    }
+
+    /// The name or address with the cursor in it was judged and may take effect now, so it must still be the same.
+    private func checkLine(in state: ScreenState) async throws {
+        guard let line = state.focus, line.isLine else { return }
+        guard let now = await reader.currentFocus()?.facts, now.ref == line.ref, now.value == line.value else {
+            throw ActionFailure.changed
+        }
     }
 
     private func same(_ now: ElementFacts?, _ before: ElementFacts?) -> Bool {

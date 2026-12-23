@@ -57,7 +57,9 @@ struct ElementReader: Sendable {
         facts.hints = ([node.title, node.details, node.help, node.placeholder, node.identifier, shown] + inside + rest)
             .map { Self.clean($0, limit: 2000) }.filter { !$0.isEmpty && $0 != facts.label }
         if let url = node.url, let hint = AddressRisk.hint(in: url) { facts.hints.append(hint) }
-        if isTextEntry, node.subrole != "AXSecureTextField" { facts.value = String(node.value.prefix(500)) }
+        if isTextEntry, node.subrole != "AXSecureTextField" {
+            facts.value = String(node.value.prefix(ElementFacts.maxValue))
+        }
         facts.frame = node.frame
         facts.isEnabled = node.isEnabled
         facts.isWeb = place.isWeb || node.role == "AXWebArea"

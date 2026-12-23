@@ -56,6 +56,7 @@ struct RuleGate: SafetyGate {
 
     func verdict(for action: Action, in state: ScreenState) -> Verdict {
         let judge = Judge(action: action, state: state)
+        if let verdict = judge.finishRenaming() { return verdict }
         switch action.call {
         case .look, .ask, .scroll: return .allow
         case .openApp(let name): return judge.open(name)
@@ -157,11 +158,12 @@ private struct Judge {
     var writtenAddress: URL? {
         switch action.call {
         case .openURL(let url): return url
-        case .press where action.keys?.key == .named(.return): break
-        case .click where action.target.map(isSuggestion) == true: break
+        case .press where [.named(.return), .named(.space)].contains(action.keys?.key): break
+        case .click where action.target.map(mayOpenAddress) == true: break
         default: return nil
         }
-        return addressField.flatMap { Self.address(in: $0.value) }
+        for text in unopenedAddresses { if case .url(let url) = TypedAddress(text) { return url } }
+        return nil
     }
 
     /// - Parameter isLink: The address comes from a page and not from the model, so it cannot carry anything the model
@@ -199,6 +201,9 @@ private struct Judge {
         let texts = target.texts.filter { !$0.isEmpty }
         let name = target.label.isEmpty ? Words.unnamed : target.label
         if let started = startsCode(target, opens: isDouble) { return started }
+        if let verdict = giveName(target) { return verdict }
+        let opened = mayOpenAddress(target) ? Self.strictest(unopenedAddresses.map(enterAddress)) : .allow
+        if case .deny = opened { return opened }
         if target.subrole == "AXCloseButton" { return confirm(.close, Words.closeButton, app: target.app) }
         // Only puts the cursor there.
         if target.isTextEntry { return .allow }
@@ -221,7 +226,7 @@ private struct Judge {
             return confirm(kind, name, app: target.app)
         }
         if link != .allow { return link }
-        if isSuggestion(target), let field = addressField { return enterAddress(field.value) }
+        if opened != .allow { return opened }
         if let verdict = openInBrowser(target, isDouble: isDouble) { return verdict }
         if KnownApps.contains(KnownApps.settings, target.app ?? frontApp), changesSettings(target) {
             return confirm(.other, name, app: target.app)
@@ -258,16 +263,27 @@ private struct Judge {
 
     /// The field of a browser that opens addresses, if it has the cursor.
     private var addressField: ElementFacts? {
-        guard isInBrowser, let focus = state.focus, focus.isTextEntry, !focus.isWeb, focus.role != "AXTextArea" else {
-            return nil
-        }
-        return focus
+        isInBrowser ? state.focus.flatMap { $0.isLine ? $0 : nil } : nil
     }
 
-    /// An entry in the list below the address field.
-    private func isSuggestion(_ target: ElementFacts) -> Bool {
-        addressField?.value.isEmpty == false && !target.isWeb
-            && ["AXRow", "AXCell", "AXGroup", "AXStaticText", "AXListItem"].contains(target.role)
+    /// What the address fields hold, unless it is just the address of the page that is open.
+    private var unopenedAddresses: [String] {
+        guard isInBrowser else { return [] }
+        // The cursor may have moved on to the button.
+        let others = state.elements.values.filter { $0.isLine && $0.texts.contains(where: RiskWords.namesAddressField) }
+        let pages = Set(state.pages.map { AddressTrail.plain($0.absoluteString) })
+        return ([addressField].compactMap(\.self) + others).map(\.value)
+            .filter { !$0.isEmpty && !pages.contains(AddressTrail.plain($0)) }
+    }
+
+    /// Any control of the browser itself could be the one that opens what the address field holds: "Go", a suggestion
+    /// below it, a menu item. Names are no help here, and an ordinary address costs no question.
+    private func mayOpenAddress(_ target: ElementFacts) -> Bool {
+        isInBrowser && !target.isWeb && !target.isTextEntry
+            && ![
+                "AXMenuBarItem", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXTab", "AXTabButton", "AXScrollBar",
+                "AXDisclosureTriangle", "AXSlider",
+            ].contains(target.role)
     }
 
     /// Run buttons, terminals and command lists of editors, which are often web pages themselves.
@@ -378,10 +394,15 @@ private struct Judge {
             {
                 return .deny(.dangerousCommand)
             }
-            if namesProgram(whole, field) { return .deny(.dangerousCommand) }
+            // An early warning. The name itself is judged when it takes effect.
+            if state.filePanel == .save || isIn([KnownApps.finder]), isName(field), Self.isProgram(whole) {
+                return .deny(.dangerousCommand)
+            }
         }
 
         let name = field.map { $0.label.isEmpty ? Words.unnamed : $0.label } ?? Words.unknownField
+        // In a field for one line it takes effect with everything that is there.
+        let text = field?.isLine == true ? (field?.value ?? "") + text : text
         // Return can send or confirm, wherever it lands.
         if text.unicodeScalars.contains(where: { CharacterSet.newlines.contains($0) }) {
             return confirm(isIn(KnownApps.chats) ? .send : .other, "\(name): \(Self.shortened(text))")
@@ -434,15 +455,81 @@ private struct Judge {
                 .contains { (state.view.windowTitle ?? "").lowercased().contains($0) }
     }
 
+    // MARK: Names of files
+
+    private func isName(_ field: ElementFacts) -> Bool {
+        field.isLine && !field.subrole.contains("Search") && !field.role.contains("Search")
+    }
+
     /// Names under which a text would be run later: scripts, settings of the shell and jobs of the system.
-    private func namesProgram(_ text: String, _ field: ElementFacts) -> Bool {
-        guard !field.isWeb, field.role != "AXTextArea", !field.subrole.contains("Search"),
-            !field.role.contains("Search"),
-            state.filePanel == .save || isIn([KnownApps.finder])
-        else { return false }
+    private static func isProgram(_ text: String) -> Bool {
         let name = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return FileKind.isProgram(name: name) || name.hasPrefix(".") && !name.hasPrefix("./") || name.contains("/.")
             || name.contains("library/launch")
+    }
+
+    /// Finder takes a new name as soon as the cursor leaves it, whatever does that. Nil if there is none, or if the
+    /// action keeps editing.
+    func finishRenaming() -> Verdict? {
+        guard frontApp?.lowercased() == KnownApps.finder, let field = state.focus, isName(field),
+            Self.isProgram(field.value)
+        else { return nil }
+        switch action.call {
+        case .look, .ask, .scroll, .type: return nil
+        case .click: if let ref = action.target?.ref, ref == field.ref { return nil }
+        case .openApp, .openURL: break
+        case .press:
+            guard let keys = action.keys else { return nil }
+            switch keys.key {
+            case .named(let key):
+                let editing: [KeyCombo.Named] = [
+                    .escape, .left, .right, .up, .down, .home, .end, .delete, .forwardDelete, .space,
+                ]
+                if editing.contains(key), !keys.modifiers.contains(.command) || key != .down && key != .up {
+                    return nil
+                }
+            case .character(let key):
+                if keys.modifiers.isSubset(of: .shift) || keys.modifiers == .command && "acvxz".contains(key) {
+                    return nil
+                }
+            }
+        }
+        return .deny(.dangerousCommand)
+    }
+
+    /// Judges the name that a button gives to a file. Nil if it gives none, or a harmless one.
+    private func giveName(_ target: ElementFacts) -> Verdict? {
+        guard target.role == "AXButton", !target.isWeb, !RiskWords.isCancel(target.label) else { return nil }
+        let isFinder =
+            KnownApps.contains([KnownApps.finder], target.app ?? frontApp) || frontApp?.lowercased() == KnownApps.finder
+        // "Use .command" after a file got another ending.
+        if state.filePanel == .save || isFinder,
+            target.label.split(separator: " ").contains(where: { word in
+                FileKind.isProgram(name: word.trimmingCharacters(in: .alphanumerics.union(["."]).inverted))
+            })
+        {
+            return .deny(.dangerousCommand)
+        }
+        if state.filePanel == .save { return saveName() }
+        let names = nameFields.map(\.value)
+        if isFinder, let server = names.first(where: { $0.contains("://") }) { return confirm(.other, server) }
+        // Perhaps a dialog for a file that does not say so. Editors show files with such names and do not run them.
+        guard RiskWords.isSave(target.label), !isInEditor,
+            let name = names.first(where: { Self.isProgram($0) && !$0.contains("://") && !$0.contains("@") })
+        else { return nil }
+        return confirm(.other, "\(target.label): \(name)", app: target.app)
+    }
+
+    private var nameFields: [ElementFacts] {
+        ([state.focus].compactMap(\.self) + state.elements.values).filter(isName)
+    }
+
+    private func saveName() -> Verdict? {
+        let names = nameFields.map(\.value)
+        if names.contains(where: Self.isProgram) { return .deny(.dangerousCommand) }
+        // The end of a long name was not read, and it is what counts.
+        if let long = names.first(where: { $0.count >= ElementFacts.maxValue }) { return confirm(.other, long) }
+        return names.isEmpty ? confirm(.other, Words.unknownField) : nil
     }
 
     private func pasteVerdict() -> Verdict? {
@@ -473,6 +560,8 @@ private struct Judge {
         switch key {
         case .return, .space:
             if let verdict = forbiddenField(state.focus), key == .return || !isInText { return verdict }
+            // With modifiers it opens the address in another tab or window.
+            if key == .return, !state.hasOpenMenu, let field = addressField { return enterAddress(field.value) }
             if !modifiers.isSubset(of: .shift) { return confirm(key == .return ? .send : .other, name) }
             return key == .space && isInText && !state.hasOpenMenu ? .allow : activate(key, name: name)
         case .delete, .forwardDelete:
@@ -494,6 +583,7 @@ private struct Judge {
         if state.hasOpenMenu {
             return state.selectedMenuItem.map { press($0, isDouble: true) } ?? confirm(.other, name)
         }
+        if key == .return, state.filePanel == .save, let verdict = saveName() { return verdict }
         var verdicts: [Verdict] = []
         if key == .return, let button = state.defaultButton { verdicts.append(press(button)) }
         if let focus = state.focus, ElementFacts.pressableRoles.contains(focus.role) {
@@ -508,7 +598,6 @@ private struct Judge {
         let field = "\(name) - \(focus.label.isEmpty ? Words.unnamed : focus.label)"
         if focus.isTextEntry {
             if isIn(KnownApps.chats) { return confirm(.send, field) }
-            if let field = addressField { return enterAddress(field.value) }
             if focus.subrole == "AXSearchField" || focus.role == "AXSearchField" { return .allow }
             // On a web page Return sends the form, or the message.
             if focus.isWeb { return confirm(.send, field) }
@@ -519,6 +608,8 @@ private struct Judge {
                 return confirm(.send, field)
             }
             if focus.role == "AXTextArea" { return .allow }
+            // A box that runs what it holds, however it got there.
+            if ShellRisk.isDangerous(focus.value) { return .deny(.dangerousCommand) }
             // A file name or folder, or the address of a server.
             if isIn([KnownApps.finder]) { return focus.value.contains("://") ? confirm(.other, focus.value) : .allow }
         }
@@ -527,29 +618,14 @@ private struct Judge {
 
     /// The address field of a browser takes more than web addresses: `shortcuts://` would start a shortcut.
     private func enterAddress(_ text: String) -> Verdict {
-        let text = FoldedText.visible(text)
         // Long enough to carry content of the screen away.
         if text.count > 400 { return confirm(.other, text) }
-        guard let url = Self.address(in: text) else {
-            return Self.hasScheme(text) ? .deny(.dangerousCommand) : .allow
+        return switch TypedAddress(text) {
+        case .words: .allow
+        case .url(let url): open(url)
+        case .unclear: confirm(.other, text)
+        case .otherScheme: .deny(.dangerousCommand)
         }
-        return open(url)
-    }
-
-    private static func hasScheme(_ text: String) -> Bool {
-        let hasScheme = text.contains(/^[A-Za-z][A-Za-z0-9+.\-]*:/) && !text.contains(/^[^:\/\s]+:\d+(\/|$)/)
-        return hasScheme && !text.contains(/^[^:]+:\s/)
-    }
-
-    /// Nil for words, which are searched for.
-    private static func address(in text: String) -> URL? {
-        let text = FoldedText.visible(text)
-        if hasScheme(text) { return URL(string: text) }
-        // With a path or query it is an address even with spaces in it.
-        guard text.contains(" ") ? text.contains(/^[^\s\/?#]+\.[^\s\/?#]+[\/?#]/) : text.contains(/[.:\/]/) else {
-            return nil
-        }
-        return URL(string: "https://\(text)")
     }
 
     private func openSelection(_ name: String) -> Verdict {

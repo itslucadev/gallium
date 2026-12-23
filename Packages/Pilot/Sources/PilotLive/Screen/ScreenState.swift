@@ -15,7 +15,8 @@ struct ElementFacts: Sendable, Equatable {
     var isLabelBorrowed = false
     /// Every other text that hints at what it does: identifiers, help, the texts inside, the address of a link.
     var hints: [String] = []
-    /// What a text field holds, shortened. Empty for password fields.
+    static let maxValue = 500
+    /// What a text field holds, shortened to `maxValue`. Empty for password fields.
     var value = ""
     /// In points.
     var frame = CGRect.zero
@@ -51,6 +52,9 @@ struct ElementFacts: Sendable, Equatable {
     private var ownLabel: String { isLabelBorrowed ? "" : label }
 
     var isTextEntry: Bool { Self.textEntryRoles.contains(role) }
+
+    /// A native field for one line, such as a name or an address. What it holds takes effect as a whole.
+    var isLine: Bool { isTextEntry && !isWeb && role != "AXTextArea" }
 
     /// A password field, also while its content is made visible.
     var isSecret: Bool { subrole == "AXSecureTextField" || isTextEntry && texts.contains(where: RiskWords.namesSecret) }
@@ -110,6 +114,10 @@ struct ScreenState: Sendable {
     enum FilePanel: String, Sendable {
         case open = "open-panel"
         case save = "save-panel"
+    }
+
+    var links: [URL] {
+        elements.values.compactMap { if case .to(let url) = $0.link { url } else { nil } }
     }
 
     /// Turns a pixel of the screenshot into a point on the screen.

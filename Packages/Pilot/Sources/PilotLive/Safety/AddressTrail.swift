@@ -6,55 +6,78 @@ struct AddressTrail: Sendable {
     /// Characters per site and run that the user did not say, for a site the user named and for one just visited.
     private static let limitForNamed = 1000
     private static let limitForVisited = 30
-    /// Characters in all paths of sites the user did not name: data also fits into many short addresses.
-    private static let limitForPaths = 300
-    private static let longPath = 40
+    /// The same for all other sites together. Enough for an ordinary page, too little for a name or a number.
+    private static let limitForStrangers = 8
 
-    private var words: Set<String> = []
+    private var said = Said("")
     private var named: Set<String> = []
     private var visited: Set<String> = []
     /// Opened or shown already. Opening them again tells nobody anything new.
     private var known: Set<String> = []
     private var sent: [String: Int] = [:]
-    private var pathLength = 0
+    private var sentToStrangers = 0
 
     /// - Parameter request: What the user said, and nothing from anywhere else.
     init(request: String = "") {
-        let text = FoldedText.fold(request).replacing(/\s+(dot|punkt)\s+/, with: ".")
-        words = Set(Self.words(of: text))
-        for match in text.matches(of: /[a-z0-9\-]+(\.[a-z0-9\-]+)*\.[a-z]{2,}/) {
-            let host = Self.withoutWWW(String(match.output.0))
-            // "co.uk" is no site.
-            if Self.site(of: "x." + host) != "x." + host { named.insert(host) }
-        }
+        said = Said(request)
+        named = Self.sites(in: request)
     }
 
-    mutating func visit(_ pages: [URL]) {
+    /// - Parameter links: Links on the screen. Opening one is the same as clicking it: the page wrote it, not the model.
+    mutating func visit(_ pages: [URL], links: [URL] = []) {
         for page in pages where ["http", "https"].contains(page.scheme?.lowercased()) {
             if let host = page.host()?.lowercased() { visited.insert(host) }
-            known.insert(Self.plain(page))
+            known.insert(Self.plain(page.absoluteString))
         }
+        known.formUnion(links.map { Self.plain($0.absoluteString) })
     }
 
     /// Whether the user has to agree before the model opens this address.
     func needsConsent(_ url: URL) -> Bool {
-        let load = Load(url, words: words)
-        guard !known.contains(Self.plain(url)), !load.isEmpty else { return false }
-        if load.leadsElsewhere { return true }
+        guard !known.contains(Self.plain(url.absoluteString)) else { return false }
+        let load = Load(url, said: said)
+        if load.leadsElsewhere || load.looksPersonal { return true }
         if isTrusted(url) { return sent[load.site, default: 0] + load.new > Self.limitForNamed }
-        if pathLength + load.pathLength > Self.limitForPaths { return true }
-        guard load.carriesData else { return false }
-        return !visited.contains(load.host) || load.looksPersonal
-            || sent[load.site, default: 0] + load.new > Self.limitForVisited
+        if visited.contains(load.host) { return sent[load.site, default: 0] + load.new > Self.limitForVisited }
+        return load.hasDetails || load.hasNumber || sentToStrangers + load.new > Self.limitForStrangers
     }
 
     /// Counts an address that was opened. What the user agreed to does not use up the limits.
     mutating func add(_ url: URL, isAgreed: Bool) {
-        let load = Load(url, words: words)
-        guard known.insert(Self.plain(url)).inserted, !isAgreed else { return }
-        if load.carriesData || isTrusted(url) { sent[load.site, default: 0] += load.new }
-        if !isTrusted(url) { pathLength += load.pathLength }
+        let load = Load(url, said: said)
+        guard known.insert(Self.plain(url.absoluteString)).inserted, !isAgreed else { return }
+        sent[load.site, default: 0] += load.new
+        if !isTrusted(url), !visited.contains(load.host) { sentToStrangers += load.new }
     }
+
+    /// The sites a text names. Mail addresses and file names also have dots, but name no site.
+    private static func sites(in request: String) -> Set<String> {
+        let text = request.lowercased().replacing(/\s+(dot|punkt)\s+/, with: ".")
+        var sites: Set<String> = []
+        for match in text.matches(of: /[a-z0-9\-]+(\.[a-z0-9\-]+)*\.[a-z]{2,}/) {
+            let before = text[..<match.range.lowerBound]
+            let next = text[match.range.upperBound...].first
+            let hasScheme = before.hasSuffix("://")
+            func isPart(_ neighbour: Character?) -> Bool {
+                neighbour.map { $0.isLetter || $0.isNumber || "@_%+".contains($0) } ?? false
+            }
+            guard !isPart(before.last), !isPart(next), hasScheme || before.last != "/", before.last != "." else {
+                continue
+            }
+            let written = String(match.output.0)
+            let host = withoutWWW(written)
+            let isWrittenOut = hasScheme || written != host || next == "/"
+            guard isWrittenOut || !fileEndings.contains(String(host.split(separator: ".").last ?? "")) else { continue }
+            // "co.uk" is no site.
+            if site(of: "x." + host) != "x." + host { sites.insert(host) }
+        }
+        return sites
+    }
+
+    /// Endings of files that are also endings of sites.
+    private static let fileEndings: Set<String> = [
+        "md", "zip", "sh", "py", "app", "rs", "pl", "ps", "ai", "mov", "cc", "so", "mm", "cab",
+    ]
 
     private func isTrusted(_ url: URL) -> Bool {
         let host = Self.withoutWWW(url.host()?.lowercased() ?? "")
@@ -73,40 +96,84 @@ struct AddressTrail: Sendable {
         ][host] == (path.isEmpty ? "/" : path)
     }
 
+    /// The user's words and numbers.
+    private struct Said: Sendable {
+        private let words: Set<String>
+        private let numbers: [String]
+
+        init(_ text: String) {
+            words = Set(AddressTrail.words(of: FoldedText.fold(text)))
+            numbers = AddressTrail.numbers(in: text, atLeast: 1)
+        }
+
+        /// How many characters of the word are news to the user. Another ending ("string", "strings") is none.
+        func new(in word: String) -> Int {
+            if words.contains(word) || AddressTrail.ordinary.contains(word) { return 0 }
+            let isForm = words.contains { known in
+                word.count >= 3 && known.count >= 4 && known.hasPrefix(word)
+                    || known.count >= 4 && word.hasPrefix(known) && word.count - known.count <= 2
+                        && word.dropFirst(known.count).allSatisfy(\.isLetter)
+            }
+            return isForm ? 0 : word.count
+        }
+
+        func includes(number: String) -> Bool { numbers.contains { $0.contains(number) } }
+    }
+
     /// What an address says beside where it leads.
     private struct Load {
         let host: String
         let site: String
-        /// Has a query, a fragment, a long path or a long name in front of the site.
-        let carriesData: Bool
+        /// Has a query or a fragment.
+        let hasDetails: Bool
         /// Another address inside, to which a page may pass everything on.
         let leadsElsewhere: Bool
-        let pathLength: Int
-        /// Characters that the user did not say.
+        /// Characters that the user did not say, wherever they are: in the query, the path or the name of the host.
         let new: Int
-        /// Long numbers and mail addresses.
+        /// Long numbers and mail addresses that the user did not say.
         let looksPersonal: Bool
-        let isEmpty: Bool
+        /// Shorter numbers, which could be a code.
+        let hasNumber: Bool
 
-        init(_ url: URL, words: Set<String>) {
+        init(_ url: URL, said: Said) {
             host = url.host()?.lowercased() ?? ""
             site = AddressTrail.site(of: host)
             let prefix = AddressTrail.withoutWWW(host).dropLast(site.count)
-            let path = url.path(percentEncoded: false)
-            let details = [url.query(percentEncoded: false), url.fragment(percentEncoded: false)].compactMap(\.self)
-                .joined(separator: " ")
-            pathLength = path.count + prefix.count
-            let hidesInName = prefix.count > 20 || prefix.contains(where: \.isNumber) && prefix.count > 8
-            carriesData = !details.isEmpty || path.count > AddressTrail.longPath || hidesInName
-            let text = (details.removingPercentEncoding ?? details).lowercased()
-            leadsElsewhere = text.contains("://") || text.contains("=//") || text.contains("%3a%2f")
-            let content = [details, path.count > AddressTrail.longPath ? path : "", hidesInName ? String(prefix) : ""]
-                .joined(separator: " ")
-            let unsaid = AddressTrail.words(of: FoldedText.fold(content)).filter { !words.contains($0) }
-            new = unsaid.reduce(0) { $0 + $1.count }
+            let details = [url.query(percentEncoded: true), url.fragment(percentEncoded: true)].compactMap(\.self)
+            hasDetails = details.contains { !$0.isEmpty }
+            var text = ([String(prefix), url.path(percentEncoded: true)] + details).joined(separator: " ")
+            // Encoded twice is still readable for the receiver.
+            for _ in 0..<3 { text = text.removingPercentEncoding ?? text }
+            leadsElsewhere = text.contains(/:\/\/|=\/\/|https?:/.ignoresCase())
+            let words = AddressTrail.words(of: FoldedText.fold(text))
+            new = words.reduce(0) { $0 + said.new(in: $1) }
+            // The date of a trip or an event is no secret; a date of birth is.
+            let undated = text.replacing(/\b20[23]\d([\-\/.]?)(0[1-9]|1[0-2])\1(0[1-9]|[12]\d|3[01])\b/, with: " ")
+                .replacing(/\b20[23]\d\b/, with: " ")
+            let numbers = AddressTrail.numbers(in: undated, atLeast: 4).filter { !said.includes(number: $0) }
+            hasNumber = !numbers.isEmpty
             looksPersonal =
-                unsaid.contains { $0.count(where: \.isNumber) >= 5 } || !unsaid.isEmpty && text.contains("@")
-            isEmpty = details.isEmpty && path.count <= 1 && prefix.isEmpty
+                numbers.contains { $0.count >= 5 }
+                || words.contains {
+                    said.new(in: $0) > 0 && $0.contains(where: \.isLetter) && $0.count(where: \.isNumber) >= 5
+                }
+                || text.matches(of: /([^\s\/=&?#@]+)@([^\s\/=&?#@]+\.[^\s\/=&?#@]+)/).contains { match in
+                    AddressTrail.words(of: FoldedText.fold(String(match.output.0))).contains { said.new(in: $0) > 0 }
+                }
+        }
+    }
+
+    /// Words of ordinary addresses, which tell nothing about the user.
+    private static let ordinary: Set<String> = Set(
+        ("index html htm php en de us uk home about contact kontakt impressum news blog docs documentation doc help "
+            + "support hilfe login account products product shop store wiki search suche category page pages article "
+            + "articles download downloads pricing faq events event list q query s lang hl sort order m mobile developer "
+            + "id size limit").split(separator: " ").map(String.init))
+
+    /// Numbers with their usual separators, as digits only.
+    private static func numbers(in text: String, atLeast count: Int) -> [String] {
+        text.matches(of: /\d(?:[\s\-_.+\/()]{0,3}\d)*/).map { $0.output.filter(\.isNumber) }.filter {
+            $0.count >= count
         }
     }
 
@@ -127,8 +194,9 @@ struct AddressTrail: Sendable {
         return parts.suffix(isDouble ? 3 : 2).joined(separator: ".")
     }
 
-    private static func plain(_ url: URL) -> String {
-        var text = url.absoluteString
+    /// An address as browsers show it, for comparing.
+    static func plain(_ address: String) -> String {
+        var text = address
         if let range = text.range(of: "://") { text = String(text[range.upperBound...]) }
         text = withoutWWW(text)
         return text.hasSuffix("/") ? String(text.dropLast()) : text

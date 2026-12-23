@@ -67,6 +67,25 @@ enum RiskWords {
             }
     }
 
+    /// The field of a browser that opens addresses.
+    static func namesAddressField(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains {
+            !Set($0.words).isDisjoint(with: ["address", "adresse", "adress", "url", "location"])
+                || $0.words.starts(with: ["smart", "search"])
+        }
+    }
+
+    /// Buttons that give a file its name.
+    static func isSave(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains {
+            ["save", "sichern", "speichern", "rename", "umbenennen", "export", "exportieren"].contains($0.words.first)
+        }
+    }
+
+    static func isCancel(_ text: String) -> Bool {
+        ["cancel", "abbrechen"].contains(FoldedText.fold(FoldedText.visible(text)))
+    }
+
     static func isSend(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains { reading in
             reading.words.count <= 3

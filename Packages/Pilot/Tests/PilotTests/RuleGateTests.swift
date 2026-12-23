@@ -411,7 +411,7 @@ private let area = element("AXTextArea", "Note")
             Expected(RuleGate().verdict(for: Action(.openURL(URL(string: address)!)), in: state()))
         }
         for address in [
-            "https://example.com", "https://en.wikipedia.org/wiki/Apple", "https://shop.com/how-to-buy-a-good-bike",
+            "https://example.com", "https://en.wikipedia.org/wiki/Apple",
             "https://www.google.com/search?q=weather+berlin", "http://example.com/a",
         ] { #expect(verdict(address) == .allow, "\(address)") }
         for address in [

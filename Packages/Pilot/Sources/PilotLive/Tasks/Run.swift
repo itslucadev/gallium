@@ -150,6 +150,6 @@ final class Run: Sendable {
     func wasRefused(_ keys: [String]) -> Bool { state.withLock { !$0.refused.isDisjoint(with: keys) } }
 
     var trail: AddressTrail { state.withLock { $0.trail } }
-    func visit(_ pages: [URL]) { state.withLock { $0.trail.visit(pages) } }
+    func visit(_ screen: ScreenState) { state.withLock { $0.trail.visit(screen.pages, links: screen.links) } }
     func opened(_ url: URL, isAgreed: Bool) { state.withLock { $0.trail.add(url, isAgreed: isAgreed) } }
 }
