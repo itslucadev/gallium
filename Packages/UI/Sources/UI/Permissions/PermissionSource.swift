@@ -40,8 +40,7 @@ public final class SystemPermissionSource: PermissionSource {
         case .accessibility: AXIsProcessTrusted() ? .granted : .missing
         case .screenRecording: CGPreflightScreenCaptureAccess() ? .granted : .missing
         case .microphone: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized ? .granted : .missing
-        // There is no public way to ask without a prompt.
-        case .systemAudio: .unknown
+        case .systemAudio: SystemAudioPermission.status
         }
     }
 
@@ -56,11 +55,49 @@ public final class SystemPermissionSource: PermissionSource {
                 // After a no, macOS does not ask again.
                 flow.authorize(pane: .microphone, sourceFrameInScreen: frame)
             }
-        case .systemAudio: await requestSystemAudio?()
+        case .systemAudio:
+            if SystemAudioPermission.wasDenied {
+                // After a no, macOS does not ask again.
+                SystemAudioPermission.openSettings()
+            } else {
+                await requestSystemAudio?()
+            }
         }
     }
 
     public func finish() { flow.closePanel() }
+}
+
+/// Whether Gallium may record the sound of other apps. macOS knows, but has no public call for it. If this one is gone in
+/// a later macOS, the status is unknown and the question still comes when Gallium first needs the sound.
+enum SystemAudioPermission {
+    private typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int
+
+    private static let preflight: Preflight? = {
+        let path = "/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC"
+        guard let library = dlopen(path, RTLD_NOW), let symbol = dlsym(library, "TCCAccessPreflight") else {
+            return nil
+        }
+        return unsafeBitCast(symbol, to: Preflight.self)
+    }()
+
+    /// 0 is a yes, 1 a no; anything else means that nobody was asked yet.
+    private static var answer: Int? { preflight?("kTCCServiceAudioCapture" as CFString, nil) }
+
+    static var status: PermissionStatus {
+        switch answer {
+        case nil: .unknown
+        case 0: .granted
+        default: .missing
+        }
+    }
+
+    static var wasDenied: Bool { answer == 1 }
+
+    @MainActor static func openSettings() {
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")
+            .map { _ = NSWorkspace.shared.open($0) }
+    }
 }
 
 /// Permissions for tests and previews.

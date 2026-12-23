@@ -76,9 +76,13 @@ struct OnboardingView: View {
         .overlay(alignment: .trailing) { Rectangle().fill(.primary.opacity(0.07)).frame(width: 1) }
     }
 
-    /// In the last step it is the real one.
+    /// Where something really happens, it is the real one.
     private var orbState: AppState {
-        model.step == .firstRequest ? model.session.snapshot.state : model.step.orb
+        switch model.step {
+        case .firstRequest: model.session.snapshot.state
+        case .voice: model.enrollment.orb
+        default: model.step.orb
+        }
     }
 
     private var bar: some View {
@@ -108,7 +112,6 @@ struct OnboardingView: View {
         }
         .padding(.horizontal, 28)
         .frame(height: 64)
-        .overlay(alignment: .top) { Rectangle().fill(.primary.opacity(0.07)).frame(height: 1) }
     }
 
     private var nextLabel: String.LocalizationValue {
@@ -130,11 +133,11 @@ private struct OnboardingContent: View {
         case .welcome: WelcomePoints()
         case .dryRun: DryRunView()
         case .permissions: PermissionList(model: model.permissions)
-        case .voice: EnrollmentView(model: model.enrollment)
+        case .voice: EnrollmentView(model: model.enrollment, session: model.session)
         case .model: ModelPicker(model: model.setup)
         case .keys: OptionalKeys(model: model.setup)
         case .data: DataUse(model: model.setup)
-        case .firstRequest: FirstRequest(model: model, talkKeys: talkKeys)
+        case .firstRequest: FirstRequestView(model: model, talkKeys: talkKeys)
         }
     }
 }
@@ -181,75 +184,5 @@ private struct OptionalKeys: View {
                 VoicePicker(model: model, height: 132).padding(.top, Space.hair)
             }
         }
-    }
-}
-
-/// The first real request, with Gallium's answer.
-private struct FirstRequest: View {
-    let model: OnboardingModel
-    let talkKeys: String
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        @Bindable var session = model.session
-        let snapshot = session.snapshot
-        VStack(alignment: .leading, spacing: Space.medium) {
-            if !model.permissions.canAct {
-                Label {
-                    Text(ui: "first.noPermission").fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "info.circle.fill").foregroundStyle(Color.amberInk)
-                }
-                .font(.system(size: 12, weight: .medium))
-            }
-            HStack(spacing: Space.small) {
-                TextField(text: $session.draft) { Text(ui: "first.prompt") }
-                    .focused($isFocused)
-                    .modifier(FieldFrame(isFocused: isFocused))
-                    .onSubmit { session.submitDraft() }
-                    .accessibilityIdentifier("onboarding.request")
-                Button {
-                    session.submitDraft()
-                } label: {
-                    Text(ui: "pill.send")
-                }
-                .buttonStyle(.secondary)
-                .disabled(session.draft.isEmpty)
-            }
-            HStack(spacing: Space.small) {
-                ForEach([LocalizedStringResource.ui("first.example.1"), .ui("first.example.2")], id: \.key) { example in
-                    Button {
-                        session.send(.submit(example.string))
-                    } label: {
-                        Text(resource: example)
-                    }
-                    .buttonStyle(.secondary)
-                }
-            }
-            if model.permissions.statuses[.microphone] == .granted {
-                Text(ui: "first.speak \(talkKeys)").font(.system(size: 12)).foregroundStyle(.secondary)
-            }
-            if !snapshot.entries.isEmpty || snapshot.state != .idle { answer(snapshot) }
-        }
-        .onAppear { isFocused = true }
-    }
-
-    private func answer(_ snapshot: SessionSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: Space.small) {
-            let status = PillStatus(snapshot)
-            if status.tone != .invitation {
-                Text(verbatim: status.text).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.amberInk)
-            }
-            if snapshot.confirmation != nil {
-                Text(ui: "first.confirm").font(.system(size: 13))
-            } else if let problem = snapshot.problem {
-                Text(resource: problem.message).font(.system(size: 13))
-            } else if let answer = model.session.latestAnswer {
-                MarkdownText(answer)
-            }
-        }
-        .padding(Space.large)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .group()
     }
 }

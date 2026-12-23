@@ -22,22 +22,22 @@ The window leads through everything; what is skipped can be done later in the se
 | --- | --- |
 | Accessibility, Screen Recording | Click the row and drag Gallium from the panel into the list in System Settings. After Screen Recording use the restart link in the row. |
 | Microphone | Agree to the question of macOS. The speech models (about 510 MB) then download; the pill shows the progress. |
-| System audio | Click the row and agree. macOS does not tell apps whether it is allowed, so the row never gets a tick. Only always-on listening needs it. |
+| System audio | Click the row and agree. Only always-on listening needs it. |
 | Main model | Claude Code or Codex if installed and signed in, otherwise a key for OpenRouter or your own address. |
 | Keys (optional) | OpenRouter for the fast decision model, ElevenLabs for the voice. Both are checked without a charge and kept in the Keychain. |
 | Voice (optional) | Choose a voice, read five sentences aloud. |
 
 ## 3. Try it
 
-Type into the pill, in this order:
+Hold Control-Option-Space, speak and let go, or type into the pill, in this order:
 
 1. "What can you see on my screen?" - an answer, nothing is clicked.
 2. "Open Safari" - done at once, without the main model.
-3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse: it pauses, and the pill offers to go on.
+3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse after its first step: it pauses, and the pill offers to go on.
 4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count.
 5. Any longer task, then Esc twice: everything stops.
 
-Then hold Control-Option-Space, speak, and let go. Always-on listening is off by default (Settings > Listening).
+Always-on listening is off by default (Settings > Listening).
 
 How long each step takes, without any content:
 

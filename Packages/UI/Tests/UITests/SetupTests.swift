@@ -127,6 +127,15 @@ struct SetupTests {
             })
         #expect(enrollment.phase == .idle)
 
+        let live = EnrollmentModel(
+            enrollment: FakeVoiceEnrollment(events: [
+                .read(sentence: "One two", number: 1, of: 5), .hearing(isSpeaking: true, words: 2),
+                .read(sentence: "Three", number: 2, of: 5), .hearing(isSpeaking: true, words: 0),
+            ]))
+        live.start(in: Locale.Language(identifier: "en"))
+        #expect(await eventually { !live.isRunning })
+        #expect(live.isPraised && live.isSpeaking && live.words == 0)
+
         let good = EnrollmentModel(enrollment: FakeVoiceEnrollment(events: [.finished(microphone)]))
         good.start(in: Locale.Language(identifier: "en"))
         #expect(await eventually { good.phase == .finished(microphone) && good.microphones == [microphone] })
@@ -148,6 +157,15 @@ struct PermissionTests {
         source.statuses[.microphone] = .granted
         model.refresh()
         #expect(model.next == nil)
+    }
+
+    @Test func systemAudioIsAskedForLikeTheOthers() {
+        let source = FakePermissionSource([
+            .accessibility: .granted, .screenRecording: .granted, .microphone: .granted,
+        ])
+        #expect(PermissionModel(source: source, store: store).next == .systemAudio)
+        // Reads the real one; it must answer without a prompt.
+        #expect(SystemAudioPermission.status != .unknown)
     }
 
     @Test func theHelperClosesWhenThePermissionIsThere() async {

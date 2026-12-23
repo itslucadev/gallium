@@ -92,7 +92,7 @@ public final class GalliumInterface {
             let model = OnboardingModel(
                 setup: setup, permissions: permissions, enrollment: enrollment, session: session
             ) { [weak self] in self?.onboarding?.close() }
-            onboarding = window(
+            onboarding = Self.window(
                 OnboardingView(model: model, talkKeys: hotkeys.name(of: .talk)), title: .ui("onboarding.window"),
                 size: OnboardingView.size
             ) { [weak self] in self?.onboarding = nil }
@@ -103,7 +103,7 @@ public final class GalliumInterface {
     public func openSettings(_ section: SettingsSection) {
         place.section = section
         if settings == nil {
-            settings = window(
+            settings = Self.window(
                 SettingsView(
                     place: place, session: session, setup: setup, permissions: permissions, enrollment: enrollment,
                     hotkeys: hotkeys, checksForUpdates: checksForUpdates,
@@ -128,7 +128,7 @@ public final class GalliumInterface {
         NSApp.activate()
     }
 
-    private func window(
+    static func window(
         _ content: some View, title: LocalizedStringResource, size: CGSize, closed: @escaping () -> Void
     ) -> NSWindow {
         let window = InterfaceWindow(
@@ -144,7 +144,8 @@ public final class GalliumInterface {
         let host = NSHostingView(rootView: content)
         host.sizingOptions = []
         window.contentView = host
-        window.setContentSize(size)
+        // Not the content size: that would add the height of the title bar, which lies over the content here.
+        window.setFrame(CGRect(origin: .zero, size: size), display: false)
         window.center()
         return window
     }

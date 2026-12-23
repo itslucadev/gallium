@@ -803,16 +803,16 @@
     "dryRun.description" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein gezeichneter Schreibtisch, auf dem Gallium eine Notiz schreibt"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A drawn desktop on which Gallium writes a note"
+            "value" : "A drawn desktop: someone asks for a shopping note, and Gallium writes it"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein gezeichneter Schreibtisch: Jemand bittet um eine Einkaufsnotiz, und Gallium schreibt sie"
           }
         }
       }
@@ -888,16 +888,16 @@
     "dryRun.request" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schreib eine Einkaufsnotiz"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Write a shopping note"
+            "value" : "Write a shopping note with milk, bread and two lemons"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreib eine Einkaufsnotiz mit Milch, Brot und zwei Zitronen"
           }
         }
       }
@@ -983,6 +983,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gallium knows your voice on %@."
+          }
+        }
+      }
+    },
+    "enroll.goOn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read on to the end, then pause for a moment."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lies bis zum Ende und mach dann kurz Pause."
+          }
+        }
+      }
+    },
+    "enroll.good" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it. Now the next one."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verstanden. Jetzt der nächste Satz."
+          }
+        }
+      }
+    },
+    "enroll.hearing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I hear you"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich höre dich"
           }
         }
       }
@@ -1106,6 +1157,74 @@
         }
       }
     },
+    "first.hold" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold these keys and say:"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte diese Tasten und sag:"
+          }
+        }
+      }
+    },
+    "first.letGo" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’m listening. Let go when you are done."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich höre zu. Lass los, wenn du fertig bist."
+          }
+        }
+      }
+    },
+    "first.micOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone is switched off at the top of the screen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Mikrofon ist oben am Bildschirm ausgeschaltet."
+          }
+        }
+      }
+    },
+    "first.noMicrophone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium needs the microphone to hear you."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium braucht das Mikrofon, um dich zu hören."
+          }
+        }
+      }
+    },
     "first.noPermission" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1119,6 +1238,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Without Accessibility and Screen Recording, Gallium can answer questions but not see or act."
+          }
+        }
+      }
+    },
+    "first.or %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "or “%@”"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "oder „%@“"
           }
         }
       }
@@ -1140,19 +1276,53 @@
         }
       }
     },
-    "first.speak %@" : {
+    "first.quote %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Oder halte %@ und sprich."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Or hold %@ and speak."
+            "value" : "“%@”"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“"
+          }
+        }
+      }
+    },
+    "first.starting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Getting ready to listen"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich mache mich bereit zum Zuhören"
+          }
+        }
+      }
+    },
+    "first.type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type instead"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lieber tippen"
           }
         }
       }
@@ -2027,16 +2197,16 @@
     "onboarding.firstRequest.text" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jetzt in echt. Fang mit etwas Kleinem an."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Now for real. Start with something small."
+            "value" : "Now for real. Just talk to Gallium."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt in echt. Sprich einfach mit Gallium."
           }
         }
       }

@@ -38,7 +38,7 @@ enum OnboardingStep: String, CaseIterable, Sendable {
         case .welcome, .data, .firstRequest: .idle
         case .dryRun: .working
         case .permissions, .model: .thinking
-        case .voice: .listening
+        case .voice: .idle
         case .keys: .speaking
         }
     }

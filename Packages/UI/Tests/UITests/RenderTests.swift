@@ -39,11 +39,24 @@ struct RenderTests {
             try save(pills, as: "pill", look, width: 940)
             try save(
                 pills.environment(\._accessibilityReduceTransparency, true), as: "pill-solid", look, width: 940)
-            try save(cards, as: "cards", look, width: 1240)
+            if ProcessInfo.processInfo.environment["GALLIUM_RENDER_ONLY"] != "windows" {
+                try save(cards, as: "cards", look, width: 1240)
+            }
             try await windows(look)
             try flush()
         }
         InterfaceLanguage.override.withLock { $0 = nil }
+    }
+
+    /// The drop of the app icon, `App/AppIcon.icon/Assets/orb.png`.
+    @Test func iconDrop() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var motion = OrbMotion(state: .idle)
+        // A moment in which the drop looks liquid and not just round.
+        motion.advance(by: 6.9 / OrbLook.of(.idle).flow, level: 0, isStill: false)
+        var orb = motion.uniforms(isStill: true, hasHalo: false)
+        orb.lobes = 1.25
+        try write(try #require(OrbRenderer.shared?.image(orb, pixels: 1764)), to: folder.appending(path: "orb.png"))
     }
 
     // MARK: Views
@@ -185,12 +198,13 @@ struct RenderTests {
             catalog: FakeVoiceCatalog(voices))
         await setup.findAgents()
         await setup.loadVoices(from: .system)
-        let source = FakePermissionSource([.accessibility: .granted, .systemAudio: .unknown])
+        let source = FakePermissionSource([.accessibility: .granted, .microphone: .granted])
         let permissions = PermissionModel(source: source, store: store)
         let sentence = EnrollmentSentences.all(in: InterfaceLanguage.language)[1]
         let enrollment = EnrollmentModel(
             enrollment: FakeVoiceEnrollment(),
-            phase: .reading(sentence: sentence, number: 2, count: 5, hint: nil))
+            phase: .reading(sentence: sentence, number: 2, count: 5, hint: nil),
+            isSpeaking: true, words: 6)
         let isGerman = look.language == "de"
         let session = SessionModel(
             picture: SessionSnapshot(
@@ -210,6 +224,19 @@ struct RenderTests {
                 OnboardingView(model: model, talkKeys: AppSettings().talkHotkey.displayName),
                 as: "onboarding-\(model.number)-\(step.rawValue)", look, width: nil)
         }
+        let speaking = SessionModel(
+            picture: SessionSnapshot(
+                state: .listening, hearing: .ready, isMicrophoneOpen: true,
+                heard: isGerman ? "Was siehst du auf" : "What can you see on"))
+        let waiting = SessionModel(picture: SessionSnapshot(hearing: .ready))
+        for (name, session) in [("waiting", waiting), ("speaking", speaking)] {
+            let model = OnboardingModel(
+                setup: setup, permissions: permissions, enrollment: enrollment, session: session, step: .firstRequest)
+            try save(
+                OnboardingView(model: model, talkKeys: AppSettings().talkHotkey.displayName),
+                as: "first-\(name)", look, width: nil)
+        }
+        try save(DryRunView(index: 2).frame(width: 488).padding(24), as: "dryrun-said", look, width: nil)
         try save(DryRunView(index: 4).frame(width: 488).padding(24), as: "dryrun-typing", look, width: nil)
         let settings = FakeSettingsStore()
         settings.update { $0.voiceOffHotkey = $0.micOffHotkey }
