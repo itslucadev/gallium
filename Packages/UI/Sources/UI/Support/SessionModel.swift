@@ -14,6 +14,10 @@ public final class SessionModel {
     var draft = ""
     /// When the current confirmation appeared, for the countdown.
     private(set) var confirmationShown: Date?
+    /// From when on a yes to the current confirmation counts. Nil until its whole target was on the screen.
+    private(set) var agreeFrom: Date?
+    /// The user typed a yes to the current confirmation, which does not count.
+    private var wasYesTyped = false
     /// Set while the pointer is over the answer, which then stays.
     var isReading = false { didSet { scheduleHiding() } }
 
@@ -60,19 +64,71 @@ public final class SessionModel {
         hiding?.cancel()
     }
 
+    /// A yes to a confirmation is not sent from here, see `agree`.
     public func send(_ command: SessionCommand) {
-        let session = session
-        Task { await session.send(command) }
+        switch command {
+        case .confirm(_, true): break
+        case .submit(let text): submit(text)
+        default: deliver([command])
+        }
     }
 
-    /// Sends what was typed. False if there is nothing to send.
+    private func deliver(_ commands: [SessionCommand]) {
+        let session = session
+        Task { for command in commands { await session.send(command) } }
+    }
+
+    /// Sends what was typed. False if nothing was sent.
     @discardableResult
     func submitDraft() -> Bool {
         let request = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !request.isEmpty else { return false }
         draft = ""
-        send(.submit(request))
+        return submit(request)
+    }
+
+    @discardableResult
+    private func submit(_ text: String) -> Bool {
+        guard let confirmation = snapshot.confirmation else {
+            deliver([.submit(text)])
+            return true
+        }
+        switch TypedAnswer(text) {
+        case .yes:
+            wasYesTyped = true
+            settleAgain()
+            return false
+        case .no: deliver([.confirm(confirmation.id, false)])
+        case .stop: deliver([.stop])
+        // No first, so that whatever the text says can never be taken for a yes.
+        case .correction: deliver([.confirm(confirmation.id, false), .submit(text)])
+        }
         return true
+    }
+
+    // MARK: Yes to a confirmation
+
+    /// What appears under the pointer needs a moment before a press can be meant for it.
+    static let settlingTime: TimeInterval = 0.6
+
+    var wasYesIgnored: Bool { snapshot.wasYesIgnored || wasYesTyped }
+
+    /// The whole target of this confirmation was on the screen.
+    func sawTarget(of id: UUID) {
+        guard snapshot.confirmation?.id == id, agreeFrom == nil else { return }
+        agreeFrom = Date() + Self.settlingTime
+    }
+
+    /// The only way to a yes. The caller has made sure that the user's own hand pressed something.
+    func agree(to id: UUID) {
+        guard snapshot.confirmation?.id == id, let agreeFrom, Date() >= agreeFrom else { return }
+        self.agreeFrom = .distantFuture
+        deliver([.confirm(id, true)])
+    }
+
+    /// The card changes its height, so its buttons move.
+    private func settleAgain() {
+        if let agreeFrom { self.agreeFrom = max(agreeFrom, Date() + Self.settlingTime) }
     }
 
     // MARK: The latest exchange
@@ -101,8 +157,12 @@ public final class SessionModel {
     // MARK: Following
 
     private func show(_ new: SessionSnapshot) {
-        if new.confirmation?.id != snapshot.confirmation?.id {
+        if new.confirmation != snapshot.confirmation {
             confirmationShown = new.confirmation == nil ? nil : Date()
+            agreeFrom = nil
+            wasYesTyped = false
+        } else if new.wasYesIgnored != snapshot.wasYesIgnored {
+            settleAgain()
         }
         if new.state != snapshot.state { level.value = new.state == .speaking ? levelOfUnmeasuredVoice : 0 }
         snapshot = new

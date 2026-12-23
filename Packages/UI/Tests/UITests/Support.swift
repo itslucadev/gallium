@@ -22,6 +22,23 @@ final class FakeRegistrar: HotkeyRegistrar {
     func isUsedBySystem(_ hotkey: Hotkey) -> Bool { usedBySystem.contains(hotkey) }
 }
 
+@MainActor
+final class FakeConfirmationKeys: ConfirmationKeys {
+    var agreed: () -> Void = {}
+    var talkPressed: () -> Void = {}
+    var isAllowed = true
+    private(set) var isWatching = false
+    private(set) var attempts = 0
+
+    func start(talk: Hotkey?) -> Bool {
+        attempts += 1
+        isWatching = isAllowed
+        return isAllowed
+    }
+
+    func stop() { isWatching = false }
+}
+
 /// Waits for something that happens in another task.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {

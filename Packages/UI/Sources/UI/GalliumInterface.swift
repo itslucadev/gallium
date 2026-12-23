@@ -66,7 +66,9 @@ public final class GalliumInterface {
             store: parts.setup, secrets: parts.secrets, services: parts.services, catalog: parts.voices)
         permissions = PermissionModel(source: parts.permissions, store: parts.setup)
         enrollment = EnrollmentModel(enrollment: parts.enrollment)
-        hotkeys = HotkeyCenter(settings: parts.settings, registrar: SystemHotkeyRegistrar(), model: session)
+        hotkeys = HotkeyCenter(
+            settings: parts.settings, registrar: SystemHotkeyRegistrar(), model: session,
+            confirmationKeys: SystemConfirmationKeys())
         escape = EscapeWatcher(model: session)
         checksForUpdates = parts.checksForUpdates
     }
@@ -136,6 +138,7 @@ public final class GalliumInterface {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
+        window.isRestorable = false
         window.isMovableByWindowBackground = true
         window.closed = closed
         let host = NSHostingView(rootView: content)
@@ -167,7 +170,8 @@ private struct Overlay: View {
             PillView(model: interface.session, releaseKeyboard: releaseKeyboard)
             CardStack(
                 model: interface.session, permissions: interface.permissions,
-                confirmationKeys: HotkeyCenter.agree.displayName, talkKeys: interface.hotkeys.name(of: .talk),
+                confirmationKeys: interface.hotkeys.canAgree ? HotkeyCenter.agree.displayName : nil,
+                talkKeys: interface.hotkeys.name(of: .talk),
                 actions: interface.actions)
         }
     }

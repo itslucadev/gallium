@@ -6,7 +6,8 @@ import SwiftUI
 struct CardStack: View {
     let model: SessionModel
     let permissions: PermissionModel?
-    let confirmationKeys: String
+    /// Nil while the shortcut for yes is off.
+    let confirmationKeys: String?
     let talkKeys: String
     let actions: InterfaceActions
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
@@ -17,8 +18,11 @@ struct CardStack: View {
             if let confirmation = snapshot.confirmation {
                 ConfirmationCard(
                     confirmation: confirmation, shown: model.confirmationShown ?? Date(), answerBy: snapshot.answerBy,
-                    wasYesIgnored: snapshot.wasYesIgnored, agreeKeys: confirmationKeys, talkKeys: talkKeys
-                ) { model.send(.confirm(confirmation.id, $0)) }
+                    wasYesIgnored: model.wasYesIgnored, agreeFrom: model.agreeFrom, agreeKeys: confirmationKeys,
+                    talkKeys: talkKeys, sawTarget: { model.sawTarget(of: confirmation.id) },
+                    agree: { model.agree(to: confirmation.id) },
+                    decline: { model.send(.confirm(confirmation.id, false)) }
+                )
                 .id(confirmation.id)
                 .transition(entrance)
             } else if let question = snapshot.question {

@@ -109,6 +109,8 @@ struct RenderTests {
             """
     }
 
+    private static let longTarget = String(repeating: "Lorem ipsum dolor sit amet, ", count: 14) + "END"
+
     private var cards: some View {
         let isGerman = InterfaceLanguage.locale.identifier == "de"
         let now = Date()
@@ -135,6 +137,7 @@ struct RenderTests {
                     .delete,
                     isGerman ? "Ordner Steuer 2025 in den Papierkorb legen" : "Move folder Taxes 2025 to Trash",
                     "com.apple.finder", true),
+                confirm(.send, Self.longTarget, "com.apple.mail", false),
             ],
             [
                 SessionSnapshot(state: .speaking, entries: entries, hearing: .ready),
@@ -210,7 +213,8 @@ struct RenderTests {
         try save(DryRunView(index: 4).frame(width: 488).padding(24), as: "dryrun-typing", look, width: nil)
         let settings = FakeSettingsStore()
         settings.update { $0.voiceOffHotkey = $0.micOffHotkey }
-        let hotkeys = HotkeyCenter(settings: settings, registrar: FakeRegistrar(), model: session)
+        let hotkeys = HotkeyCenter(
+            settings: settings, registrar: FakeRegistrar(), model: session, confirmationKeys: FakeConfirmationKeys())
         hotkeys.start()
         let quiet = EnrollmentModel(
             enrollment: FakeVoiceEnrollment(), microphones: [Microphone(id: "1", name: "MacBook Pro")])

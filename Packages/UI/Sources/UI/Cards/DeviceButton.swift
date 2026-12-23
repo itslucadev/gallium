@@ -19,14 +19,16 @@ struct DeviceButton: NSViewRepresentable {
     let label: String
     let help: String
     let identifier: String
-    let armed: Date
+    /// From when on a press counts; nil if not yet.
+    let armed: Date?
     @Binding var isPressed: Bool
     let action: () -> Void
 
     func makeNSView(context: Context) -> DeviceButtonView { DeviceButtonView() }
 
     func updateNSView(_ view: DeviceButtonView, context: Context) {
-        view.armed = armed
+        view.armed = armed ?? .distantFuture
+        view.setAccessibilityEnabled(armed != nil)
         view.action = action
         view.pressed = { isPressed = $0 }
         view.toolTip = help

@@ -12,6 +12,12 @@ struct ShownTargetTests {
         ("Send", "Send"), ("  Pay\n\n€20 ", "Pay €20"), ("Löschen", "Löschen"),
         // A character that reverses the direction could make "Cancel" out of something else.
         ("Pay\u{202E}lecnaC", "Pay\u{FFFD}lecnaC"), ("Se\u{200B}nd", "Se\u{FFFD}nd"), ("a\u{0007}b", "a\u{FFFD}b"),
+        // Invisible, although they are no control characters.
+        ("a\u{200D}b", "a\u{FFFD}b"), ("a\u{3164}b", "a\u{FFFD}b"), ("a\u{034F}b", "a\u{FFFD}b"),
+        ("a\u{2800}b", "a\u{FFFD}b"), ("a\u{E0061}b", "a\u{FFFD}b"), ("1\u{FE0F}", "1\u{FFFD}"),
+        // Emoji stay whole.
+        ("❤\u{FE0F}", "❤\u{FE0F}"), ("👩\u{200D}💻", "👩\u{200D}💻"),
+        ("🏳\u{FE0F}\u{200D}🌈", "🏳\u{FE0F}\u{200D}🌈"),
     ])
     func nothingInvisibleIsHidden(_ target: String, _ shown: String) {
         #expect(ShownTarget.text(target) == shown)

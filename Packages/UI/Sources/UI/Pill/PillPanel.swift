@@ -12,6 +12,7 @@ final class PillPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
+        isRestorable = false
         isMovable = false
         isOpaque = false
         backgroundColor = .clear

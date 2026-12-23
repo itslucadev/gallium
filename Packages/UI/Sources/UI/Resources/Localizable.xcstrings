@@ -188,6 +188,23 @@
         }
       }
     },
+    "confirm.agree.click" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit der Maus klicken"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click with the mouse"
+          }
+        }
+      }
+    },
     "confirm.agree.hint %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -358,6 +375,23 @@
         }
       }
     },
+    "confirm.more" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist nicht alles. Scroll einmal ganz durch, dann kannst du zustimmen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is more. Scroll through all of it, then you can agree."
+          }
+        }
+      }
+    },
     "confirm.other.agree" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -456,6 +490,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Really send this?"
+          }
+        }
+      }
+    },
+    "confirm.unnamed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(ohne Namen)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(no name)"
           }
         }
       }

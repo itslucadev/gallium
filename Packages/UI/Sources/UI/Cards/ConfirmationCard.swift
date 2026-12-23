@@ -7,10 +7,19 @@ struct ConfirmationCard: View {
     let shown: Date
     let answerBy: Date?
     let wasYesIgnored: Bool
-    /// The key combination for yes.
-    let agreeKeys: String
+    /// From when on yes counts; nil until the whole target was visible.
+    let agreeFrom: Date?
+    /// The key combination for yes; nil while it is off.
+    let agreeKeys: String?
     let talkKeys: String
-    let answer: (Bool) -> Void
+    let sawTarget: () -> Void
+    let agree: () -> Void
+    let decline: () -> Void
+
+    private static let maxTargetHeight: CGFloat = 116
+    @State private var progress = ReadingProgress()
+    /// Stays set after reading, so that the buttons below keep their place.
+    @State private var needsScrolling = false
 
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
@@ -19,6 +28,19 @@ struct ConfirmationCard: View {
             CardHeader(symbol: confirmation.kind.symbol, title: confirmation.kind.question)
                 .padding(.horizontal, Space.hair)
             target
+            if needsScrolling {
+                Label {
+                    Text(ui: "confirm.more").fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "arrow.down")
+                }
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.amberInk)
+                .padding(.horizontal, Space.hair)
+                .opacity(agreeFrom == nil ? 1 : 0)
+                .accessibilityHidden(agreeFrom != nil)
+                .accessibilityIdentifier("confirmation.more")
+            }
             if wasYesIgnored {
                 Text(ui: "confirm.yesIgnored \(talkKeys)")
                     .font(.system(size: 12, weight: .medium))
@@ -28,9 +50,9 @@ struct ConfirmationCard: View {
             }
             HStack(spacing: Space.small) {
                 TimelineView(.animation(minimumInterval: reducesMotion ? 1 : 1.0 / 30)) { context in
-                    DeclineButton(left: left(at: context.date), share: share(at: context.date)) { answer(false) }
+                    DeclineButton(left: left(at: context.date), share: share(at: context.date), action: decline)
                 }
-                AgreeButton(label: confirmation.kind.agree, keys: agreeKeys, armed: shown + 0.6) { answer(true) }
+                AgreeButton(label: confirmation.kind.agree, keys: agreeKeys, armed: agreeFrom, action: agree)
             }
         }
         .padding(Space.medium)
@@ -46,21 +68,39 @@ struct ConfirmationCard: View {
             if let app = confirmation.app, let icon = AppNames.icon(of: app) {
                 Image(nsImage: icon).resizable().frame(width: 28, height: 28).accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: ShownTarget.text(confirmation.target))
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .lineLimit(4)
-                    .truncationMode(.middle)
-                    .help(Text(verbatim: ShownTarget.text(confirmation.target)))
-                    .accessibilityIdentifier("confirmation.target")
-                if let app = confirmation.app {
-                    Text(ui: "confirm.in \(AppNames.name(of: app))").font(.system(size: 12)).foregroundStyle(.secondary)
+            FittingScrollView(maxHeight: Self.maxTargetHeight) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: name)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("confirmation.target")
+                    if let app = confirmation.app {
+                        Text(ui: "confirm.in \(ShownTarget.text(AppNames.name(of: app)))")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Spacer(minLength: 0)
+            .onScrollGeometryChange(for: Seen.self) {
+                Seen(top: $0.visibleRect.minY, bottom: $0.visibleRect.maxY, height: $0.contentSize.height)
+            } action: { _, seen in
+                if seen.height > Self.maxTargetHeight { needsScrolling = true }
+                if progress.see(from: seen.top, to: seen.bottom, of: seen.height) { sawTarget() }
+            }
         }
         .padding(Space.medium)
         .background(.primary.opacity(0.06), in: .rect(cornerRadius: Radius.inCard, style: .continuous))
+    }
+
+    private struct Seen: Equatable {
+        let top, bottom, height: CGFloat
+    }
+
+    private var name: String {
+        let text = ShownTarget.text(confirmation.target)
+        return text.isEmpty ? LocalizedStringResource.ui("confirm.unnamed").string : text
     }
 
     private func left(at date: Date) -> Int? {
@@ -74,20 +114,45 @@ struct ConfirmationCard: View {
     }
 }
 
-/// Makes text from another app safe to show: one line, no invisible or direction-changing characters that could make
-/// it read differently from what it is.
+/// Makes text from another app safe to show: one paragraph, in which every invisible or direction-changing character
+/// is a visible mark, so that it cannot read differently from what it is.
 enum ShownTarget {
     static func text(_ target: String) -> String {
-        let visible = target.unicodeScalars.map { scalar -> Character in
-            if scalar.properties.isWhitespace { return " " }
-            switch scalar.properties.generalCategory {
-            // A joiner inside an emoji looks harmless but hides as well anywhere else.
-            case .control, .format, .privateUse, .unassigned, .surrogate:
-                return scalar == "\u{200D}" ? "\u{200D}" : "\u{FFFD}"
-            default: return Character(scalar)
+        let scalars = Array(target.unicodeScalars)
+        var shown = String.UnicodeScalarView()
+        for (index, scalar) in scalars.enumerated() {
+            if scalar.properties.isWhitespace {
+                shown.append(" ")
+            } else if isHidden(scalar), !isPartOfEmoji(index, in: scalars) {
+                shown.append("\u{FFFD}")
+            } else {
+                shown.append(scalar)
             }
         }
-        return String(visible).split(separator: " ").joined(separator: " ")
+        return String(shown).split(separator: " ").joined(separator: " ")
+    }
+
+    private static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
+        // An empty Braille cell looks like a space.
+        if scalar.properties.isDefaultIgnorableCodePoint || scalar == "\u{2800}" { return true }
+        switch scalar.properties.generalCategory {
+        case .control, .format, .privateUse, .unassigned, .surrogate: return true
+        default: return false
+        }
+    }
+
+    /// The joiner and the color mark belong to many emoji; anywhere else they only hide something.
+    private static func isPartOfEmoji(_ index: Int, in scalars: [Unicode.Scalar]) -> Bool {
+        func isEmoji(_ index: Int) -> Bool {
+            scalars.indices.contains(index) && scalars[index].properties.isEmoji && !scalars[index].isASCII
+        }
+        let follows =
+            isEmoji(index - 1) || index > 1 && scalars[index - 1] == "\u{FE0F}" && isEmoji(index - 2)
+        switch scalars[index] {
+        case "\u{FE0F}": return isEmoji(index - 1)
+        case "\u{200D}": return follows && isEmoji(index + 1)
+        default: return false
+        }
     }
 }
 
@@ -130,17 +195,23 @@ private struct DeclineButton: View {
 /// Yes. Only the user's own mouse can press it, see `DeviceButton`.
 private struct AgreeButton: View {
     let label: LocalizedStringResource
-    let keys: String
-    let armed: Date
+    let keys: String?
+    let armed: Date?
     let action: () -> Void
     @State private var isPressed = false
     @State private var isHovered = false
 
+    private var hint: LocalizedStringResource {
+        if armed == nil { return .ui("confirm.more") }
+        return keys.map { .ui("confirm.agree.hint \($0)") } ?? .ui("confirm.agree.click")
+    }
+
     var body: some View {
         HStack(spacing: Space.small) {
             Text(resource: label).font(.system(size: 13, weight: .semibold))
-            Text(verbatim: keys).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            if let keys { Text(verbatim: keys).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary) }
         }
+        .opacity(armed == nil ? 0.35 : 1)
         .frame(maxWidth: .infinity)
         .frame(height: 38)
         .background(
@@ -150,7 +221,7 @@ private struct AgreeButton: View {
         .accessibilityHidden(true)
         .overlay {
             DeviceButton(
-                label: label.string, help: LocalizedStringResource.ui("confirm.agree.hint \(keys)").string,
+                label: label.string, help: hint.string,
                 identifier: "confirmation.agree", armed: armed, isPressed: $isPressed, action: action)
         }
         .onHover { isHovered = $0 }
