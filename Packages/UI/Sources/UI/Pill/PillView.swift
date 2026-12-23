@@ -2,21 +2,49 @@ import Core
 import Session
 import SwiftUI
 
-/// Orb, line and switches at the top of the screen.
+/// The orb at the top of the screen. It says something only while there is something to say, and shows the two switches
+/// only while the pointer is over it or after a click.
 struct PillView: View {
-    @Bindable var model: SessionModel
-    /// Called after a request was typed, so that the app before gets the keyboard back.
-    var releaseKeyboard: () -> Void = {}
+    let model: SessionModel
+    @State private var isOpen: Bool
+    @State private var isHovered = false
+    /// Counts clicks on the orb, so that each one starts the time anew.
+    @State private var clicks = 0
 
-    @FocusState private var isTyping: Bool
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var hasSwitchControl
+
+    /// How long the switches stay when the pointer slips off, and after a click without a pointer over them.
+    private static let leaving = Duration.milliseconds(350)
+    private static let afterClick = Duration.seconds(4)
+
+    init(model: SessionModel, isOpen: Bool = false) {
+        self.model = model
+        _isOpen = State(initialValue: isOpen)
+    }
 
     var body: some View {
         let snapshot = model.snapshot
         let status = PillStatus(snapshot)
-        let isWide = isTyping || !model.draft.isEmpty
-        PillLayout(lineWidth: PillMetrics.lineWidth(for: status.text, isTyping: isWide)) {
-            OrbView(state: snapshot.state, level: model.level, size: PillMetrics.orb)
+        // Without a pointer nobody could find what appears only under it.
+        let showsSwitches = isOpen || hasVoiceOver || hasSwitchControl
+        let showsLine = PillStatus.isShown(for: snapshot, isOpen: showsSwitches, wasRead: wasRead)
+        PillLayout(
+            lineWidth: showsLine ? PillMetrics.lineWidth(for: status.text) : nil, showsSwitches: showsSwitches
+        ) {
+            Button {
+                isOpen = true
+                clicks += 1
+            } label: {
+                OrbView(state: snapshot.state, level: model.level, size: PillMetrics.orb)
+                    .frame(width: PillMetrics.height, height: PillMetrics.height)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: "Gallium"))
+            .accessibilityValue(Text(verbatim: status.text))
+            .accessibilityIdentifier("pill.orb")
         } line: {
             line(status)
         } action: {
@@ -33,50 +61,51 @@ struct PillView: View {
                 label: .ui("switch.voice"), identifier: "pill.voice"
             ) { model.send(.voiceOff(!snapshot.switches.voiceOff)) }
         }
-        .animation(reducesMotion ? nil : .move, value: status)
-        .animation(reducesMotion ? nil : .move, value: isWide)
+        // The gaps between the drops belong to it, or the switches would go away on the way to them.
+        .contentShape(.rect)
+        .onHover { isInside in
+            isHovered = isInside
+            if isInside { isOpen = true }
+        }
+        .task(id: Closing(isHovered: isHovered, clicks: clicks)) {
+            guard isOpen, !isHovered else { return }
+            let wait = clicks > 0 ? Self.afterClick : Self.leaving
+            guard (try? await Task.sleep(for: wait)) != nil else { return }
+            isOpen = false
+            clicks = 0
+        }
+        .onChange(of: isHovered) { if !isHovered { clicks = 0 } }
+        .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: status)
+        .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: showsLine)
+        .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: showsSwitches)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Gallium"))
     }
 
+    private struct Closing: Equatable {
+        let isHovered: Bool
+        let clicks: Int
+    }
+
+    /// The answer that says how the request ended was closed.
+    private var wasRead: Bool { model.latestAnswer != nil && !model.showsAnswer }
+
     private func line(_ status: PillStatus) -> some View {
-        ZStack(alignment: .leading) {
-            Text(verbatim: status.text)
-                .foregroundStyle(status.tone == .invitation ? .secondary : .primary)
-                .truncationMode(status.tone == .transcript ? .head : .tail)
-                .id(status.tone == .transcript ? "transcript" : status.text)
-                .transition(reducesMotion ? .opacity : AnyTransition(.blurReplace))
-                .opacity(model.draft.isEmpty ? 1 : 0)
-                .accessibilityLabel(Text(ui: "pill.status"))
-                .accessibilityValue(Text(verbatim: status.text))
-                .accessibilityAddTraits(.updatesFrequently)
-                .accessibilityIdentifier("pill.status")
-            TextField(text: $model.draft) { Text(verbatim: "") }
-                .textFieldStyle(.plain)
-                .focused($isTyping)
-                .onSubmit(submit)
-                .onExitCommand {
-                    model.draft = ""
-                    isTyping = false
-                    releaseKeyboard()
-                }
-                .accessibilityLabel(Text(ui: "pill.input"))
-                .accessibilityIdentifier("pill.input")
-        }
-        .font(.system(size: PillMetrics.fontSize, weight: .medium))
-        .lineLimit(1)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        Text(verbatim: status.text)
+            .truncationMode(status.tone == .transcript ? .head : .tail)
+            .id(status.tone == .transcript ? "transcript" : status.text)
+            .transition(reducesMotion ? .opacity : AnyTransition(.blurReplace))
+            .accessibilityLabel(Text(ui: "pill.status"))
+            .accessibilityValue(Text(verbatim: status.text))
+            .accessibilityAddTraits(.updatesFrequently)
+            .accessibilityIdentifier("pill.status")
+            .font(.system(size: PillMetrics.fontSize, weight: .medium))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private func action(_ snapshot: SessionSnapshot) -> some View {
-        if !model.draft.isEmpty {
-            Button(action: submit) {
-                Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.onAmber)
-            }
-            .buttonStyle(AmberRoundStyle())
-            .accessibilityLabel(Text(ui: "pill.send"))
-            .help(Text(ui: "pill.send"))
-        } else if snapshot.pauses.contains(.takeover) {
+        if snapshot.pauses.contains(.takeover) {
             SymbolButton(symbol: "play.fill", label: .ui("pill.resume")) { model.send(.resume) }
                 .accessibilityIdentifier("pill.resume")
         } else if [.thinking, .working, .speaking].contains(snapshot.state) {
@@ -87,26 +116,8 @@ struct PillView: View {
         } else if case .failed = snapshot.hearing, !snapshot.switches.micOff {
             SymbolButton(symbol: "arrow.clockwise", label: .ui("pill.hearAgain")) { model.send(.micOff(false)) }
         } else {
-            // Keeps the capsule even and gives a larger place to click for typing.
-            Color.clear.contentShape(.rect).onTapGesture { isTyping = true }.accessibilityHidden(true)
+            Color.clear.accessibilityHidden(true)
         }
-    }
-
-    private func submit() {
-        guard model.submitDraft() else { return }
-        isTyping = false
-        releaseKeyboard()
-    }
-}
-
-private struct AmberRoundStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .frame(width: PillMetrics.button, height: PillMetrics.button)
-            .background(Color.amber, in: .circle)
-            .contentShape(.circle)
-            .brightness(configuration.isPressed ? -0.06 : 0)
-            .animation(.touch, value: configuration.isPressed)
     }
 }
 

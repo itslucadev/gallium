@@ -1,7 +1,7 @@
 import AppKit
 import XCTest
 
-/// The app as a whole: from a typed request to the answer, and a clean end.
+/// The app as a whole: from a request to the answer, and a clean end.
 final class AppRequestTests: PilotTestCase {
     private static let bundleID = "app.getgallium.Gallium"
 
@@ -9,7 +9,7 @@ final class AppRequestTests: PilotTestCase {
         NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).filter { !$0.isTerminated }
     }
 
-    func testATypedRequestIsAnswered() throws {
+    func testARequestIsAnswered() throws {
         try launch(script: [])
         request("What can you do?")
         waitForAnswer()
@@ -25,7 +25,7 @@ final class AppRequestTests: PilotTestCase {
 
     func testASecondInstanceEndsItself() async throws {
         try launch(script: [])
-        XCTAssertTrue(element(Control.input).waitForExistence(timeout: 10))
+        XCTAssertTrue(element(Control.orb).waitForExistence(timeout: 10))
         let first = try XCTUnwrap(instances.first)
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.createsNewApplicationInstance = true

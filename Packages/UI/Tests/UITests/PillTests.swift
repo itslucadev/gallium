@@ -35,6 +35,45 @@ struct PillTests {
         #expect(status.tone == .transcript)
     }
 
+    private func isShown(_ snapshot: SessionSnapshot, isOpen: Bool = false, wasRead: Bool = false) -> Bool {
+        PillStatus.isShown(for: snapshot, isOpen: isOpen, wasRead: wasRead)
+    }
+
+    @Test func atRestTheOrbStandsAlone() {
+        for snapshot in [
+            SessionSnapshot(hearing: .ready), SessionSnapshot(switches: Switches(micOff: true, voiceOff: true)),
+            SessionSnapshot(state: .listening, hearing: .ready), SessionSnapshot(state: .done),
+            SessionSnapshot(hearing: .ready, outcome: .stopped), SessionSnapshot(hearing: .ready, outcome: .done),
+        ] {
+            #expect(!isShown(snapshot))
+            #expect(!isShown(snapshot, isOpen: true))
+        }
+    }
+
+    @Test func whatTheUserHasToKnowIsShownWithoutThePointer() {
+        for state in [AppState.thinking, .working, .speaking, .error] {
+            #expect(isShown(SessionSnapshot(state: state)))
+        }
+        #expect(isShown(SessionSnapshot(state: .paused, pauses: [.takeover])))
+        #expect(isShown(SessionSnapshot(state: .listening, heard: "open Safari")))
+        #expect(isShown(SessionSnapshot(hearing: .preparing(progress: 0.4))))
+        #expect(isShown(SessionSnapshot(hearing: .noMicrophone)))
+        #expect(isShown(SessionSnapshot(state: .listening, question: "Which one?")))
+    }
+
+    @Test func aCallIsNamedOnlyUnderThePointer() {
+        let call = SessionSnapshot(state: .paused, hearing: .ready, pauses: [.call])
+        #expect(!isShown(call))
+        #expect(isShown(call, isOpen: true))
+    }
+
+    @Test func anHonestEndingStaysUntilItWasRead() {
+        for outcome in [RequestOutcome.unconfirmed, .notDone] {
+            #expect(isShown(SessionSnapshot(hearing: .ready, outcome: outcome)))
+            #expect(!isShown(SessionSnapshot(hearing: .ready, outcome: outcome), wasRead: true))
+        }
+    }
+
     @Test func typedTextIsNotRepeatedInTheStatus() {
         #expect(!ToolCall.type("my secret plan", into: nil).statusText.contains("secret"))
         #expect(ToolCall.openURL(URL(string: "https://example.com/a?token=1")!).statusText.contains("example.com"))
@@ -43,10 +82,10 @@ struct PillTests {
     }
 
     @Test func theLineGrowsWithItsTextUpToALimit() {
-        let short = PillMetrics.lineWidth(for: "Ok", isTyping: false)
-        let long = PillMetrics.lineWidth(for: String(repeating: "long ", count: 40), isTyping: false)
+        let short = PillMetrics.lineWidth(for: "Ok")
+        let long = PillMetrics.lineWidth(for: String(repeating: "long ", count: 40))
         #expect(short < long)
-        #expect(long <= PillMetrics.typingWidth)
+        #expect(long <= PillMetrics.lineWidths.upperBound)
     }
 
     @Test func thePanelNeverBecomesActiveAndIsOnEverySpace() {

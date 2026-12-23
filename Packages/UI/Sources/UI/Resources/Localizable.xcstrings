@@ -2925,23 +2925,6 @@
         }
       }
     },
-    "pill.input" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anfrage an Gallium"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Request to Gallium"
-          }
-        }
-      }
-    },
     "pill.listenAnyway" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3299,19 +3282,19 @@
         }
       }
     },
-    "question.hint" : {
+    "question.hint %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tippe deine Antwort oben ein oder sprich sie."
+            "value" : "Sprich deine Antwort, oder halte die Sprechtaste (%@)."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type your answer above, or say it."
+            "value" : "Say your answer, or hold the talk key (%@)."
           }
         }
       }
@@ -3322,13 +3305,30 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Antwort hat nicht gezählt, weil die Stimme nicht sicher war. Tippe sie, oder halte die Sprechtaste (%@)."
+            "value" : "Diese Antwort hat nicht gezählt, weil die Stimme nicht sicher war. Halte die Sprechtaste (%@) und sag sie noch einmal."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That answer did not count, because the voice was not certain. Type it, or hold the talk key (%@)."
+            "value" : "That answer did not count, because the voice was not certain. Hold the talk key (%@) and say it again."
+          }
+        }
+      }
+    },
+    "question.micOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Mikrofon ist aus. Schalte es zum Antworten ein: Fahr mit der Maus über den Orb."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone is off. Turn it on to answer: move the pointer over the orb."
           }
         }
       }
@@ -3826,6 +3826,23 @@
         }
       }
     },
+    "status.micOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon aus"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone off"
+          }
+        }
+      }
+    },
     "status.notDone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3941,23 +3958,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Thinking"
-          }
-        }
-      }
-    },
-    "status.typeOnly" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schreib eine Anfrage"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type a request"
           }
         }
       }

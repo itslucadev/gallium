@@ -163,8 +163,8 @@ struct LiveVoiceTests {
     func theSystemVoiceGoesOnAtTheSameWord(fault: ScriptedServer.Fault, problem: Problem) async throws {
         // 13 characters for the first sentence with its space, then "The number is tw".
         let isSilent = if case .silence = fault { true } else { false }
-        // Silence has to be noticed long before "tw" is heard, or the word is rightly said again in full.
-        let pace = isSilent ? 120 : 40
+        // The fault has to be noticed long before "tw" is heard, or the word is rightly said again in full.
+        let pace = 120
         let server = try await ScriptedServer { _ in .init(fault: (13 + 16, fault), millisecondsPerCharacter: pace) }
         // Long enough that a busy machine does not look like a silent server.
         let bench = Bench(server: server.base, limits: .init(silence: .seconds(isSilent ? 1 : 3)))

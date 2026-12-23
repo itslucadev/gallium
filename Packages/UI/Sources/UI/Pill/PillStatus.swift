@@ -6,7 +6,7 @@ import Session
 /// The one line that the pill shows.
 struct PillStatus: Equatable {
     enum Tone: Equatable {
-        /// Nothing is going on; the line invites to type.
+        /// Nothing is going on.
         case invitation
         case normal
         /// What the user is saying right now. The end matters most, so a long one is cut at the start.
@@ -26,6 +26,32 @@ struct PillStatus: Equatable {
     private init(verbatim text: String, _ tone: Tone) {
         self.text = text
         self.tone = tone
+    }
+
+    /// Whether there is something to read beside the orb. At rest the orb stands alone.
+    /// - Parameters:
+    ///   - isOpen: The pointer is over the pill.
+    ///   - wasRead: The answer that says how the request ended was closed.
+    static func isShown(for snapshot: SessionSnapshot, isOpen: Bool, wasRead: Bool) -> Bool {
+        let status = PillStatus(snapshot)
+        if status.tone == .transcript || snapshot.confirmation != nil || snapshot.question != nil { return true }
+        switch snapshot.state {
+        case .thinking, .working, .speaking, .error: return true
+        case .listening, .done: return false
+        // A call can last for hours, so its line waits for the pointer.
+        case .paused: return snapshot.pauses.contains(.takeover) || isOpen
+        case .idle:
+            switch snapshot.outcome {
+            case .unconfirmed, .notDone: return !wasRead
+            case .answered, .done, .stopped, nil: break
+            }
+            guard !snapshot.switches.micOff else { return false }
+            if snapshot.pauses.contains(.call) { return isOpen }
+            return switch snapshot.hearing {
+            case .preparing, .noMicrophone, .failed: true
+            case .off, .starting, .ready: false
+            }
+        }
     }
 
     init(_ snapshot: SessionSnapshot) {
@@ -65,7 +91,7 @@ struct PillStatus: Equatable {
         case .stopped: self.init(.ui("status.stopped"))
         case .answered, .done, nil:
             guard !snapshot.switches.micOff else {
-                self.init(.ui("status.typeOnly"), .invitation)
+                self.init(.ui("status.micOff"), .invitation)
                 return
             }
             switch snapshot.hearing {

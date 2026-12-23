@@ -18,7 +18,8 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
   3. Voice ID: a local voiceprint, so only the enrolled user's voice counts.
   4. An addressee check by the fast decision model: is this utterance meant for Gallium?
 - Default hotkeys, all configurable: talk Control-Option-Space, Mic off Control-Option-M, Voice off Control-Option-V.
-- Two independent switches in the pill, the menu bar and as hotkeys:
+- At rest only the orb is on the screen. The switches appear while the pointer is over it or after a click, status text only while there is something to say.
+- Two independent switches beside the orb, in the menu bar and as hotkeys:
   - **Mic off**: Gallium hears nothing and releases the microphone.
   - **Voice off**: Gallium answers only as a text overlay (a café, a meeting room).
 - Order after the hearing prototype (ADR 0002): echo cancellation, a level gate, voice detection, voice ID, recognition, addressee check. Always-on stays off by default until its live test passes.
@@ -40,7 +41,7 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 
 ## Scope
 
-- **v0.1 (launch)**: onboarding, orb pill, always-on listening with all four layers, both switches, Parakeet, Jev, main model through installed agents or an API key, ElevenLabs, safety gate, rough cost per session, text input as an alternative to voice.
+- **v0.1 (launch)**: onboarding, orb pill, always-on listening with all four layers, both switches, Parakeet, Jev, main model through installed agents or an API key, ElevenLabs, safety gate, rough cost per session. Speech is the only input; typing exists only for the first request in onboarding.
 - **v0.2**: Fish Audio and OpenRouter voices, MLX and local-only mode, guide mode (point and explain without acting), per-app notes learned from mistakes.
 
 ## Code and repository

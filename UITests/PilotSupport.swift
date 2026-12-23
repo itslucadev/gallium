@@ -20,7 +20,7 @@ class PilotTestCase: XCTestCase {
 
     /// Names that the app gives its controls.
     enum Control {
-        static let input = "pill.input"
+        static let orb = "pill.orb"
         static let status = "pill.status"
         static let agree = "confirmation.agree"
         static let decline = "confirmation.decline"
@@ -49,11 +49,11 @@ class PilotTestCase: XCTestCase {
         gallium.launch()
     }
 
+    /// Stands in for speech, which a test run does not have. See `TestRequests` in the app.
     func request(_ text: String) {
-        let input = element(Control.input)
-        XCTAssertTrue(input.waitForExistence(timeout: 10))
-        input.click()
-        input.typeText(text + "\r")
+        XCTAssertTrue(element(Control.orb).waitForExistence(timeout: 10))
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("app.getgallium.Gallium.tests.request"), object: text, deliverImmediately: true)
     }
 
     func element(_ identifier: String) -> XCUIElement {

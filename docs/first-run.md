@@ -12,7 +12,7 @@ xcodebuild build -project Gallium.xcodeproj -scheme Gallium -destination 'platfo
 open build/Build/Products/Debug/Gallium.app
 ```
 
-Gallium has no Dock icon: it is the orb at the top of the screen and the circle in the menu bar.
+Gallium has no Dock icon: it is the orb at the top of the screen and the circle in the menu bar. Move the pointer over the orb, or click it, for the microphone and voice switches.
 
 ## 2. Set up
 
@@ -29,12 +29,12 @@ The window leads through everything; what is skipped can be done later in the se
 
 ## 3. Try it
 
-Hold Control-Option-Space, speak and let go, or type into the pill, in this order:
+Hold Control-Option-Space, speak and let go, in this order:
 
 1. "What can you see on my screen?" - an answer, nothing is clicked.
 2. "Open Safari" - done at once, without the main model.
 3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse after its first step: it pauses, and a card says how to go on. Click "Continue", or hold the talk key and say "continue".
-4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count.
+4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens.
 5. Any longer task, then Esc twice: everything stops.
 
 Always-on listening is off by default (Settings > Listening).

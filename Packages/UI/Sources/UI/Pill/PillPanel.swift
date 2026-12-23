@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The window of pill and cards: above everything, on every space and over full-screen apps, and never active. It
-/// takes the keyboard only while the user types into it.
+/// takes the keyboard only for selecting text in a card.
 final class PillPanel: NSPanel {
     init() {
         super.init(
@@ -43,8 +43,8 @@ final class PillPanelController {
     private var shrinking: Task<Void, Never>?
     private var observers: [any NSObjectProtocol] = []
 
-    init(@ViewBuilder content: (_ releaseKeyboard: @escaping () -> Void) -> some View) {
-        let root = content { [weak self] in self?.releaseKeyboard() }
+    init(@ViewBuilder content: () -> some View) {
+        let root = content()
             .padding(Self.margin)
             .fixedSize()
             .onGeometryChange(for: CGSize.self) {
@@ -69,15 +69,6 @@ final class PillPanelController {
     }
 
     func show() { panel.orderFrontRegardless() }
-
-    /// Gives the keyboard back to the app in front. Gallium types there next, so this must not wait for a click.
-    private func releaseKeyboard() {
-        guard panel.isKeyWindow else { return }
-        panel.makeFirstResponder(nil)
-        // The system hands the keyboard on only when the window that has it goes away.
-        panel.orderOut(nil)
-        panel.orderFrontRegardless()
-    }
 
     /// Grows at once and shrinks after the animation, so that nothing is ever cut off.
     private func fit(_ size: CGSize) {

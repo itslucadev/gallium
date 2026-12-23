@@ -81,6 +81,7 @@ struct RenderTests {
         return LazyVGrid(columns: [GridItem(.fixed(450)), GridItem(.fixed(450))], spacing: 16) {
             ForEach(Array((states + others).enumerated()), id: \.offset) { _, snapshot in
                 PillView(model: SessionModel(picture: snapshot))
+                PillView(model: SessionModel(picture: snapshot), isOpen: true)
             }
         }
         .padding(20)

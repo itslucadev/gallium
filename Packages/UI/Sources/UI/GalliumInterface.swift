@@ -79,9 +79,7 @@ public final class GalliumInterface {
         escape.start()
         permissions.watch()
         Task { await setup.findAgents() }
-        let pill = PillPanelController { releaseKeyboard in
-            Overlay(interface: self, releaseKeyboard: releaseKeyboard)
-        }
+        let pill = PillPanelController { Overlay(interface: self) }
         pill.show()
         self.pill = pill
         if !skipsOnboarding, !setup.choices.isOnboardingFinished { openOnboarding() }
@@ -169,11 +167,10 @@ private final class InterfaceWindow: NSWindow {
 /// Pill and cards.
 private struct Overlay: View {
     let interface: GalliumInterface
-    let releaseKeyboard: () -> Void
 
     var body: some View {
         VStack(spacing: Space.small) {
-            PillView(model: interface.session, releaseKeyboard: releaseKeyboard)
+            PillView(model: interface.session)
             CardStack(
                 model: interface.session, permissions: interface.permissions,
                 confirmationKeys: interface.hotkeys.canAgree ? HotkeyCenter.agree.displayName : nil,
