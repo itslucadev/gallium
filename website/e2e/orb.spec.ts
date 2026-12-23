@@ -10,6 +10,16 @@ declare global {
 /** CI has no GPU. Running the shader on its CPU starves every other test, so there the runs are only counted. */
 const hasGpu = process.platform === "darwin";
 
+// Only here: with these switches every page would draw on the CPU in CI.
+test.use({
+  launchOptions: {
+    args: [
+      "--ignore-gpu-blocklist",
+      hasGpu ? "--use-angle=metal" : "--enable-unsafe-swiftshader",
+    ],
+  },
+});
+
 /** Counts shader runs, and accepts the CPU renderer of machines without a GPU. */
 const watchDrawing = async (page: Page): Promise<void> => {
   await page.addInitScript((draws) => {

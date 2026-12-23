@@ -4,16 +4,6 @@ import { SITE_PORT } from "./e2e/ports.ts";
 
 const baseURL = `http://127.0.0.1:${SITE_PORT}`;
 
-/** Lets headless Chromium draw the shader: on the GPU of a Mac, on the CPU in CI. */
-const launchOptions = {
-  args: [
-    "--ignore-gpu-blocklist",
-    process.platform === "darwin"
-      ? "--use-angle=metal"
-      : "--enable-unsafe-swiftshader",
-  ],
-};
-
 export default defineConfig({
   forbidOnly: Boolean(process.env["CI"]),
   fullyParallel: true,
@@ -21,13 +11,13 @@ export default defineConfig({
   projects: [
     {
       name: "desktop",
-      use: { ...devices["Desktop Chrome"], channel: "chromium", launchOptions },
+      use: { ...devices["Desktop Chrome"], channel: "chromium" },
     },
     {
       name: "phone",
       // The sign-up flow counts requests per connection, so it runs once.
       testIgnore: "waitlist.spec.ts",
-      use: { ...devices["Pixel 7"], channel: "chromium", launchOptions },
+      use: { ...devices["Pixel 7"], channel: "chromium" },
     },
   ],
   reporter: process.env["CI"]
