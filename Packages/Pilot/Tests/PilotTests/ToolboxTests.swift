@@ -71,7 +71,7 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(mac[\.events].isEmpty)
     }
 
-    @Test func waitsUntilTheUserHasFinishedTypingToGallium() async {
+    @Test func looksAgainAfterTheUserHasTypedToGallium() async {
         let mac = FakeMac().add("a", field("Title"))
         mac.setFocus("a")
         // The user clicks the orb in the middle of the text and is soon done.
@@ -81,15 +81,16 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
                 mac.change { $0.hasOwnKeyboard = true }
                 Task {
                     try? await Task.sleep(for: .milliseconds(15))
-                    #expect(mac[\.events].count == 1)
                     mac.change { $0.hasOwnKeyboard = false }
                 }
             }
         }
+        let tools = LiveTaskPilot(mac).tools
         let text = "a text that needs more than one piece"
-        let result = await LiveTaskPilot(mac).tools.act { .type(text, into: .element($0.id("Title"))) }
-        #expect(result.outcome == .done)
-        #expect(mac.typedText == text)
+        // What was agreed to before the wait does not count after it.
+        #expect(await tools.act { .type(text, into: .element($0.id("Title"))) }.outcome != .done)
+        #expect(mac[\.events].count == 1)
+        #expect(await tools.act { .type("more", into: .element($0.id("Title"))) }.outcome == .done)
     }
 
     @Test func typesIntoTheChosenField() async {

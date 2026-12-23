@@ -204,16 +204,18 @@ struct LiveActionExecutor: ActionExecutor {
     }
 
     /// Keys go to the window with the keyboard, not to the app in front. In Gallium's own field they would become a
-    /// request of the user.
+    /// request of the user. Waits until the user has finished, but then never goes on: what was judged and agreed to
+    /// may be long out of date.
     private func waitForKeyboard(hasTyped: Bool, run: Run) async throws {
+        guard await apps.hasOwnKeyboard() else { return }
         let deadline = ContinuousClock.now + pace.ownKeyboard
-        while await apps.hasOwnKeyboard() {
-            guard .now < deadline else {
-                throw ActionFailure(text: "Stopped: the user is typing to Gallium.", isPartial: hasTyped)
-            }
+        while .now < deadline, await apps.hasOwnKeyboard() {
             try await Task.sleep(for: pace.poll)
             try await run.checkpoint()
         }
+        guard hasTyped else { throw ActionFailure.changed }
+        throw ActionFailure(
+            text: "Stopped in the middle: the user was typing to Gallium. Look at what is there.", isPartial: true)
     }
 
     private func press(_ keys: KeyCombo, in state: ScreenState, run: Run) async throws {
