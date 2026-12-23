@@ -33,8 +33,7 @@ private let unusableReplies: [String] = [
 
 @Suite struct FailureTests {
     @Test func aMissingKeySendsNothing() async throws {
-        struct Locked: Error {}
-        for key in [{ nil }, { "" }, { throw Locked() }] as [@Sendable () throws -> String?] {
+        for key in [{ nil }, { "" }] as [@Sendable () throws -> String?] {
             let transport = StubTransport(Answers())
             let model = makeModel(transport, key: key)
             await model.prepare()
@@ -45,6 +44,18 @@ private let unusableReplies: [String] = [
             }
             #expect(transport.requests.isEmpty)
         }
+    }
+
+    @Test func anUnreadableKeyIsNotAMissingOne() async throws {
+        struct Locked: Error {}
+        let transport = StubTransport(Answers())
+        let model = makeModel(transport, key: { throw Locked() })
+        await model.prepare()
+        #expect(try await model.decide(openSafari).source == .phrases)
+        await #expect(throws: Problem.unexpected(detail: "key not readable")) {
+            try await model.risk(of: archive, on: mailWindow)
+        }
+        #expect(transport.requests.isEmpty)
     }
 
     @Test func aSlowRequestIsSentAgainAndTheFirstAnswerCounts() async throws {

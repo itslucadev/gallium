@@ -232,7 +232,10 @@ public final class JevDecisionModel: DecisionModel {
     }
 
     private func usableKey() throws(Problem) -> String {
-        guard let key = try? key(), !key.isBlank else { throw .notSignedIn(service: Self.service) }
+        let stored: String?
+        // Not the same as having no key: without one, the rules in code decide about risk alone.
+        do { stored = try key() } catch { throw .unexpected(detail: "key not readable") }
+        guard let key = stored, !key.isBlank else { throw .notSignedIn(service: Self.service) }
         if let off = memory.withLock({ $0.switchedOff }), off.key == key.hashValue { throw off.problem }
         return key
     }
