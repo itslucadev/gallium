@@ -27,6 +27,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         let microphone: Microphone?
         let hasReference: Bool
         var lastAudio: ContinuousClock.Instant
+        /// What it recorded before the last audio of the one it replaces was handled.
+        var waiting: [CapturedAudio] = []
     }
 
     let audio: any AudioSystem
@@ -53,7 +55,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     var calls: CallDetector
     var listensDuringCall = false
     var microphone: OpenMicrophone?
-    /// Takes over with its first audio, so that nothing is lost in between.
+    /// The one in use is closed when this one delivers, and this one takes over when all audio of the other is
+    /// handled. So nothing is lost in between, however far behind Gallium is.
     var nextMicrophone: OpenMicrophone?
     var lastPlayed: ContinuousClock.Instant?
     var canTap = true
@@ -233,7 +236,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     private func handle(_ input: Input) async {
         switch input {
         case .audio(let id, let piece): await take(piece, from: id)
-        case .captureEnded(let id): captureEnded(id)
+        case .captureEnded(let id): await captureEnded(id)
         case .situation(let situation): adopt(situation)
         case .key(let isDown): await keyChanged(isDown)
         }

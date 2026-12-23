@@ -143,7 +143,13 @@ final class ModelCalls: Sendable {
 }
 
 struct FakeDetector: SpeechDetector {
-    func probability(of block: [Float]) async throws -> Float { Sound.level(block) > 0.02 ? 1 : 0 }
+    /// For a Mac that is too busy to keep up.
+    var delay = Duration.zero
+
+    func probability(of block: [Float]) async throws -> Float {
+        if delay > .zero { try await Task.sleep(for: delay) }
+        return Sound.level(block) > 0.02 ? 1 : 0
+    }
     func reset() async {}
 }
 
@@ -206,6 +212,7 @@ struct FakeModels: HearingModelSource {
     var text: String?
     var problem: (any Error)?
     var progress: [Double] = []
+    var delay = Duration.zero
 
     func load(
         _ parts: Set<ModelPart>, progress report: @escaping @Sendable (Double) -> Void
@@ -214,7 +221,7 @@ struct FakeModels: HearingModelSource {
         if let problem { throw problem }
         calls.loaded.withLock { $0.append(parts) }
         return HearingToolkit(
-            detector: FakeDetector(), recognizer: FakeRecognizer(calls: calls, text: text),
+            detector: FakeDetector(delay: delay), recognizer: FakeRecognizer(calls: calls, text: text),
             canceller: parts.contains(.canceller) ? FakeCanceller() : nil,
             embedder: parts.contains(.embedder) ? FakeEmbedder(calls: calls) : nil)
     }
@@ -292,7 +299,7 @@ final class Ears: Sendable {
 struct TimedOut: Error {}
 
 /// Waits for something that other tasks do; the limit is only reached when it never happens.
-func until(seconds: Int = 5, _ condition: @Sendable () async -> Bool) async throws {
+func until(seconds: Int = 30, _ condition: @Sendable () async -> Bool) async throws {
     for _ in 0..<seconds * 200 {
         if await condition() { return }
         try await Task.sleep(for: .milliseconds(5))

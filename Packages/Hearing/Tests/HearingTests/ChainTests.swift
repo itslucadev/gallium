@@ -114,8 +114,28 @@ import Testing
         let blocks = try await chain.take(
             CapturedAudio(microphone: music, reference: music, sampleRate: 48_000, time: .now))
         #expect(blocks.count >= 14)
-        // The first 40 ms have no reference that is ahead of them.
-        #expect(blocks.dropFirst().allSatisfy { $0.speechProbability == 0 && $0.audio.allSatisfy { $0 == 0 } })
+        #expect(blocks.allSatisfy { $0.speechProbability == 0 && $0.audio.allSatisfy { $0 == 0 } })
+    }
+
+    /// The tap opens after the sound has begun, so its first moment proves nothing about where a sound comes from.
+    @Test func onlyBlocksWithAReferenceFromStartToEndCount() async throws {
+        let toolkit = HearingToolkit(
+            detector: FakeDetector(), recognizer: FakeRecognizer(calls: ModelCalls()), canceller: FakeCanceller())
+        let chain = ListeningChain(rules: HearingRules(), toolkit: toolkit)
+        let start = ContinuousClock.now
+        var blocks: [HeardBlock] = []
+        for piece in 0..<40 {
+            blocks += try await chain.take(
+                CapturedAudio(
+                    microphone: silence(0.1), reference: (10..<30).contains(piece) ? silence(0.1) : nil,
+                    sampleRate: 16_000, time: start + .milliseconds(100 * piece)))
+        }
+        // From 1.0 to 3.0 s it was recorded; the first 0.3 s of that do not count.
+        for block in blocks where block.hasReference {
+            #expect(block.end - SpeechBlock.size >= 20_800 && block.end <= 48_000)
+        }
+        // The five whole blocks between 24 576 and 45 056.
+        #expect(blocks.count { $0.hasReference } == 5)
     }
 
     @Test func theGateOnlyMutesWhatWasCancelled() async throws {
@@ -125,8 +145,7 @@ import Testing
         let whisper = tone(.user, 1, level: 0.002)
         let blocks = try await chain.take(
             CapturedAudio(microphone: whisper, reference: nil, sampleRate: 16_000, time: .now))
-        // The first 40 ms have no reference that is ahead of them.
-        #expect(blocks.dropFirst().allSatisfy { $0.audio.contains { $0 != 0 } })
+        #expect(blocks.allSatisfy { $0.audio.contains { $0 != 0 } })
     }
 }
 

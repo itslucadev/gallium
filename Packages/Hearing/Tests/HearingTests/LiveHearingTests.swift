@@ -234,27 +234,36 @@ import Testing
 }
 
 @Suite struct EchoHandlingTests {
-    @Test func hearsTheUserOverTheSoundOfTheMac() async throws {
-        let ears = Ears(.always, audio: FakeAudioSystem(playing: true))
+    @Test(arguments: [Duration.zero, .milliseconds(20)])
+    func hearsTheUserOverTheSoundOfTheMac(delay: Duration) async throws {
+        let ears = Ears(.always, audio: FakeAudioSystem(playing: true), models: FakeModels(delay: delay))
         try await ears.listen()
         try await until { ears.snapshot.echo == .cancelling }
         #expect(ears.audio.open.map(\.hasReference) == [true])
 
+        let start = ears.audio.now
         let video = tone(.stranger, 8)
         ears.audio.hear(video, played: video)
         let both = zip(tone(.user, 2) + silence(2), tone(.stranger, 4)).map(+)
         ears.audio.hear(both, played: tone(.stranger, 4))
+        // All of it, so that a second detection can not come after the check.
+        try await ears.processed(12)
         try await until { ears.finals.count == 1 }
         #expect(ears.events.filter { $0 == .speechStarted }.count == 1)
+        // The user and not the video.
+        let began = try #require(ears.finals.first?.began)
+        #expect(abs(start.duration(to: began) / .seconds(1) - 8) < 0.3)
     }
 
-    @Test func recordsTheSoundOfTheMacOnlyWhileItPlaysOnSpeakers() async throws {
-        let ears = Ears(.always)
+    @Test(arguments: [Duration.zero, .milliseconds(20)])
+    func recordsTheSoundOfTheMacOnlyWhileItPlaysOnSpeakers(delay: Duration) async throws {
+        let ears = Ears(.always, models: FakeModels(delay: delay))
         try await ears.listen()
         ears.audio.hear(tone(.user, 1))
         ears.audio.play(true, headphones: true)
         ears.audio.change(after: 0.1)
         ears.audio.hear(tone(.user, 0.5))
+        try await ears.processed(1.5)
         #expect(ears.audio.captures.map(\.hasReference) == [false])
 
         ears.audio.play(true)
@@ -264,6 +273,12 @@ import Testing
         try await until { ears.audio.open.map(\.hasReference) == [true] }
         try await until { ears.finals.count == 1 }
         #expect(ears.events.filter { $0 == .speechStarted }.count == 1)
+        // Two seconds were said and none of it is missing. Less than 20 ms may be there twice, like the jitter of clocks.
+        try await ears.processed(3.5)
+        let position = try #require(await ears.hearing.chain?.position)
+        #expect((56_000...56_320).contains(position))
+        let said = try #require(ears.finals.first.flatMap { final in final.began?.duration(to: final.ended ?? .now) })
+        #expect(abs(said / .seconds(1) - 2) < 0.3)
 
         ears.audio.play(false)
         ears.audio.hear(silence(6))

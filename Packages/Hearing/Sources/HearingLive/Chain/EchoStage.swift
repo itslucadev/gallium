@@ -15,6 +15,8 @@ actor EchoStage {
     private let canceller: (any EchoCanceller)?
     private var microphone: [Float] = []
     private var reference: [Float] = []
+    /// The microphone is delayed by silence put before it; this much of it still has to be taken out again.
+    private var inserted: Int?
     private var isRunning = false
     /// The canceller may still hold something from before.
     private var isFresh = true
@@ -28,19 +30,26 @@ actor EchoStage {
 
     /// - Parameter played: Nil while no reference is recorded.
     func process(_ heard: [Float], played: [Float]?) async -> Output {
-        guard let canceller, let played else {
+        guard canceller != nil, let played else {
             var output = await drain()
             output.audio += heard
             return output
         }
+        if inserted == nil {
+            // The canceller has to see the reference from its first sample, or the echo of its beginning stays.
+            inserted = rules.referenceLead
+            microphone = [Float](repeating: 0, count: rules.referenceLead)
+        }
         microphone += heard
         reference += played
+        return withoutInserted(await cancel())
+    }
 
-        // Pairing the microphone with a later reference is the same as delaying the microphone.
-        let lead = rules.referenceLead
-        let ready = min(microphone.count, reference.count - lead) / Self.hop * Self.hop
+    private func cancel() async -> Output {
+        guard let canceller else { return Output() }
+        let ready = min(microphone.count, reference.count) / Self.hop * Self.hop
         guard ready > 0 else { return Output() }
-        let ahead = Array(reference[lead..<lead + ready])
+        let ahead = Array(reference[..<ready])
         let current = Array(microphone[..<ready])
         microphone.removeFirst(ready)
         reference.removeFirst(ready)
@@ -66,6 +75,13 @@ actor EchoStage {
         }
     }
 
+    private func withoutInserted(_ output: Output) -> Output {
+        guard let left = inserted, left > 0 else { return output }
+        let count = min(left, output.audio.count)
+        inserted = left - count
+        return Output(audio: Array(output.audio.dropFirst(count)), wasCancelled: output.wasCancelled)
+    }
+
     /// Everything that was held back, for the end of the reference.
     func drain() async -> Output {
         var output = Output()
@@ -83,6 +99,8 @@ actor EchoStage {
         output.audio += rest.audio
         output.wasCancelled = output.wasCancelled || rest.wasCancelled
         output.audio += microphone
+        output = withoutInserted(output)
+        inserted = nil
         microphone = []
         reference = []
         silence = .max

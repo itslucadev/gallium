@@ -5,6 +5,8 @@ struct HearingRules: Sendable {
     // Echo
     /// How far the reference is moved ahead of the microphone. Late by 40 ms it would be useless.
     var referenceLead = 640
+    /// After the reference begins, the room still echoes what was played before it.
+    var referenceSettles = 4_800
     /// Below this the Mac plays nothing.
     var referenceSilence: Float = 0.0003
     /// The canceller goes on this long after the last sound, for the room and slow speakers.

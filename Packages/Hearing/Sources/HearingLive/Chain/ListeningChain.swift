@@ -8,7 +8,7 @@ struct HeardBlock: Sendable {
     let ended: ContinuousClock.Instant
     /// Position of its end in all audio of this chain.
     let end: Int
-    /// Whether what the Mac played was recorded along with it.
+    /// Whether what the Mac played was recorded along with all of it, and for a moment before.
     let hasReference: Bool
 }
 
@@ -28,6 +28,8 @@ actor ListeningChain {
     private var blocksEnd = 0
     private var waiting: [Float] = []
     private var isGated = false
+    /// The position from which on a reference was recorded without a break.
+    private var referenceBegan: Int?
     private var metered: [Float] = []
 
     init(rules: HearingRules, toolkit: HearingToolkit, level: @escaping @Sendable (Float) -> Void = { _ in }) {
@@ -45,6 +47,7 @@ actor ListeningChain {
         guard let piece = withoutOverlap(piece), let input = resample(piece) else { return [] }
         let ended = piece.time + .seconds(Double(piece.microphone.count) / piece.sampleRate)
         end = ended
+        referenceBegan = input.reference == nil ? nil : referenceBegan ?? position
         position += input.microphone.count
 
         let cleaned = await echo.process(input.microphone, played: input.reference)
@@ -65,7 +68,8 @@ actor ListeningChain {
             blocks.append(
                 HeardBlock(
                     audio: audio, speechProbability: probability, began: blockEnd - Self.duration(of: size),
-                    ended: blockEnd, end: blocksEnd, hasReference: input.reference != nil))
+                    ended: blockEnd, end: blocksEnd,
+                    hasReference: referenceBegan.map { blocksEnd - size >= $0 + rules.referenceSettles } ?? false))
         }
         return blocks
     }
@@ -78,7 +82,7 @@ actor ListeningChain {
         let overlap = piece.time.duration(to: end) / .seconds(1)
         // Less is only the jitter of the clocks.
         guard overlap > 0.02 else { return piece }
-        let count = Int(overlap * piece.sampleRate)
+        let count = Int((overlap * piece.sampleRate).rounded())
         guard count < piece.microphone.count else { return nil }
         return CapturedAudio(
             microphone: Array(piece.microphone[count...]), reference: piece.reference.map { Array($0[count...]) },

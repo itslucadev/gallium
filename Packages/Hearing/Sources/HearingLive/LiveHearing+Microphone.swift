@@ -23,6 +23,8 @@ extension LiveHearing {
         if let current = microphone {
             if current.microphone != situation.microphone || isStuck(current, at: situation) { changeMicrophone() }
         }
+        // The next one is taking over.
+        if nextMicrophone?.waiting.isEmpty == false { return }
         if microphone == nil {
             microphone = open(withReference: wantsReference)
         } else if microphone?.hasReference == wantsReference {
@@ -84,9 +86,18 @@ extension LiveHearing {
         level.send(0)
     }
 
-    func captureEnded(_ id: UUID) {
-        if nextMicrophone?.id == id { nextMicrophone = nil }
+    func captureEnded(_ id: UUID) async {
+        if nextMicrophone?.id == id, nextMicrophone?.waiting.isEmpty == true { nextMicrophone = nil }
         guard microphone?.id == id else { return }
+        if var next = nextMicrophone, !next.waiting.isEmpty {
+            let waiting = next.waiting
+            next.waiting = []
+            microphone = next
+            nextMicrophone = nil
+            publish()
+            for piece in waiting { await take(piece, from: next.id) }
+            return
+        }
         changeMicrophone()
         // Opened again with the next situation, when the system knows the new device.
         publish()
@@ -95,8 +106,9 @@ extension LiveHearing {
     func take(_ piece: CapturedAudio, from id: UUID) async {
         if nextMicrophone?.id == id {
             microphone?.capture.close()
-            microphone = nextMicrophone
-            nextMicrophone = nil
+            nextMicrophone?.lastAudio = piece.time
+            nextMicrophone?.waiting.append(piece)
+            return
         }
         guard microphone?.id == id, let toolkit, let run else { return }
         microphone?.lastAudio = piece.time
