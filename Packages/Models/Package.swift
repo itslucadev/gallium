@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Models",
+    defaultLocalization: "en",
     platforms: [.macOS(.v26)],
     products: [
         .library(name: "Models", targets: ["Models"]),
@@ -13,7 +14,12 @@ let package = Package(
     ],
     targets: [
         // Interface, value types and fake. Other modules depend on this target only.
-        .target(name: "Models", dependencies: ["Core"], swiftSettings: [.treatAllWarnings(as: .error)]),
+        .target(
+            name: "Models",
+            dependencies: ["Core"],
+            resources: [.process("Resources")],
+            swiftSettings: [.treatAllWarnings(as: .error)]
+        ),
         // Implementation. Only the app target depends on it.
         .target(
             name: "ModelsLive",

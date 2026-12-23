@@ -170,3 +170,7 @@ With the first screenshot sent along in both cases, "switch" took 1.7 s against 
 ## Sources
 
 Read on 23 December 2026: [Antigravity: ACP](https://antigravity.google/docs/ide/extensions/acp), [Antigravity: permissions](https://antigravity.google/docs/permissions/), [Antigravity: hooks](https://antigravity.google/docs/hooks?tab=cli), [Antigravity: terms](https://antigravity.google/terms), [Codex app-server](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md), and the `--help` output and generated schema of the installed versions.
+
+## Addendum, GAL-12
+
+- Antigravity stored the `Authorization` header of the tool server, and with it the session secret, in its conversation database. ACP agents therefore reach the tool server through a small local bridge (bash and curl) that reads the secret from the environment. No secret was found in the agents' folders afterwards.

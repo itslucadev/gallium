@@ -40,6 +40,25 @@ public protocol InstalledAgent: Sendable {
     func isReady() async -> Bool
     /// Runs until the agent is finished. `tools` are the only tools it can use. Cancelling the consumer stops it.
     func run(_ turn: Turn, tools: any Toolbox) -> AsyncThrowingStream<AgentEvent, any Error>
+    /// Why the agent is ready or not, and who pays for it.
+    func status() async -> AgentStatus
+    /// Starts the agent ahead of the first request, so that it answers sooner. Failures show up in `run`.
+    func prepare(conversation: UUID, instructions: String, model: String?) async
+    /// Ends the agent and everything it started. The next `run` starts it again.
+    func stop() async
+}
+
+extension InstalledAgent {
+    public func status() async -> AgentStatus { await isReady() ? .ready(.plan) : .signedOut }
+    public func prepare(conversation: UUID, instructions: String, model: String?) async {}
+    public func stop() async {}
+}
+
+/// Whether an installed agent can be used.
+public enum AgentStatus: Sendable, Equatable {
+    case notInstalled
+    case signedOut
+    case ready(Billing)
 }
 
 /// A model behind an API key or a local server. Gallium runs the loop, so this is a single step of it.
