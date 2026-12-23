@@ -358,6 +358,33 @@ import Testing
         #expect(await world.run(2).caution == .mustConfirm(.other))
     }
 
+    @Test func aDirectActionDoesNotClearARiskyQuestion() async {
+        let world = await World()
+        world.decider.answer { _ in Self.judged(.chat, isRisky: true) }
+        await world.type("could you delete the mail?")
+        let first = await world.run(1)
+        first.send(.text("Shall I?"))
+        first.finish(as: .answered)
+        await world.shows { $0.outcome == .answered }
+        world.decider.answer(.act(openNotes))
+        await world.type("open Notes")
+        await world.shows(.done)
+        world.decider.answer { _ in Self.judged(.mainModel, isRisky: false) }
+        await world.type("now do it")
+        #expect(await world.run(2).caution == .mustConfirm(.other))
+    }
+
+    @Test func withoutADecisionModelAnAnsweredQuestionLeavesNoRisk() async {
+        let world = await World()
+        await world.type("how warm is it?")
+        let first = await world.run(1)
+        first.send(.text("Warm."))
+        first.finish(as: .answered)
+        await world.shows { $0.outcome == .answered }
+        await world.type("write a note")
+        #expect(await world.run(2).caution == .standard)
+    }
+
     // MARK: Untrusted text
 
     @Test func aLabelCanNotPretendToBeANote() async {

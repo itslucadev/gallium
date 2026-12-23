@@ -113,7 +113,7 @@ extension LiveSession {
         run.exchange.isTalk = run.kind == .chat || ending == .finished(.answered)
         if run.mustConfirm {
             run.exchange.risk = .found
-        } else if run.kind != .chat {
+        } else if !run.exchange.isTalk {
             run.exchange.risk = run.isJudged ? .none : .unjudged
         }
         // First, so that whatever the cancelled task still sends or asks finds nothing.
