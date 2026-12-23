@@ -64,20 +64,23 @@ test("the first load stays light and talks to nobody else", async ({
   page,
 }) => {
   const foreign: string[] = [];
-  const sizes: Promise<number>[] = [];
 
   page.on("request", (request) => {
     if (!request.url().startsWith(baseURL ?? "")) {
       foreign.push(request.url());
     }
   });
-  page.on("response", (response) => {
-    sizes.push(response.body().then((body) => body.length));
-  });
   await page.goto("/", { waitUntil: "networkidle" });
 
-  const loaded = await Promise.all(sizes);
-  const bytes = loaded.reduce((sum, size) => sum + size, 0);
+  // The browser's own list: a late response cannot disturb it, unlike a listener.
+  const bytes = await page.evaluate(() =>
+    [
+      ...performance.getEntriesByType("navigation"),
+      ...performance.getEntriesByType("resource"),
+    ]
+      .filter((entry) => entry instanceof PerformanceResourceTiming)
+      .reduce((sum, entry) => sum + entry.decodedBodySize, 0)
+  );
 
   expect(foreign).toStrictEqual([]);
   // Less than the fonts and the still image alone would mean the count is broken.
