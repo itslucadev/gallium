@@ -251,14 +251,15 @@ private let stubborn = "trap '' TERM; (trap '' TERM; while :; do sleep 1; done) 
 
     struct SlowToolbox: Toolbox {
         func run(_ call: ToolCall) async -> ToolResult {
-            try? await Task.sleep(for: .seconds(9))
+            try? await Task.sleep(for: .seconds(4))
             return ToolResult(.done)
         }
     }
     let asking = try ScriptedAgent(
         ClaudeCode(), claude("say '\(start())'; tool look '{}' >/dev/null; say '\(result())'"))
     defer { asking.remove() }
-    let agent = asking.agent(AgentHost.Limits(silence: .seconds(8)))
+    try await asking.warmUp()
+    let agent = asking.agent(AgentHost.Limits(silence: .seconds(3)))
     #expect(try await events(agent.run(turn("Hello"), tools: SlowToolbox())).count == 1)
     await agent.stop()
 }

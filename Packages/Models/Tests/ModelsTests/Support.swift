@@ -45,6 +45,19 @@ struct ScriptedAgent {
             [.posixPermissions: 0o755], ofItemAtPath: file.path(percentEncoded: false))
     }
 
+    /// Runs the script once without input. macOS examines every new program before its first start, one after the other,
+    /// so with many tests at once that alone can take seconds. For tests in which time counts.
+    func warmUp() async throws {
+        let process = Process()
+        process.executableURL = folder.appending(path: driver.executableNames[0])
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        let (ends, end) = AsyncStream<Void>.makeStream()
+        process.terminationHandler = { _ in end.finish() }
+        try process.run()
+        for await _ in ends {}
+    }
+
     func agent(_ limits: AgentHost.Limits = .init(), isOnline: Bool = true) -> LiveAgent {
         LiveAgent(
             host: AgentHost(
