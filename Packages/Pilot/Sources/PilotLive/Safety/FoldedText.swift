@@ -63,6 +63,14 @@ struct FoldedText {
         return String(scalars).split(separator: " ").joined(separator: " ")
     }
 
+    /// Whether the text has characters that nobody sees, and that a reader of the bytes gets all the same.
+    static func hasInvisible(_ text: String) -> Bool {
+        text.unicodeScalars.contains {
+            $0.properties.isDefaultIgnorableCodePoint
+                || [.format, .control, .privateUse].contains($0.properties.generalCategory)
+        }
+    }
+
     /// Lower-case, without accents, with look-alikes from other alphabets replaced. Keeps punctuation.
     static func fold(_ text: String) -> String {
         let mapped = String(text.lowercased().map { lookalikes[$0] ?? $0 })

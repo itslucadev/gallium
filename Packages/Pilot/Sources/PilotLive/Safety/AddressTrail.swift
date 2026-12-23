@@ -9,6 +9,9 @@ struct AddressTrail: Sendable {
     /// The same for all other sites together. Enough for an ordinary page, too little for a name or a number.
     private static let limitForStrangers = 8
 
+    /// Nothing said and nothing seen.
+    static let empty = AddressTrail()
+
     private var said = Said("")
     private var named: Set<String> = []
     private var visited: Set<String> = []
@@ -27,9 +30,9 @@ struct AddressTrail: Sendable {
     mutating func visit(_ pages: [URL], links: [URL] = []) {
         for page in pages where ["http", "https"].contains(page.scheme?.lowercased()) {
             if let host = page.host()?.lowercased() { visited.insert(host) }
-            known.insert(Self.plain(page.absoluteString))
+            known.formUnion(Self.shown(page))
         }
-        known.formUnion(links.map { Self.plain($0.absoluteString) })
+        for link in links { known.formUnion(Self.shown(link)) }
     }
 
     /// Whether the user has to agree before the model opens this address.
@@ -45,7 +48,9 @@ struct AddressTrail: Sendable {
     /// Counts an address that was opened. What the user agreed to does not use up the limits.
     mutating func add(_ url: URL, isAgreed: Bool) {
         let load = Load(url, said: said)
-        guard known.insert(Self.plain(url.absoluteString)).inserted, !isAgreed else { return }
+        let isNew = !known.contains(Self.plain(url.absoluteString))
+        known.formUnion(Self.shown(url))
+        guard isNew, !isAgreed else { return }
         sent[load.site, default: 0] += load.new
         if !isTrusted(url), !visited.contains(load.host) { sentToStrangers += load.new }
     }
@@ -194,11 +199,20 @@ struct AddressTrail: Sendable {
         return parts.suffix(isDouble ? 3 : 2).joined(separator: ".")
     }
 
-    /// An address as browsers show it, for comparing.
+    /// The address of a website without its scheme, for comparing. Addresses with other schemes stay whole.
     static func plain(_ address: String) -> String {
-        var text = address
-        if let range = text.range(of: "://") { text = String(text[range.upperBound...]) }
-        text = withoutWWW(text)
-        return text.hasSuffix("/") ? String(text.dropLast()) : text
+        String(address.trimmingPrefix(/https?:\/\//.ignoresCase()))
+    }
+
+    /// The ways a browser may show the address of an open website: without "www." and the slash of the start page.
+    static func shown(_ url: URL) -> Set<String> {
+        guard ["http", "https"].contains(url.scheme?.lowercased()), let host = url.host()?.lowercased() else {
+            return []
+        }
+        let address = plain(url.absoluteString)
+        var forms = [address]
+        if address.lowercased() == host { forms.append(address + "/") }
+        if address.lowercased() == host + "/" { forms.append(String(address.dropLast())) }
+        return Set(forms + forms.map(withoutWWW))
     }
 }

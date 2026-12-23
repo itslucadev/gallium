@@ -36,6 +36,8 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         /// What the apps do in response.
         var onPress: @Sendable (FakeMac, NodeRef) -> Void = { _, _ in }
         var onEvent: @Sendable (FakeMac, InputEvent) -> Void = { _, _ in }
+        /// Runs right before Gallium acts, after everything was judged.
+        var onPointer: @Sendable (FakeMac) -> Void = { _ in }
     }
 
     let state = Mutex(State())
@@ -183,7 +185,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
 
     // MARK: Pointer
 
-    func show(at point: CGPoint) async {}
+    func show(at point: CGPoint) async { self[\.onPointer](self) }
     func press() async {}
     func hide() async {}
 }

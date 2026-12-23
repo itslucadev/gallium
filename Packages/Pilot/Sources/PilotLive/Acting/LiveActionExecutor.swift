@@ -143,6 +143,8 @@ struct LiveActionExecutor: ActionExecutor {
             if let point = action.point { await pointer.show(at: point) }
             try await run.checkpoint()
             guard let now = await reader.current(target), now.isSame(as: target) else { throw ActionFailure.changed }
+            // Leaving a name can make it count.
+            if ref != state.focus?.ref { try await checkLine(in: state) }
             expected = try await focus(ref, target, at: action.point, run: run)
         }
         for piece in Self.pieces(of: text) {
