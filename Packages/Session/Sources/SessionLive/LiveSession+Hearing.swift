@@ -16,6 +16,8 @@ struct Speech: Sendable {
     /// When Gallium's own voice ended before that.
     let quietSince: ContinuousClock.Instant?
     let interruptedVoice: Bool
+    /// The task was already paused by the user's mouse.
+    let beganInPause: Bool
     var isHotkey: Bool
     var voice = VoiceMatch.notChecked
 
@@ -143,7 +145,7 @@ extension LiveSession {
         ears.speech = Speech(
             inquiry: inquiry, mayBeEcho: mayBeEcho, quietSince: output.endedAt,
             interruptedVoice: output.isBusy || (ears.talkKeyIsDown && ears.keyInterruptedVoice),
-            isHotkey: ears.talkKeyIsDown)
+            beganInPause: pauses.contains(.takeover), isHotkey: ears.talkKeyIsDown)
         ears.keyInterruptedVoice = false
         interruptVoice()
         heard = nil
@@ -201,8 +203,9 @@ extension LiveSession {
         guard speech.voice != .rejected, !leavesQuestionOpen(speech) else { return ignoreSpeech(speech.id) }
 
         if endsPause(text) {
-            // The task goes on without another check, so the voice has to be as certain as for an answer.
-            if speech.mayAnswer { parts.pilot.resume() }
+            // The task goes on without another check. So the user must hold the talk key or be known by voice, and must
+            // have seen the pause; a video or Gallium's own voice does not count.
+            if speech.isHotkey || speech.voice == .confirmed, speech.beganInPause, !mayBeEcho { parts.pilot.resume() }
             return ignoreSpeech(speech.id)
         }
 

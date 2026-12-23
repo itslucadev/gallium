@@ -1,6 +1,7 @@
 import Core
 import Decider
 import Foundation
+import Hearing
 import Models
 import Pilot
 import Session
@@ -745,15 +746,36 @@ import Testing
         let run = await world.startTask()
         run.send(.paused)
         await world.shows(.paused)
-        await world.say(words)
-        #expect(world.pilot.resumes == 1)
         await world.type(words)
+        #expect(world.pilot.resumes == 1)
+        await world.say(words, began: world.clock.now, voice: .confirmed)
         #expect(world.pilot.resumes == 2)
-        await world.say(words, began: world.clock.now, voice: .tooShort)
+        // Anyone, or a video.
+        for voice in [VoiceMatch.notChecked, .tooShort, .rejected] {
+            await world.say(words, began: world.clock.now, voice: voice)
+        }
         #expect(world.pilot.resumes == 2)
+        await world.session.send(.talk(true))
+        await world.say(words)
+        await world.session.send(.talk(false))
+        #expect(world.pilot.resumes == 3)
         #expect(!run.isCancelled)
         #expect(world.lines == ["write a mail to Anna"])
         #expect(world.now.state == .paused)
+    }
+
+    @Test func goOnSaidBeforeThePauseDoesNotEndIt() async {
+        let world = await World()
+        let run = await world.startTask()
+        world.hearing.send(.speechStarted)
+        await world.heardEverything()
+        run.send(.paused)
+        await world.shows { $0.pauses == [.takeover] }
+        world.hearing.send(
+            .utterance(Utterance(text: "continue", isFinal: true, began: world.clock.now, voice: .confirmed)))
+        await world.heardEverything()
+        #expect(world.pilot.resumes == 0)
+        #expect(!run.isCancelled)
     }
 
     @Test func theEmergencyBrakeOfThePilotStopsEverything() async {
