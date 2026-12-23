@@ -49,6 +49,11 @@ extension ScreenElement {
     var isText: Bool { !isSecure && !label.isBlank && ["AXStaticText", "AXHeading"].contains(role) }
     var isDialog: Bool { !label.isBlank && ["AXSheet", "AXDialog"].contains(role) }
 
+    /// What may be sent about the element. The label of a field can contain what the user wrote in it, so it stays out.
+    var sentLabel: String {
+        ["AXComboBox", "AXSearchField", "AXTextArea", "AXTextField"].contains(role) ? "" : label
+    }
+
     /// `AXPopUpButton` becomes "pop up button".
     var spokenRole: String {
         role.replacing("AX", with: "", maxReplacements: 1).replacing(/[A-Z]/) { " " + $0.output.lowercased() }
@@ -91,7 +96,7 @@ struct Questions: Sendable {
             "installed_apps": .array(options.apps.keys.sorted().map { .string($0) }),
             "controls": .array(
                 options.controls.sorted { $0.key < $1.key }.map { id, control in
-                    .object(["id": .string(id), "role": .string(control.spokenRole), "label": short(control.label)])
+                    .object(["id": .string(id), "role": .string(control.spokenRole), "label": short(control.sentLabel)])
                 }),
         ]
     }
@@ -206,8 +211,13 @@ struct Questions: Sendable {
         case .look: return "looked at the screen"
         case .ask: return "asked the user a question"
         case .openApp(let app): return "opened app \(app)"
-        case .openURL(let url): return "opened the website \(url.host() ?? "without a name")"
-        case .press(let keys): return "pressed the keys \(keys)"
+        case .openURL(let url): return spoken(url).map { "opened the website \($0)" }
+        case .press(let keys):
+            // These act on whatever has the focus, and the screen does not say what that is.
+            let key = keys.lowercased().split(separator: "+").last.map { $0.trimmingCharacters(in: .whitespaces) }
+            let acting = ["return", "enter", "space", "delete", "backspace", "forwarddelete"]
+            guard let key, !acting.contains(key) else { return nil }
+            return "pressed the keys \(keys)"
         case .scroll(let direction, _): return "scrolled \(direction.rawValue)"
         case .click(let target, let kind):
             guard let name = name(of: target, on: screen) else { return nil }
@@ -218,7 +228,7 @@ struct Questions: Sendable {
             }
         case .type(let text, let target):
             let confirms = text.contains(where: \.isNewline) ? " and pressed return" : ""
-            guard let target else { return "typed text where the cursor is" + confirms }
+            guard let target else { return nil }
             return name(of: target, on: screen).map { "typed text into \($0)" + confirms }
         }
     }
@@ -229,18 +239,34 @@ struct Questions: Sendable {
         let element: ScreenElement? =
             switch target {
             case .element(let id): screen.elements.first { $0.id == id }
-            // The smallest control at this place is the one that is hit.
+            // The smallest element at this place is the one that is hit; plain text passes the click on to its control.
             case .point(let point):
-                screen.elements.filter { $0.isControl && $0.frame.contains(point) }
+                screen.elements.filter { $0.frame.contains(point) && !["AXStaticText", "AXHeading"].contains($0.role) }
                     .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
             }
+        if case .point = target, element?.isControl != true { return nil }
         guard let element, !element.isSecure, !element.label.isBlank else { return nil }
-        return "\(element.spokenRole) \"\(element.label.prefix(rules.maxLabelLength))\""
+        return spoken(element)
+    }
+
+    private func spoken(_ element: ScreenElement) -> String {
+        let label = element.sentLabel.prefix(rules.maxLabelLength)
+        return label.isEmpty ? element.spokenRole : "\(element.spokenRole) \"\(label)\""
+    }
+
+    /// A web address without its path and query, but the model learns that they exist. Nil for anything that is not a
+    /// plain web address, because that can start any app or carry a sign-in.
+    private func spoken(_ url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), let host = url.host(),
+            !host.isEmpty, url.user() == nil, url.password() == nil
+        else { return nil }
+        let hidden = url.query() == nil ? "" : ", with parameters in the address that are not shown here"
+        return "\(scheme)://\(host)" + hidden
     }
 
     private func window(_ screen: ScreenView, apps: [InstalledApp]) -> JSONValue {
         func labels(_ elements: [ScreenElement], _ limit: Int) -> JSONValue {
-            .array(elements.prefix(limit).map { short($0.label) })
+            .array(elements.prefix(limit).map { short($0.sentLabel) })
         }
         var window: [String: JSONValue] = [
             "front_app": .string(name(ofApp: screen.frontApp, in: apps)), "title": short(screen.windowTitle ?? ""),
@@ -259,7 +285,7 @@ struct Questions: Sendable {
 
     private func criteria(_ options: RequestOptions) -> [(String, JSONValue)] {
         options.controls.map { id, control in
-            (id, .string("\(control.spokenRole) \"\(control.label.prefix(rules.maxLabelLength))\""))
+            (id, .string(spoken(control)))
         }
     }
 

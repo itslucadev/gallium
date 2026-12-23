@@ -37,14 +37,59 @@ private let archive = ToolCall.click(.element("e2"), .single)
         #expect(try body(of: transport.requests.first)["state"]?["step"] == .string("pressed button \"Delete\""))
     }
 
-    @Test func typedTextAndAddressesStayOnTheMac() async throws {
+    @Test func aPointInsideALargerControlIsJudgedByWhatIsReallyThere() async throws {
+        func hit(_ inner: ScreenElement) async throws -> (Judgement<Core.Confirmation.Kind?>, [URLRequest]) {
+            let row = ScreenElement(
+                id: "row", role: "AXRow", label: "Minutes", frame: CGRect(x: 0, y: 0, width: 500, height: 40))
+            let transport = StubTransport(Answers())
+            let judgement = try await makeModel(transport).risk(
+                of: .click(.point(CGPoint(x: 5, y: 5)), .single), on: ScreenView(elements: [row, inner]))
+            return (judgement, transport.requests)
+        }
+        for hidden in [
+            element("i", ""), element("i", "Password", role: "AXTextField", isSecure: true),
+            element("i", "Bin", role: "AXImage"),
+        ] {
+            let (judgement, requests) = try await hit(hidden)
+            #expect(judgement == Judgement(.other, confidence: 1))
+            #expect(requests.isEmpty)
+        }
+        let (_, requests) = try await hit(element("i", "Tuesday", role: "AXStaticText"))
+        #expect(try body(of: requests.first)["state"]?["step"] == .string("pressed row \"Minutes\""))
+    }
+
+    @Test func actionsWithAnUnknownEffectAreRiskyWithoutAsking() async throws {
         let transport = StubTransport(Answers())
         let model = makeModel(transport)
-        _ = try await model.risk(of: .type("private words\n", into: nil), on: mailWindow)
-        _ = try await model.risk(of: .openURL(URL(string: "https://example.com/private?a=1")!), on: mailWindow)
+        let addresses = [
+            "file:///tmp/a", "shortcuts://run?name=x", "mailto:a@example.com", "https://me:pw@example.com",
+        ]
+        let calls =
+            [ToolCall.type("words", into: nil)] + ["return", "Enter", "space", "cmd+delete"].map { .press($0) }
+            + addresses.map { .openURL(URL(string: $0)!) }
+        for call in calls {
+            #expect(try await model.risk(of: call, on: mailWindow) == Judgement(.other, confidence: 1))
+        }
+        #expect(transport.requests.isEmpty)
+    }
+
+    @Test func typedTextFieldContentAndAddressesStayOnTheMac() async throws {
+        let field = element("f", "Notes: private draft", role: "AXTextArea")
+        let screen = ScreenView(elements: [field, element("e2", "Archive", x: 100)])
+        let transport = StubTransport(Answers())
+        let model = makeModel(transport)
+        _ = try await model.risk(of: .type("private words\n", into: .element("f")), on: screen)
+        _ = try await model.risk(of: .openURL(URL(string: "https://example.com/private?a=1")!), on: screen)
+        _ = try await model.decide(DecisionRequest("click archive", origin: .typed, screen: screen))
+        _ = try await model.didWork(archive, for: "click archive", before: screen, after: screen)
         #expect(
             try body(of: transport.requests[0])["state"]?["step"]
-                == .string("typed text where the cursor is and pressed return"))
+                == .string("typed text into text area and pressed return"))
+        #expect(
+            try body(of: transport.requests[1])["state"]?["step"]
+                == .string(
+                    "opened the website https://example.com, with parameters in the address that are not shown here"))
+        #expect(transport.requests.count == 4)
         for request in transport.requests {
             #expect(!String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("private"))
         }
