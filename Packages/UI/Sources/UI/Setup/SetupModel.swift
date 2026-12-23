@@ -47,6 +47,9 @@ final class SetupModel {
     @ObservationIgnored private let catalog: any VoiceCatalog
     @ObservationIgnored private var checking: Task<Void, Never>?
     @ObservationIgnored private var previewing: Task<Void, Never>?
+    // Owned here and shared: a view that goes away cancels its own task, and must not leave its failure behind.
+    @ObservationIgnored private var finding: Task<Void, Never>?
+    @ObservationIgnored private var loading: [VoiceProvider: Task<Void, Never>] = [:]
 
     init(store: any SetupStore, secrets: any SecretStore, services: any SetupServices, catalog: any VoiceCatalog) {
         self.store = store
@@ -77,6 +80,12 @@ final class SetupModel {
 
     /// Looks for installed agents and takes the first that is ready, if nothing was chosen yet.
     func findAgents() async {
+        let task = finding ?? Task { await lookForAgents() }
+        finding = task
+        await task.value
+    }
+
+    private func lookForAgents() async {
         await withTaskGroup(of: (String, AgentStatus?).self) { [services] group in
             for provider in ModelProvider.all where provider.isAgent {
                 group.addTask { (provider.id, await services.status(of: provider)) }
@@ -88,7 +97,9 @@ final class SetupModel {
         {
             change { $0.model = ModelChoice(provider: ready.id) }
         }
-        await checkModel()
+        finding = nil
+        checkModelSoon()
+        await checking?.value
     }
 
     private func isReady(_ status: AgentStatus?) -> Bool { if case .ready = status { true } else { false } }
@@ -208,6 +219,7 @@ final class SetupModel {
     private func keyChanged(_ name: SecretName) {
         switch name {
         case .elevenLabs:
+            loading.removeValue(forKey: .elevenLabs)?.cancel()
             voices[.elevenLabs] = nil
             if savedKeys.contains(.elevenLabs) { Task { await loadVoices(from: .elevenLabs) } }
         case .openRouter, .customAPI: checkModelSoon()
@@ -222,10 +234,19 @@ final class SetupModel {
 
     func loadVoices(from provider: VoiceProvider) async {
         if case .loaded = voices[provider] { return }
-        voices[provider] = .loading
-        do { voices[provider] = .loaded(try await catalog.voices(from: provider)) } catch {
-            voices[provider] = .failed(text(error))
-        }
+        let task =
+            loading[provider]
+            ?? Task {
+                voices[provider] = .loading
+                let list: VoiceList
+                do { list = .loaded(try await catalog.voices(from: provider)) } catch { list = .failed(text(error)) }
+                // The key changed meanwhile.
+                guard !Task.isCancelled else { return }
+                voices[provider] = list
+                loading[provider] = nil
+            }
+        loading[provider] = task
+        await task.value
     }
 
     func choose(_ voice: VoiceChoice) { change { $0.voice = voice } }

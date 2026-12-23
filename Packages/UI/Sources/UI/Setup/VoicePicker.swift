@@ -56,7 +56,16 @@ struct VoicePicker: View {
                 .padding(Space.small)
             }
         case .failed(let reason):
-            CheckLine(check: .failed(reason)).padding(Space.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: Space.medium) {
+                CheckLine(check: .failed(reason))
+                Button {
+                    Task { await model.loadVoices(from: provider) }
+                } label: {
+                    Text(ui: "next.retry")
+                }
+                .buttonStyle(.quiet)
+            }
+            .padding(Space.large).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loading, nil: ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

@@ -4,6 +4,7 @@ import Hearing
 import Models
 import Session
 import Store
+import Synchronization
 import Testing
 import Voice
 
@@ -69,6 +70,40 @@ struct SetupTests {
         setup.remove(.elevenLabs)
         #expect(setup.savedKeys.isEmpty)
         #expect(setup.voiceProvider == .system)
+    }
+
+    /// A step that is left cancels its task, while the next one already waits for the same list.
+    @Test func aViewThatGoesAwayLeavesNoFailureBehind() async {
+        let catalog = SlowCatalog()
+        let setup = SetupModel(store: store, secrets: secrets, services: FakeSetupServices(), catalog: catalog)
+        let left = Task { await setup.loadVoices(from: .elevenLabs) }
+        while catalog.requests.withLock({ $0 }) == 0 { await Task.yield() }
+        let shown = Task { await setup.loadVoices(from: .elevenLabs) }
+        await Task.yield()
+        left.cancel()
+        await left.value
+        await shown.value
+        #expect(setup.voices[.elevenLabs] == .loaded([]))
+        #expect(catalog.requests.withLock { $0 } == 1)
+    }
+
+    @Test func afterAFailureTheVoicesCanBeLoadedAgain() async {
+        let catalog = SlowCatalog(failures: 1)
+        let setup = SetupModel(store: store, secrets: secrets, services: FakeSetupServices(), catalog: catalog)
+        await setup.loadVoices(from: .elevenLabs)
+        guard case .failed = setup.voices[.elevenLabs] else { return #expect(Bool(false), "no reason shown") }
+        await setup.loadVoices(from: .elevenLabs)
+        #expect(setup.voices[.elevenLabs] == .loaded([]))
+    }
+
+    @Test func aCheckThatIsLeftStillEnds() async throws {
+        store.update { $0.model = ModelChoice(provider: ModelProvider.openRouter.id) }
+        try secrets.save(Secret("sk-test"), as: .openRouter)
+        let setup = model()
+        let left = Task { await setup.findAgents() }
+        left.cancel()
+        await left.value
+        #expect(setup.modelCheck == .ready(.metered))
     }
 
     @Test func aKeyThatCannotBeReadIsNotAMissingOne() {
@@ -238,5 +273,26 @@ struct OnboardingTests {
         #expect(isClosed)
         #expect(store.current.isOnboardingFinished)
         #expect(store.current.onboardingStep == nil)
+    }
+}
+
+private final class SlowCatalog: VoiceCatalog {
+    let requests = Mutex(0)
+    private let failures: Int
+
+    init(failures: Int = 0) { self.failures = failures }
+
+    func voices(from provider: VoiceProvider) async throws -> [SpokenVoice] {
+        let number = requests.withLock {
+            $0 += 1
+            return $0
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        if number <= failures { throw Problem.unavailable(service: "ElevenLabs") }
+        return []
+    }
+
+    func preview(_ voice: SpokenVoice, in language: Locale.Language) -> AsyncThrowingStream<SpeechEvent, any Error> {
+        AsyncThrowingStream { $0.finish() }
     }
 }

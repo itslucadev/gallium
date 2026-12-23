@@ -64,7 +64,10 @@ final class EnrollmentModel {
         }
     }
 
-    func load() async { microphones = (try? await enrollment.enrolledMicrophones()) ?? [] }
+    func load() async {
+        // A view that went away cancels this; what is known stays.
+        if let enrolled = try? await enrollment.enrolledMicrophones() { microphones = enrolled }
+    }
 
     func start(in language: Locale.Language) {
         running?.cancel()
