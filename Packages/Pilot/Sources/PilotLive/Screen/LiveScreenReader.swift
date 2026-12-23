@@ -128,26 +128,32 @@ actor LiveScreenReader: ScreenReader {
         var found: [Found] = []
         var budget = Self.maxNodes
         let deadline = ContinuousClock.now + Self.timeLimit
-        let app = state.app?.bundleIdentifier
+        let top = ElementReader.Surroundings()
+        let owner = state.app?.owner ?? Owner()
 
-        func walk(_ ref: NodeRef, clip: CGRect?, isWeb: Bool, depth: Int, state: inout ScreenState) {
+        func walk(
+            _ ref: NodeRef, clip: CGRect?, in place: ElementReader.Surroundings, depth: Int, state: inout ScreenState
+        ) {
             guard budget > 0, found.count < Self.maxElements, depth < 80, ContinuousClock.now < deadline else {
                 state.hasMoreElements = true
                 return
             }
             budget -= 1
             guard let node = access.node(ref) else { return }
-            let isWeb = isWeb || node.role == "AXWebArea"
+            if node.role == "AXWebArea", !place.isWeb, let page = node.url { state.pages.append(page) }
+            if let panel = [ScreenState.FilePanel.open, .save].first(where: { node.identifier.contains($0.rawValue) }) {
+                state.filePanel = panel
+            }
             let isVisible = !node.frame.isEmpty && (clip.map(node.frame.intersects) ?? true)
             let isControl = ElementFacts.pressableRoles.contains(node.role)
             let isTextEntry = ElementFacts.textEntryRoles.contains(node.role)
             let isText = ["AXStaticText", "AXHeading", "AXImage"].contains(node.role)
             if node.isSelected, ["AXRow", "AXCell", "AXImage", "AXGroup", "AXMenuItem"].contains(node.role) {
-                let facts = elements.facts(of: node, ref: ref, isWeb: isWeb, app: app)
+                let facts = elements.facts(of: node, ref: ref, in: place, owner: owner)
                 if node.role == "AXMenuItem" { state.selectedMenuItem = facts } else { state.selection.append(facts) }
             }
             if isVisible, isControl || isTextEntry || isText {
-                let facts = elements.facts(of: node, ref: ref, isWeb: isWeb, app: app)
+                let facts = elements.facts(of: node, ref: ref, in: place, owner: owner)
                 // Unnamed pictures tell a model nothing; unnamed controls can be seen in the screenshot.
                 if isControl || isTextEntry || !facts.label.isEmpty { found.append(Found(ref: ref, facts: facts)) }
             }
@@ -156,24 +162,26 @@ actor LiveScreenReader: ScreenReader {
             if !isVisible, ["AXRow", "AXCell"].contains(node.role) { return }
             let clip =
                 node.role == "AXScrollArea" && !node.frame.isEmpty ? node.frame.intersection(clip ?? node.frame) : clip
-            for child in node.children { walk(child, clip: clip, isWeb: isWeb, depth: depth + 1, state: &state) }
+            let inside = place.entering(node)
+            for child in node.children { walk(child, clip: clip, in: inside, depth: depth + 1, state: &state) }
         }
 
         for child in root.children where access.node(child)?.role == "AXMenu" {
             state.hasOpenMenu = true
-            walk(child, clip: nil, isWeb: false, depth: 0, state: &state)
+            walk(child, clip: nil, in: top, depth: 0, state: &state)
         }
         for item in root.menuBar.flatMap(access.node)?.children ?? [] {
             guard let node = access.node(item) else { continue }
-            let facts = elements.facts(of: node, ref: item, isWeb: false, app: app)
+            let facts = elements.facts(of: node, ref: item, in: top, owner: owner)
             found.append(Found(ref: item, facts: facts))
             if node.isSelected {
                 state.hasOpenMenu = true
-                for child in node.children { walk(child, clip: nil, isWeb: false, depth: 0, state: &state) }
+                let place = top.entering(node)
+                for child in node.children { walk(child, clip: nil, in: place, depth: 0, state: &state) }
             }
         }
         if let window {
-            walk(window, clip: access.node(window)?.frame, isWeb: false, depth: 0, state: &state)
+            walk(window, clip: access.node(window)?.frame, in: top, depth: 0, state: &state)
         }
         return found
     }
@@ -185,9 +193,9 @@ actor LiveScreenReader: ScreenReader {
     }
 
     private func readFocus(_ root: AXNode?, window: AXNode?, state: inout ScreenState) {
-        let app = state.app?.bundleIdentifier
-        state.focus = root?.focusedElement.flatMap { elements.facts(of: $0, app: app) }
-        state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, app: app) }
+        let owner = state.app?.owner ?? Owner()
+        state.focus = root?.focusedElement.flatMap { elements.facts(of: $0, owner: owner) }
+        state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, owner: owner) }
     }
 
     /// Reads the whole menu bar once per app, since it can hold hundreds of items.
@@ -214,13 +222,22 @@ actor LiveScreenReader: ScreenReader {
 
     /// The element as it is now.
     func current(_ facts: ElementFacts) -> ElementFacts? {
-        facts.ref.flatMap { elements.facts(of: $0, app: facts.app) }
+        facts.ref.flatMap { elements.facts(of: $0, owner: facts.owner) }
     }
 
     func isReachable(_ ref: NodeRef, at point: CGPoint) -> Bool { elements.isReachable(ref, at: point) }
 
     func target(at point: CGPoint) async -> (facts: ElementFacts, process: pid_t)? {
-        await elements.target(at: point) { [apps] in await apps.app(for: $0)?.bundleIdentifier }
+        await elements.target(at: point) { [apps] in await apps.app(for: $0)?.owner ?? Owner() }
+    }
+
+    /// The control or link that a mouse click on the element would really press: one inside it or around it.
+    func hit(on target: ElementFacts, at point: CGPoint) async -> ElementFacts? {
+        guard !target.isFromPoint, let own = target.ref, let found = await self.target(at: point)?.facts,
+            let ref = found.ref, ref != own, found.link != nil || ElementFacts.pressableRoles.contains(found.role),
+            isInside(ref, own) || isInside(own, ref)
+        else { return nil }
+        return found
     }
 
     /// Where typed text would go right now.
@@ -228,7 +245,7 @@ actor LiveScreenReader: ScreenReader {
         guard let app = await apps.frontmost() else { return nil }
         let focus = access.node(access.application(app.process))?.focusedElement
         return (
-            app.process, focus.flatMap { elements.facts(of: $0, app: app.bundleIdentifier) }, access.isSecureInputActive
+            app.process, focus.flatMap { elements.facts(of: $0, owner: app.owner) }, access.isSecureInputActive
         )
     }
 
@@ -236,7 +253,7 @@ actor LiveScreenReader: ScreenReader {
     func currentDefaultButton() async -> ElementFacts? {
         guard let app = await apps.frontmost() else { return nil }
         let window = access.node(access.application(app.process))?.focusedWindow.flatMap(access.node)
-        return window?.defaultButton.flatMap { elements.facts(of: $0, app: app.bundleIdentifier) }
+        return window?.defaultButton.flatMap { elements.facts(of: $0, owner: app.owner) }
     }
 
     /// Whether `ref` is `container` or a part of it.

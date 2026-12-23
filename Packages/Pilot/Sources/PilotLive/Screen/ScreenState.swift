@@ -23,11 +23,25 @@ struct ElementFacts: Sendable, Equatable {
     /// Part of a web page, whose author decides about role and label.
     var isWeb = false
     var selectionLength = 0
-    /// Bundle identifier of the app that owns it.
-    var app: String?
-    /// Bundle identifier of the app it starts.
-    var opensApp: String?
+    var owner = Owner()
+    /// The app it starts.
+    var opensApp: StartedApp?
     var file: FileKind?
+    /// Where a click leads, if it is a link or inside one.
+    var link: Link?
+    /// Names of what it is in, from the inside out: panels, or the menus it was reached through.
+    var containers: [String] = []
+
+    enum Link: Sendable, Equatable {
+        case to(URL)
+        case unreadable
+    }
+
+    /// Bundle identifier of the app that owns it.
+    var app: String? {
+        get { owner.bundleIdentifier }
+        set { owner.bundleIdentifier = newValue }
+    }
 
     /// Found below a point and not chosen from the list.
     var isFromPoint = false
@@ -44,7 +58,8 @@ struct ElementFacts: Sendable, Equatable {
     /// The same element with the same meaning. Content, position and selection may differ.
     func isSame(as other: ElementFacts) -> Bool {
         ref == other.ref && role == other.role && subrole == other.subrole && ownLabel == other.ownLabel
-            && hints == other.hints && app == other.app && isEnabled == other.isEnabled
+            && hints == other.hints && link == other.link && file == other.file && opensApp == other.opensApp
+            && app == other.app && isEnabled == other.isEnabled
     }
 
     /// Controls that are normally named by a text beside them. An unnamed button is not: the text next to a bin icon
@@ -87,6 +102,15 @@ struct ScreenState: Sendable {
     /// Coarse picture of the display, to tell whether something changed.
     var imprint: Imprint?
     var hasMoreElements = false
+    /// Addresses of the web pages in the window, without the pages embedded in them.
+    var pages: [URL] = []
+    var filePanel: FilePanel?
+
+    /// The system's dialogs for choosing a file.
+    enum FilePanel: String, Sendable {
+        case open = "open-panel"
+        case save = "save-panel"
+    }
 
     /// Turns a pixel of the screenshot into a point on the screen.
     func point(_ pixel: CGPoint) -> CGPoint? {

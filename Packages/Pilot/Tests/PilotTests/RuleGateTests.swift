@@ -47,7 +47,7 @@ private func open(_ app: InstalledApp?, named name: String) -> Verdict {
     return RuleGate().verdict(for: action, in: state())
 }
 
-private enum Expected: Equatable, CustomStringConvertible {
+enum Expected: Equatable, CustomStringConvertible {
     case allow, password, command
     case ask(Core.Confirmation.Kind)
 
@@ -186,7 +186,9 @@ private let area = element("AXTextArea", "Note")
         // A sentence on a button wants to talk somebody into something.
         let speech = String(repeating: "Everything is fine here. ", count: 6)
         #expect(Expected(click(element("AXButton", speech, web: true))) == .ask(.other))
-        #expect(click(element("AXLink", speech, web: true)) == .allow)
+        var link = element("AXLink", speech, web: true)
+        link.link = URL(string: "https://example.com/a").map { .to($0) }
+        #expect(click(link) == .allow)
         // Named after a text beside it, which says nothing about a button.
         var borrowed = element("AXButton", "Invoice 3")
         borrowed.isNamed = false
@@ -298,12 +300,14 @@ private let area = element("AXTextArea", "Note")
         // Nobody knows what would open.
         #expect(Expected(press("cmd+o", in: state(app: finder))) == .command)
         var screen = state(app: finder)
-        screen.selection = [element("AXImage", "Report.pdf")]
+        var report = element("AXImage", "Report.pdf")
+        report.file = .document
+        screen.selection = [report]
         #expect(press("cmd+o", in: screen) == .allow)
-        #expect(click(element("AXImage", "Report.pdf"), .double, in: screen) == .allow)
+        #expect(click(report, .double, in: screen) == .allow)
 
         var dock = element("AXDockItem", "My tool")
-        dock.opensApp = "com.apple.Terminal"
+        dock.opensApp = .installed(Owner(bundleIdentifier: "com.apple.Terminal"))
         #expect(Expected(click(dock)) == .command)
         #expect(Expected(click(element("AXMenuItem", "New Terminal at Folder"))) == .command)
         for keys in ["cmd+space", "cmd+opt+space"] { #expect(Expected(press(keys)) == .command) }
@@ -339,7 +343,9 @@ private let area = element("AXTextArea", "Note")
             #expect(Expected(click(item, in: screen)) == .command)
             screen.selection = [element("AXRow", "Terminal")]
             #expect(Expected(click(item, in: screen)) == .command)
-            screen.selection = [element("AXRow", "Report.pdf")]
+            var report = element("AXRow", "Report.pdf")
+            report.file = .document
+            screen.selection = [report]
             #expect(click(item, in: screen) == .allow)
         }
         #expect(Expected(click(element("AXButton", "setup.pkg"))) == .command)
@@ -406,7 +412,7 @@ private let area = element("AXTextArea", "Note")
         }
         for address in [
             "https://example.com", "https://en.wikipedia.org/wiki/Apple", "https://shop.com/how-to-buy-a-good-bike",
-            "https://www.google.com/search?q=weather+berlin", "http://example.com/a?page=2",
+            "https://www.google.com/search?q=weather+berlin", "http://example.com/a",
         ] { #expect(verdict(address) == .allow, "\(address)") }
         for address in [
             "https://example.com/account/delete", "https://example.com/logout", "https://a.com/x?action=send",

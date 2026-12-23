@@ -53,7 +53,7 @@ struct LiveActionExecutor: ActionExecutor {
             do { try await apps.open(url) } catch { throw ActionFailure(text: "The address could not be opened.") }
         case .click(_, let kind):
             guard let target = action.target, let point = action.point else { throw ActionFailure.changed }
-            try await click(target, at: point, kind, in: state, run: run)
+            try await click(target, hit: action.hit, at: point, kind, in: state, run: run)
         case .type(let text, _):
             try await type(text, into: action, in: state, run: run)
         case .press:
@@ -77,7 +77,8 @@ struct LiveActionExecutor: ActionExecutor {
     // MARK: Mouse
 
     private func click(
-        _ target: ElementFacts, at point: CGPoint, _ kind: ClickKind, in state: ScreenState, run: Run
+        _ target: ElementFacts, hit: ElementFacts?, at point: CGPoint, _ kind: ClickKind, in state: ScreenState,
+        run: Run
     ) async throws {
         await pointer.show(at: point)
         try await run.checkpoint()
@@ -100,6 +101,8 @@ struct LiveActionExecutor: ActionExecutor {
         guard let ref = target.ref, await reader.isReachable(ref, at: point) else {
             throw ActionFailure(text: "Not done: something else covers the target.")
         }
+        // The mouse presses what lies there, which must be what was judged.
+        guard same(await reader.hit(on: target, at: point), hit) else { throw ActionFailure.changed }
         let before = input.pointer
         // No waiting between the last check and the click.
         guard !run.isStopped else { throw CancellationError() }
@@ -287,7 +290,13 @@ extension Action {
                 throw ActionFailure(text: "There is no element \(id.prefix(20)) on the screen now. Look again.")
             }
             action.target = facts
-            action.point = CGPoint(x: facts.frame.midX, y: facts.frame.midY)
+            let middle = CGPoint(x: facts.frame.midX, y: facts.frame.midY)
+            action.point = middle
+            if case .click(_, let kind) = call,
+                kind != .single || !ElementFacts.pressableRoles.contains(facts.role)
+            {
+                action.hit = await reader.hit(on: facts, at: middle)
+            }
         case .point(let pixel):
             guard let point = state.point(pixel) else {
                 throw ActionFailure(text: "This point is outside the screenshot.")

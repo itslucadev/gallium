@@ -172,7 +172,9 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
                 state.apps.first { $0.bundleIdentifier == app.bundleIdentifier }?.process ?? pid_t(state.apps.count + 1)
             if !state.apps.contains(where: { $0.process == process }) {
                 state.apps.append(
-                    RunningApp(process: process, bundleIdentifier: app.bundleIdentifier, name: app.names[0]))
+                    RunningApp(
+                        process: process, bundleIdentifier: app.bundleIdentifier, name: app.names[0],
+                        traits: app.traits))
             }
             state.front = process
         }
@@ -196,7 +198,7 @@ extension InstalledApp {
     init(_ name: String, _ identifier: String, runsCommands: Bool = false) {
         self.init(
             url: URL(filePath: "/Applications/\(name).app"), bundleIdentifier: identifier, names: [name],
-            runsCommands: runsCommands)
+            traits: runsCommands ? .runsCommands : [])
     }
 }
 

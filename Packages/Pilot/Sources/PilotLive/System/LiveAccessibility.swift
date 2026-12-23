@@ -54,10 +54,14 @@ struct LiveAccessibility: AccessibilityAccess {
             if let number = values[kAXValueAttribute] as? NSNumber { node.value = number.stringValue }
         }
         node.url = values[kAXURLAttribute] as? URL
-        if let url = node.url, url.isFileURL, url.pathExtension == "app" {
-            node.opensApp = Bundle(url: url)?.bundleIdentifier
+        // Links to files on web pages are links, not files.
+        if let url = node.url, url.isFileURL, node.role != "AXWebArea", node.role != "AXLink" {
+            if url.pathExtension.lowercased() == "app" {
+                node.opensApp = LiveApps.started(by: url)
+            } else {
+                node.file = FileKind(url)
+            }
         }
-        if let url = node.url, url.isFileURL { node.file = FileKind(url) }
         node.frame = CGRect(
             origin: Self.value(values[kAXPositionAttribute], .cgPoint, CGPoint.zero),
             size: Self.value(values[kAXSizeAttribute], .cgSize, CGSize.zero))

@@ -70,7 +70,9 @@ final class GatedToolbox: Sendable {
             try await run.checkpoint()
             switch call {
             case .look:
-                return Outcome(effect: .none, text: "", screen: try await reader.observe(withImage: true))
+                let screen = try await reader.observe(withImage: true)
+                run.visit(screen.pages)
+                return Outcome(effect: .none, text: "", screen: screen)
             case .ask(let question):
                 let answer = await run.wait(atMost: limits.question, forUser: true) { [contact] in
                     await contact.ask(question)
@@ -93,11 +95,13 @@ final class GatedToolbox: Sendable {
     }
 
     private func act(_ call: ToolCall, in run: Run, shown: ScreenState?) async throws -> Outcome {
-        var (action, state) = try await prepare(call, shown: shown)
+        var (action, state) = try await prepare(call, in: run, shown: shown)
         var verdict = gate.verdict(for: action, in: state)
         if case .allow = verdict, let kind = caution(run, call: call, action: action, state: state) {
             verdict = .confirm(confirmation(kind, action, state))
         }
+        let refusals = refusalKeys(action, in: state)
+        if case .deny = verdict {} else if run.wasRefused(refusals) { return Self.refused }
         var hasWaited = false
         if case .allow = verdict, let judge, !gate.isHarmlessStep(action, in: state) {
             hasWaited = true
@@ -123,21 +127,17 @@ final class GatedToolbox: Sendable {
                 effect: .refused,
                 text: "Refused: Gallium never opens or uses anything that runs commands. Do not try another way.")
         case .confirm(let confirmation):
-            let isAgreed: Bool
-            if run.wasRefused(confirmation) {
-                isAgreed = false
-            } else {
-                hasWaited = true
-                isAgreed =
-                    await run.wait(atMost: limits.confirmation, forUser: true) { [contact] in
-                        await contact.confirm(confirmation)
-                    } ?? false
-                try await run.checkpoint()
-                if !isAgreed { run.remember(refusal: confirmation) }
-            }
+            let question = "\(confirmation.app ?? "")|\(confirmation.target)"
+            guard !run.wasRefused([question]) else { return Self.refused }
+            hasWaited = true
+            let isAgreed =
+                await run.wait(atMost: limits.confirmation, forUser: true) { [contact] in
+                    await contact.confirm(confirmation)
+                } ?? false
+            try await run.checkpoint()
             guard isAgreed else {
-                return Outcome(
-                    effect: .refused, text: "The user did not agree. Do not try it again or in another way.")
+                run.remember(refusal: refusals + [question])
+                return Self.refused
             }
             agreed = confirmation
         }
@@ -145,7 +145,7 @@ final class GatedToolbox: Sendable {
         // While the user or the judge was thinking, the screen may have become another one.
         if hasWaited {
             try await run.checkpoint()
-            let (newAction, newState) = try await prepare(call, shown: state, chosen: action.target)
+            let (newAction, newState) = try await prepare(call, in: run, shown: state, chosen: action.target)
             try requireSame(newAction, newState, as: action, state)
             switch gate.verdict(for: newAction, in: newState) {
             case .allow: break
@@ -166,6 +166,7 @@ final class GatedToolbox: Sendable {
             throw failure
         }
         remember(action, state)
+        if let address = gate.writtenAddress(action, in: state) { run.opened(address, isAgreed: agreed != nil) }
         let (after, isChanged) = try await settle(from: state, run: run)
         if case .openApp = call { return Outcome(effect: .changed, text: "Done.", screen: after) }
         return isChanged
@@ -180,7 +181,7 @@ final class GatedToolbox: Sendable {
 
     /// `chosen` is the target the user has just agreed to.
     private func prepare(
-        _ call: ToolCall, shown: ScreenState?, chosen: ElementFacts? = nil
+        _ call: ToolCall, in run: Run, shown: ScreenState?, chosen: ElementFacts? = nil
     ) async throws -> (Action, ScreenState) {
         var state = try await reader.observe(withImage: false)
         // The menu closed when the user clicked on yes. Its item still exists and can be pressed.
@@ -189,6 +190,7 @@ final class GatedToolbox: Sendable {
         {
             state.elements[id] = chosen
         }
+        run.visit(state.pages)
         switch call {
         case .openApp, .openURL: break
         default:
@@ -197,6 +199,7 @@ final class GatedToolbox: Sendable {
         }
         var action = try await Action.resolve(call, in: state, reader: reader, apps: apps)
         if let process = state.app?.process { action.typedBefore = typed.withLock { $0[process] ?? "" } }
+        action.trail = run.trail
         if let shown { try requireDecidedTarget(action, shown: shown, state: state) }
 
         if let ownApp {
@@ -241,7 +244,10 @@ final class GatedToolbox: Sendable {
             case (let now?, let then?): now.isSame(as: then)
             default: false
             }
-        guard isSameTarget, action.app == before.app, state.app?.process == stateBefore.app?.process else {
+        guard isSameTarget, action.hit?.ref == before.hit?.ref,
+            action.hit.map({ $0.isSame(as: before.hit ?? $0) }) != false,
+            action.app == before.app, state.app?.process == stateBefore.app?.process
+        else {
             throw ActionFailure.changed
         }
         switch action.call {
@@ -252,6 +258,41 @@ final class GatedToolbox: Sendable {
     }
 
     // MARK: Asking
+
+    private static let refused = Outcome(
+        effect: .refused, text: "The user did not agree. Do not try it again or in another way.")
+
+    /// Names an action by app, target and call. Return and Space also count as a click on what they press.
+    private func refusalKeys(_ action: Action, in state: ScreenState) -> [String] {
+        let app = action.target?.app ?? state.app?.bundleIdentifier ?? ""
+        func spot(_ facts: ElementFacts?) -> String {
+            guard let facts else {
+                return action.point.map { "\(Int($0.x / 10)),\(Int($0.y / 10))" } ?? "nothing"
+            }
+            return facts.isNamed ? facts.label : "\(facts.label)#\(facts.ref?.hashValue ?? 0)"
+        }
+        switch action.call {
+        case .look, .ask, .scroll: return []
+        case .openApp(let name): return ["open|\(action.app?.bundleIdentifier ?? name)"]
+        case .openURL(let url): return ["open|\(url.absoluteString)"]
+        case .click: return ["click|\(app)|\(spot(action.target))"]
+        case .type(let text, _): return ["type|\(app)|\(spot(action.target ?? state.focus))|\(text)"]
+        case .press(let text):
+            let pressed: [ElementFacts?] =
+                switch action.keys?.key {
+                case .named(.return), .named(.space):
+                    state.hasOpenMenu
+                        ? [state.selectedMenuItem]
+                        : [action.keys?.key == .named(.return) ? state.defaultButton : nil, state.focus]
+                default: []
+                }
+            let places = pressed.compactMap(\.self)
+            let spots = places.isEmpty ? [spot(state.focus)] : places.map { spot($0) }
+            let keys = action.keys?.symbols ?? text
+            return ["press|\(app)|\(keys)|\(spots.joined(separator: "|"))"]
+                + places.filter { ElementFacts.pressableRoles.contains($0.role) }.map { "click|\(app)|\(spot($0))" }
+        }
+    }
 
     private func caution(_ run: Run, call: ToolCall, action: Action, state: ScreenState) -> Confirmation.Kind? {
         guard case .mustConfirm(let kind) = run.caution else { return nil }

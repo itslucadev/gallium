@@ -10,25 +10,36 @@ struct NodeRef: Hashable, @unchecked Sendable {
 /// What a file icon stands for. Names can hide an ending or have none.
 enum FileKind: Sendable, Equatable {
     case document, program
+    /// It is a file, but what opens is not known, for example behind an alias.
+    case unclear
 
     /// Files that run something when they are opened.
     static func isProgram(name: String) -> Bool {
         let name = FoldedText.fold(FoldedText.visible(name))
         return [
             ".command", ".tool", ".sh", ".zsh", ".bash", ".terminal", ".scpt", ".scptd", ".applescript", ".workflow",
-            ".shortcut", ".action", ".pkg", ".mpkg", ".py", ".rb", ".pl", ".jar", ".app", ".fish", ".inetloc",
+            ".shortcut", ".csh", ".ksh", ".jnlp", ".action", ".pkg", ".mpkg", ".py", ".rb", ".pl", ".jar", ".app",
+            ".fish", ".inetloc",
             ".fileloc",
         ].contains(where: name.hasSuffix)
     }
 
-    /// Nil for apps, which are judged by their identifier, and for files that cannot be read.
-    init?(_ url: URL) {
-        guard url.pathExtension != "app",
+    /// Files that lead elsewhere or change settings.
+    private static let unclearEndings: Set<String> = [
+        "webloc", "url", "mobileconfig", "configprofile", "prefpane", "saver", "service", "safariextz", "dmg",
+    ]
+
+    init(_ url: URL) {
+        let name = url.lastPathComponent
+        guard !Self.unclearEndings.contains(url.pathExtension.lowercased()),
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isExecutableKey, .isAliasFileKey]),
             let isFolder = values.isDirectory, values.isAliasFile != true
-        else { return nil }
+        else {
+            self = Self.isProgram(name: name) ? .program : .unclear
+            return
+        }
         self =
-            Self.isProgram(name: url.lastPathComponent) || !isFolder && values.isExecutable == true
+            Self.isProgram(name: name) || !isFolder && values.isExecutable == true
             ? .program : .document
     }
 }
@@ -45,8 +56,8 @@ struct AXNode: Sendable, Equatable {
     /// Never set for password fields.
     var value = ""
     var url: URL?
-    /// Bundle identifier of the app this element starts, for example in the Dock.
-    var opensApp: String?
+    /// The app this element starts, for example in the Dock.
+    var opensApp: StartedApp?
     /// Nil if it is no file, or if that is unknown.
     var file: FileKind?
     /// In points, from the top left corner of the main display.

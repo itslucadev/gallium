@@ -33,7 +33,10 @@ enum RiskWords {
     static func startsProgram(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains { reading in
             reading.words.contains {
-                ["run", "debug", "build", "ausfuhren", "ausfuehren", "debuggen", "starten", "play"].contains($0)
+                [
+                    "run", "rerun", "debug", "debugging", "build", "execute", "task", "tasks", "ausfuhren",
+                    "ausfuehren", "debuggen", "starten", "play",
+                ].contains($0)
             }
         }
     }
@@ -52,6 +55,33 @@ enum RiskWords {
     static func isPaste(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains {
             ["paste", "einfugen", "einfuegen", "einsetzen"].contains($0.words.first)
+        }
+    }
+
+    static func isPasteAndGo(_ text: String) -> Bool {
+        isPaste(text)
+            && FoldedText.readings(of: text).contains { reading in
+                reading.words.dropFirst().contains {
+                    ["go", "search", "open", "offnen", "oeffnen", "suchen", "suche", "aufrufen"].contains($0)
+                }
+            }
+    }
+
+    static func isSend(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains { reading in
+            reading.words.count <= 3
+                && reading.words.contains { ["send", "senden", "absenden", "abschicken"].contains($0) }
+        }
+    }
+
+    /// Menus whose items hand something to another app.
+    static func startsOtherApps(_ menu: String) -> Bool {
+        FoldedText.readings(of: menu).contains { reading in
+            let words = Set(reading.words)
+            return [
+                ["open", "with"], ["offnen", "mit"], ["oeffnen", "mit"], ["recent", "items"], ["benutzte", "objekte"],
+                ["services"], ["dienste"], ["quick", "actions"], ["schnellaktionen"],
+            ].contains(where: words.isSuperset)
         }
     }
 
@@ -128,7 +158,7 @@ enum RiskWords {
         List(
             .other,
             words: "confirm approve authorize authorise accept agree allow grant install deploy merge unsubscribe "
-                + "annehmen erlauben zulassen signieren unterschreiben freischalten",
+                + "trust vertrauen vertraue annehmen erlauben zulassen signieren unterschreiben freischalten",
             stems: "bestatig bestaetig genehmig autorisier akzeptier zustimm installier kundig kuendig unterzeichn",
             phrases: [
                 "cancel subscription", "cancel membership", "cancel plan", "cancel booking", "cancel account",
@@ -161,10 +191,14 @@ enum RiskWords {
         phrases: ["card number", "credit card", "debit card", "account number"])
 
     private static let commandLine = List(
-        .other, words: "terminal iterm iterm2 xterm konsole console shell zsh bash powershell warp ghostty automator",
+        .other,
+        words: "terminal iterm iterm2 xterm konsole console shell zsh bash powershell warp ghostty automator repl "
+            + "spotlight launchpad",
         stems: "terminalapp eingabeaufforderung skripteditor scripteditor kurzbefehl entwicklertools devtools",
         phrases: [
             "script editor", "command prompt", "command line", "run script", "developer tools",
             "web inspector", "inspect element", "element untersuchen", "command palette", "befehlspalette",
+            "name of a command", "namen eines befehls", "all commands",
+            "alle befehle",
         ])
 }

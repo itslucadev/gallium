@@ -70,7 +70,7 @@ public final class LiveTaskPilot: TaskPilot {
         _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         AsyncThrowingStream { continuation in
-            let run = Run(caution: caution, grace: grace) { isPaused in
+            let run = Run(caution: caution, request: Self.words(ofUserIn: turn), grace: grace) { isPaused in
                 continuation.yield(isPaused ? .paused : .resumed)
             }
             let tools = RunToolbox(core: core, run: run, isWatched: watch.add(run)) { continuation.yield($0) }
@@ -113,6 +113,17 @@ public final class LiveTaskPilot: TaskPilot {
             }
             continuation.onTermination = { if case .cancelled = $0 { run.stop() } }
         }
+    }
+
+    /// What the user said, without the notes and screens that Gallium adds.
+    private static func words(ofUserIn turn: Turn) -> String {
+        turn.messages.filter { $0.role == .user }.flatMap(\.parts).compactMap {
+            if case .text(let text) = $0, !text.hasPrefix("[Gallium]"), !text.hasPrefix("[Note from Gallium]") {
+                text
+            } else {
+                nil
+            }
+        }.joined(separator: "\n")
     }
 
     private func remember(_ task: Interrupted, for conversation: UUID) {

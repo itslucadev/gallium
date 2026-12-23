@@ -6,12 +6,36 @@ struct ElementReader: Sendable {
     let access: any AccessibilityAccess
 
     /// Everything known about one element, read fresh. Nil if it is gone.
-    func facts(of ref: NodeRef, app: String?) -> ElementFacts? {
+    func facts(of ref: NodeRef, owner: Owner) -> ElementFacts? {
         guard let node = access.node(ref) else { return nil }
-        return facts(of: node, ref: ref, isWeb: isInWebPage(ref, node), app: app)
+        return facts(of: node, ref: ref, in: surroundings(of: node), owner: owner)
     }
 
-    func facts(of node: AXNode, ref: NodeRef, isWeb: Bool, app: String?) -> ElementFacts {
+    /// What an element is in.
+    struct Surroundings: Sendable {
+        var isWeb = false
+        var link: ElementFacts.Link?
+        /// From the inside out.
+        var containers: [String] = []
+
+        /// For the children of `node`.
+        func entering(_ node: AXNode) -> Surroundings {
+            var inside = self
+            inside.isWeb = isWeb || node.role == "AXWebArea"
+            if node.role == "AXLink" { inside.link = Self.link(node) }
+            if let name = Self.name(node) { inside.containers = [name] + containers.prefix(11) }
+            return inside
+        }
+
+        static func link(_ node: AXNode) -> ElementFacts.Link { node.url.map { .to($0) } ?? .unreadable }
+
+        static func name(_ node: AXNode) -> String? {
+            guard !["AXWindow", "AXWebArea", "AXApplication"].contains(node.role) else { return nil }
+            return [node.title, node.details].first { !$0.isEmpty && $0.count < 60 }
+        }
+    }
+
+    func facts(of node: AXNode, ref: NodeRef, in place: Surroundings, owner: Owner) -> ElementFacts {
         var facts = ElementFacts(ref: ref, role: node.role, subrole: node.subrole)
         let isTextEntry = facts.isTextEntry
         facts.opensApp = node.opensApp
@@ -36,21 +60,22 @@ struct ElementReader: Sendable {
         if isTextEntry, node.subrole != "AXSecureTextField" { facts.value = String(node.value.prefix(500)) }
         facts.frame = node.frame
         facts.isEnabled = node.isEnabled
-        facts.isWeb = isWeb
+        facts.isWeb = place.isWeb || node.role == "AXWebArea"
+        facts.link = node.role == "AXLink" ? Surroundings.link(node) : place.link
+        facts.containers = place.containers
         facts.selectionLength = node.selectionLength
-        facts.app = app
+        facts.owner = owner
         return facts
     }
 
     /// What a click at the point hits: the control around it, or the element itself.
     /// Every text on the way counts as a hint.
-    func target(at point: CGPoint, app: (pid_t) async -> String?) async -> (facts: ElementFacts, process: pid_t)? {
+    func target(at point: CGPoint, owner: (pid_t) async -> Owner) async -> (facts: ElementFacts, process: pid_t)? {
         guard let hit = access.element(at: point), let process = access.process(of: hit),
             let node = access.node(hit)
         else { return nil }
-        let bundle = await app(process)
-        let isWeb = isInWebPage(hit, node)
-        var best = facts(of: node, ref: hit, isWeb: isWeb, app: bundle)
+        let owner = await owner(process)
+        var best = facts(of: node, ref: hit, in: surroundings(of: node), owner: owner)
         var texts = best.texts
         var current = node
         for _ in 0..<5 {
@@ -60,7 +85,7 @@ struct ElementReader: Sendable {
             guard role != "AXWindow", role != "AXWebArea", role != "AXApplication" else { break }
             current = parentNode
             if ElementFacts.pressableRoles.contains(role) || role == "AXTextField" || role == "AXTextArea" {
-                best = facts(of: parentNode, ref: parent, isWeb: isWeb, app: bundle)
+                best = facts(of: parentNode, ref: parent, in: surroundings(of: parentNode), owner: owner)
                 texts += best.texts
             }
         }
@@ -80,15 +105,19 @@ struct ElementReader: Sendable {
         return result
     }
 
-    private func isInWebPage(_ ref: NodeRef, _ node: AXNode) -> Bool {
-        var current: AXNode? = node
+    private func surroundings(of node: AXNode) -> Surroundings {
+        var place = Surroundings()
+        var current = node.parent.flatMap(access.node)
         for _ in 0..<60 {
-            guard let node = current else { return false }
-            if node.role == "AXWebArea" { return true }
+            guard let node = current else { return place }
+            if node.role == "AXWebArea" { break }
+            if node.role == "AXLink", place.link == nil { place.link = Surroundings.link(node) }
+            if place.containers.count < 12, let name = Surroundings.name(node) { place.containers.append(name) }
             current = node.parent.flatMap(access.node)
         }
-        // Too deep to tell. Pages nest without limit, native windows do not.
-        return true
+        // Also if it is too deep to tell: pages nest without limit, native windows do not.
+        place.isWeb = true
+        return place
     }
 
     /// Texts and names below a control, for buttons made of an icon and a text. Rows keep their file there, too.
@@ -108,7 +137,7 @@ struct ElementReader: Sendable {
                 else {
                     continue
                 }
-                if facts.file != .program, let file = child.file { facts.file = file }
+                if facts.file == nil || child.file == .program { facts.file = child.file ?? facts.file }
                 facts.opensApp = facts.opensApp ?? child.opensApp
                 for text in [child.title, child.details, child.role == "AXStaticText" ? child.value : ""]
                 where !text.isEmpty && !texts.contains(text) { texts.append(text) }

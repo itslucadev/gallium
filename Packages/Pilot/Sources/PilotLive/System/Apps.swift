@@ -1,9 +1,68 @@
 import AppKit
+import Synchronization
+
+/// What an app says about itself in its bundle. Known identifiers cover the usual apps, this covers the others.
+struct AppTraits: OptionSet, Sendable, Hashable {
+    let rawValue: Int
+    /// Runs command files, as terminals do.
+    static let runsCommands = AppTraits(rawValue: 1)
+    /// Opens source code, so it may have a terminal or a run button.
+    static let editsCode = AppTraits(rawValue: 2)
+    static let showsWebsites = AppTraits(rawValue: 4)
+
+    /// Reads the bundle's `Info.plist`.
+    static func declared(in info: [String: Any]) -> AppTraits {
+        var traits: AppTraits = []
+        var files: Set<String> = []
+        for type in info["CFBundleDocumentTypes"] as? [[String: Any]] ?? [] {
+            if type["CFBundleTypeRole"] as? String == "Shell" { traits.insert(.runsCommands) }
+            for key in ["LSItemContentTypes", "CFBundleTypeExtensions"] {
+                files.formUnion((type[key] as? [String] ?? []).map { $0.lowercased() })
+            }
+        }
+        let schemes = Set(
+            (info["CFBundleURLTypes"] as? [[String: Any]] ?? []).flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
+                .map { $0.lowercased() })
+        let code: Set = [
+            "public.shell-script", "public.source-code", "public.python-script", "sh", "py", "swift", "js",
+        ]
+        if !files.isDisjoint(with: code) { traits.insert(.editsCode) }
+        // An editor may show command files; anything else that takes them runs them.
+        let commands: Set = ["public.unix-executable", "com.apple.terminal.shell-script", "command", "tool"]
+        if !files.isDisjoint(with: commands), !traits.contains(.editsCode) { traits.insert(.runsCommands) }
+        if !schemes.isDisjoint(with: ["ssh", "telnet", "x-man-page"]) { traits.insert(.runsCommands) }
+        // Other apps take web addresses, too, but only browsers continue a visit from another device.
+        let activities = info["NSUserActivityTypes"] as? [String] ?? []
+        if !schemes.isDisjoint(with: ["http", "https"]), activities.contains("NSUserActivityTypeBrowsingWeb") {
+            traits.insert(.showsWebsites)
+            // They show source files, but have no terminal.
+            traits.remove(.editsCode)
+        }
+        return traits
+    }
+}
+
+/// The app that something on the screen belongs to.
+struct Owner: Sendable, Equatable {
+    var bundleIdentifier: String?
+    var traits: AppTraits = []
+}
+
+/// The app that an icon starts.
+enum StartedApp: Sendable, Equatable {
+    /// From a folder for installed apps.
+    case installed(Owner)
+    /// From anywhere else. What it says about itself proves nothing.
+    case unknown
+}
 
 struct RunningApp: Sendable, Equatable {
     var process: pid_t
     var bundleIdentifier: String?
     var name: String
+    var traits: AppTraits = []
+
+    var owner: Owner { Owner(bundleIdentifier: bundleIdentifier, traits: traits) }
 }
 
 struct InstalledApp: Sendable, Equatable {
@@ -11,8 +70,7 @@ struct InstalledApp: Sendable, Equatable {
     var bundleIdentifier: String
     /// File name, name on this Mac's language and the app's own name.
     var names: [String]
-    /// The app itself says that it runs command files, as terminals do.
-    var runsCommands = false
+    var traits: AppTraits = []
 }
 
 /// Seam over NSWorkspace.
@@ -42,32 +100,51 @@ extension [InstalledApp] {
 }
 
 struct LiveApps: AppControlling {
+    /// Only where the user or the system installs apps.
+    static let folders = [
+        "/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities",
+        NSHomeDirectory() + "/Applications", "/System/Library/CoreServices",
+        "/System/Volumes/Preboot/Cryptexes/App/System/Applications",
+    ]
+    private static let known = Mutex<[URL: AppTraits]>([:])
+
+    static func isInstalled(_ app: URL) -> Bool {
+        [app.standardizedFileURL, app.resolvingSymlinksInPath()].contains {
+            folders.contains($0.deletingLastPathComponent().path)
+        }
+    }
+
+    /// Does not open bundles outside the trusted folders: nothing in them could be believed.
+    static func started(by app: URL) -> StartedApp {
+        guard isInstalled(app), let identifier = Bundle(url: app)?.bundleIdentifier else { return .unknown }
+        return .installed(Owner(bundleIdentifier: identifier, traits: traits(of: app)))
+    }
+
+    private static func traits(of app: URL) -> AppTraits {
+        if let traits = known.withLock({ $0[app] }) { return traits }
+        let traits = AppTraits.declared(in: Bundle(url: app)?.infoDictionary ?? [:])
+        known.withLock { $0[app] = traits }
+        return traits
+    }
+
     @MainActor func frontmost() -> RunningApp? { NSWorkspace.shared.frontmostApplication.map(Self.describe) }
 
     @MainActor func app(for process: pid_t) -> RunningApp? {
         NSRunningApplication(processIdentifier: process).map(Self.describe)
     }
 
-    /// Only the folders where the user or the system installs apps.
     func installed() async -> [InstalledApp] {
-        let folders = [
-            "/Applications", "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities",
-            NSHomeDirectory() + "/Applications", "/System/Library/CoreServices",
-            "/System/Volumes/Preboot/Cryptexes/App/System/Applications",
-        ]
-        return folders.flatMap { folder in
+        Self.folders.flatMap { folder in
             let files = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
             return files.filter { $0.hasSuffix(".app") }.compactMap { file -> InstalledApp? in
                 let url = URL(filePath: folder).appending(path: file)
                 guard let bundle = Bundle(url: url), let identifier = bundle.bundleIdentifier else { return nil }
-                let types = bundle.infoDictionary?["CFBundleDocumentTypes"] as? [[String: Any]] ?? []
                 let names = [
                     String(file.dropLast(4)), FileManager.default.displayName(atPath: url.path),
                     bundle.infoDictionary?["CFBundleName"] as? String,
                 ].compactMap { $0?.replacing(/\.app$/, with: "") }
                 return InstalledApp(
-                    url: url, bundleIdentifier: identifier, names: names,
-                    runsCommands: types.contains { $0["CFBundleTypeRole"] as? String == "Shell" })
+                    url: url, bundleIdentifier: identifier, names: names, traits: Self.traits(of: url))
             }
         }
     }
@@ -82,6 +159,7 @@ struct LiveApps: AppControlling {
 
     @MainActor private static func describe(_ app: NSRunningApplication) -> RunningApp {
         RunningApp(
-            process: app.processIdentifier, bundleIdentifier: app.bundleIdentifier, name: app.localizedName ?? "")
+            process: app.processIdentifier, bundleIdentifier: app.bundleIdentifier, name: app.localizedName ?? "",
+            traits: app.bundleURL.map(traits) ?? [])
     }
 }

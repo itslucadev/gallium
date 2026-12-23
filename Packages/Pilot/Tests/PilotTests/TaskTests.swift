@@ -540,7 +540,7 @@ extension Turn {
 @Suite struct ReaderTests {
     private func facts(_ node: AXNode, _ name: NodeRef = "x") -> ElementFacts? {
         let mac = FakeMac().add(name, node)
-        return ElementReader(access: mac).facts(of: name, app: nil)
+        return ElementReader(access: mac).facts(of: name, owner: Owner())
     }
 
     @Test func namesComeFromEverywhereBeforeAControlIsUnnamed() {
@@ -552,7 +552,7 @@ extension Turn {
         }
         let mac = FakeMac().add("b", AXNode(role: "AXButton"))
         mac.add("t", AXNode(role: "AXStaticText", value: "Archive"), to: "b")
-        #expect(ElementReader(access: mac).facts(of: "b", app: nil)?.label == "Archive")
+        #expect(ElementReader(access: mac).facts(of: "b", owner: Owner())?.label == "Archive")
     }
 
     @Test func neighboursNameSwitchesButNotButtons() async {

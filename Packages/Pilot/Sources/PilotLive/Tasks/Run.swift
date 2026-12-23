@@ -14,6 +14,7 @@ final class Run: Sendable {
         var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
         var stopHandlers: [UUID: @Sendable () -> Void] = [:]
         var refused: Set<String> = []
+        var trail: AddressTrail
     }
 
     let caution: Caution
@@ -25,14 +26,14 @@ final class Run: Sendable {
     private let grace: Duration
 
     init(
-        caution: Caution = .standard, isSingleCall: Bool = false, grace: Duration = .seconds(1),
+        caution: Caution = .standard, request: String = "", isSingleCall: Bool = false, grace: Duration = .seconds(1),
         onPause: @escaping @Sendable (Bool) -> Void = { _ in }
     ) {
         self.isSingleCall = isSingleCall
         self.caution = caution
         self.grace = grace
         self.onPause = onPause
-        state = Mutex(State(ignoresMouseUntil: .now + grace))
+        state = Mutex(State(ignoresMouseUntil: .now + grace, trail: AddressTrail(request: request)))
     }
 
     var isStopped: Bool { state.withLock { $0.isStopped } }
@@ -143,13 +144,12 @@ final class Run: Sendable {
         return nil
     }
 
-    /// Remembers a no, so that the same question is not asked until the user gives in.
-    func remember(refusal: Confirmation) { state.withLock { _ = $0.refused.insert(Self.key(refusal)) } }
-    func wasRefused(_ confirmation: Confirmation) -> Bool {
-        state.withLock { $0.refused.contains(Self.key(confirmation)) }
-    }
+    /// Remembers a no for the whole run, so that nobody is asked until they give in. The keys name what was refused and
+    /// not why Gallium asked: another reason or a judge that has changed its mind does not undo a no.
+    func remember(refusal keys: [String]) { state.withLock { $0.refused.formUnion(keys) } }
+    func wasRefused(_ keys: [String]) -> Bool { state.withLock { !$0.refused.isDisjoint(with: keys) } }
 
-    private static func key(_ confirmation: Confirmation) -> String {
-        "\(confirmation.kind.rawValue)|\(confirmation.app ?? "")|\(confirmation.target)"
-    }
+    var trail: AddressTrail { state.withLock { $0.trail } }
+    func visit(_ pages: [URL]) { state.withLock { $0.trail.visit(pages) } }
+    func opened(_ url: URL, isAgreed: Bool) { state.withLock { $0.trail.add(url, isAgreed: isAgreed) } }
 }

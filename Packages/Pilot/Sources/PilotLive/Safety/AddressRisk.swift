@@ -19,8 +19,18 @@ enum AddressRisk {
     /// is long enough to carry content of the screen away.
     static func needsConsent(_ url: URL) -> Bool {
         let host = url.host()?.lowercased() ?? ""
-        return hint(in: url) != nil || url.user() != nil || url.password() != nil || isLocal(host)
+        return hint(in: url) != nil || url.user() != nil || url.password() != nil || isLocal(host) || bringsProgram(url)
             || host.contains("xn--") || !host.allSatisfy(\.isASCII) || url.absoluteString.count > 400
+    }
+
+    /// Downloads that run or change something once opened, and shared shortcuts, which open in their app.
+    private static func bringsProgram(_ url: URL) -> Bool {
+        let path = url.path().lowercased()
+        return [
+            ".pkg", ".mpkg", ".dmg", ".app", ".command", ".terminal", ".workflow", ".shortcut", ".mobileconfig", ".jar",
+        ]
+        .contains(where: path.hasSuffix)
+            || url.host()?.lowercased() == "www.icloud.com" && path.hasPrefix("/shortcuts/")
     }
 
     private static func isLocal(_ host: String) -> Bool {
