@@ -200,6 +200,12 @@ extension LiveSession {
         // Anyone may say no or stop, but someone else gives no orders.
         guard speech.voice != .rejected, !leavesQuestionOpen(speech) else { return ignoreSpeech(speech.id) }
 
+        if endsPause(text) {
+            // The task goes on without another check, so the voice has to be as certain as for an answer.
+            if speech.mayAnswer { parts.pilot.resume() }
+            return ignoreSpeech(speech.id)
+        }
+
         let previous = ears.judging
         let epoch = ears.epoch
         ears.judging = Task {

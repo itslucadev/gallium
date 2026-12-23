@@ -738,6 +738,24 @@ import Testing
         #expect(!run.isCancelled)
     }
 
+    /// As a new request it would replace the task.
+    @Test(arguments: ["Continue.", "weiter", "Weitermachen"])
+    func sayingOrTypingGoOnEndsThePause(words: String) async {
+        let world = await World()
+        let run = await world.startTask()
+        run.send(.paused)
+        await world.shows(.paused)
+        await world.say(words)
+        #expect(world.pilot.resumes == 1)
+        await world.type(words)
+        #expect(world.pilot.resumes == 2)
+        await world.say(words, began: world.clock.now, voice: .tooShort)
+        #expect(world.pilot.resumes == 2)
+        #expect(!run.isCancelled)
+        #expect(world.lines == ["write a mail to Anna"])
+        #expect(world.now.state == .paused)
+    }
+
     @Test func theEmergencyBrakeOfThePilotStopsEverything() async {
         let world = await World(voiceOff: false)
         let run = await world.startTask()

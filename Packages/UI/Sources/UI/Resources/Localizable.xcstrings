@@ -2602,6 +2602,74 @@
         }
       }
     },
+    "paused.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mach in Ruhe, was du brauchst. Klick danach auf „Weitermachen“, dann geht die Aufgabe weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do what you need to. Then click “Continue”, and the task goes on."
+          }
+        }
+      }
+    },
+    "paused.message.talk %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mach in Ruhe, was du brauchst. Klick danach auf „Weitermachen“, oder halte %@ und sag „weiter“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do what you need to. Then click “Continue”, or hold %@ and say “continue”."
+          }
+        }
+      }
+    },
+    "paused.stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aufgabe beenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End task"
+          }
+        }
+      }
+    },
+    "paused.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du hast die Maus, Gallium wartet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have the mouse, Gallium waits"
+          }
+        }
+      }
+    },
     "permission.accessibility.reason" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3856,23 +3924,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stopped"
-          }
-        }
-      }
-    },
-    "status.takeover" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pausiert, du bist dran"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paused, your turn"
           }
         }
       }

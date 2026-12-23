@@ -47,7 +47,7 @@ enum SpokenWords {
         "nein mach das nicht")
     private static let goOn = set(
         "go on", "please go on", "continue", "please continue", "carry on", "keep going", "resume",
-        "weiter", "mach weiter", "bitte mach weiter", "mach bitte weiter", "fortfahren", "fahr fort")
+        "weiter", "weitermachen", "mach weiter", "bitte mach weiter", "mach bitte weiter", "fortfahren", "fahr fort")
     private static let stop = set(
         "stop", "stop it", "stop that", "please stop", "cancel", "cancel that", "halt",
         "stopp", "stopp das", "hör auf", "aufhören", "abbrechen", "brich ab", "brich das ab")

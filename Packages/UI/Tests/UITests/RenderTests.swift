@@ -155,6 +155,8 @@ struct RenderTests {
             [
                 SessionSnapshot(state: .speaking, entries: entries, hearing: .ready),
                 SessionSnapshot(entries: short, hearing: .ready, outcome: .unconfirmed),
+                SessionSnapshot(state: .paused, hearing: .ready, pauses: [.takeover]),
+                SessionSnapshot(state: .paused, switches: Switches(micOff: true), pauses: [.takeover]),
             ],
             [
                 SessionSnapshot(state: .error, problem: .usageLimit(service: "Claude Code"), hearing: .ready),

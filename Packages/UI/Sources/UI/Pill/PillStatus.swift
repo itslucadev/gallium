@@ -46,9 +46,7 @@ struct PillStatus: Equatable {
                     .normal)
             case .speaking: self.init(.ui("status.speaking"))
             case .paused:
-                if snapshot.pauses.contains(.takeover) {
-                    self.init(.ui("status.takeover"), .attention)
-                } else if snapshot.pauses.contains(.call) {
+                if !snapshot.pauses.contains(.takeover), snapshot.pauses.contains(.call) {
                     self.init(ListeningPause.call.text)
                 } else {
                     self.init(.ui("status.paused"))

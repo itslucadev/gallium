@@ -33,7 +33,7 @@ Hold Control-Option-Space, speak and let go, or type into the pill, in this orde
 
 1. "What can you see on my screen?" - an answer, nothing is clicked.
 2. "Open Safari" - done at once, without the main model.
-3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse after its first step: it pauses, and the pill offers to go on.
+3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse after its first step: it pauses, and a card says how to go on. Click "Continue", or hold the talk key and say "continue".
 4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count.
 5. Any longer task, then Esc twice: everything stops.
 

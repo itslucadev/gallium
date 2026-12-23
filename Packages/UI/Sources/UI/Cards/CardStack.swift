@@ -31,6 +31,13 @@ struct CardStack: View {
                 )
                 .transition(entrance)
             } else {
+                if snapshot.pauses.contains(.takeover) {
+                    PausedCard(
+                        talkKeys: snapshot.switches.micOff ? nil : talkKeys, stop: { model.send(.stop) },
+                        goOn: { model.send(.resume) }
+                    )
+                    .transition(entrance)
+                }
                 if let revoked = permissions?.revoked.first {
                     RevokedCard(permission: revoked, actions: actions) { permissions?.forgetRevoked(revoked) }
                         .transition(entrance)
@@ -51,6 +58,7 @@ struct CardStack: View {
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.confirmation?.id)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.question)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.state)
+        .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.pauses)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.notice)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: model.showsAnswer)
     }
@@ -154,6 +162,30 @@ struct QuestionCard: View {
         .padding(Space.large)
         .card()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The user took the mouse. Says why nothing happens any more and how it goes on.
+struct PausedCard: View {
+    /// Nil while the microphone is off.
+    let talkKeys: String?
+    let stop: () -> Void
+    let goOn: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.medium) {
+            CardHeader(
+                symbol: "pause.circle.fill", title: .ui("paused.title"),
+                message: talkKeys.map { .ui("paused.message.talk \($0)") } ?? .ui("paused.message"))
+            HStack(spacing: Space.small) {
+                Spacer(minLength: 0)
+                Button(action: stop) { Text(ui: "paused.stop") }.buttonStyle(.quiet)
+                Button(action: goOn) { Text(ui: "pill.resume") }.buttonStyle(.primary)
+                    .accessibilityIdentifier("paused.resume")
+            }
+        }
+        .padding(Space.large)
+        .card()
     }
 }
 

@@ -62,9 +62,15 @@ extension LiveSession {
         guard !text.isEmpty else { return }
         if run != nil || output.isBusy, SpokenWords.isStop(text) { return stop() }
         if answerInquiry(typed: text) { return }
+        if endsPause(text) { return parts.pilot.resume() }
         forgetPendingSpeech()
         language = Phrases.language(of: text, otherwise: language)
         begin(Request(text: text, origin: .typed, language: language))
+    }
+
+    /// Whether these words let a paused task go on. As a new request they would replace it instead.
+    func endsPause(_ text: String) -> Bool {
+        pauses.contains(.takeover) && inquiries.isEmpty && SpokenWords.isGoOn(text)
     }
 
     func retry() {
