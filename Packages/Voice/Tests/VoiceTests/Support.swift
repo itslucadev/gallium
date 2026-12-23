@@ -30,12 +30,13 @@ final class OfflineOutput: AudioOutput {
             let block: AVAudioFrameCount = 480
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: block) else { return }
             continuation.finish()
-            let start = ContinuousClock.now
-            var blocks = 0
+            var next = ContinuousClock.now
             while state.withLock({ $0.isRunning }) {
-                blocks += 1
-                let wait = start + .milliseconds(10 * blocks) - ContinuousClock.now
+                next += .milliseconds(10)
+                let wait = next - ContinuousClock.now
                 if wait > .zero { Thread.sleep(forTimeInterval: wait / .seconds(1)) }
+                // After a stall a speaker goes on, it does not play the missed time all at once.
+                if wait < .milliseconds(-50) { next = .now }
                 guard (try? graph.engine.renderOffline(block, to: buffer)) == .success,
                     let left = buffer.floatChannelData?[0]
                 else { continue }

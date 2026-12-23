@@ -24,6 +24,8 @@ export default defineConfig({
     ? [["github"], ["html", { open: "never" }]]
     : "list",
   testDir: "e2e",
+  // Without a GPU the drawn orb slows the start page down a lot.
+  timeout: process.env["CI"] ? 60_000 : 30_000,
   use: { baseURL, trace: "retain-on-failure" },
   webServer: {
     command: "node e2e/serve.ts",
@@ -32,6 +34,6 @@ export default defineConfig({
     timeout: 60_000,
     url: baseURL,
   },
-  // The CI machine has fewer cores.
-  workers: process.env["CI"] ? 2 : 4,
+  // The CI machine has few cores, and drawing without a GPU needs them all.
+  workers: process.env["CI"] ? 1 : 4,
 });

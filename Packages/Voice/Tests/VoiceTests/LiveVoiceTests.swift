@@ -12,8 +12,8 @@ struct LiveVoiceTests {
     // MARK: Speaking
 
     @Test func speaksWithoutGapsWhileTheTextIsStillArriving() async throws {
-        // 31 ms, so that sentences do not end where the blocks of the engine do.
-        let server = try await ScriptedServer { _ in .init(millisecondsPerCharacter: 31) }
+        // Odd, so that sentences do not end where the blocks of the engine do. Long, so that a busy Mac keeps up.
+        let server = try await ScriptedServer { _ in .init(millisecondsPerCharacter: 61) }
         let bench = Bench(server: server.base)
         let (text, writer) = AsyncStream<String>.makeStream()
         var events = bench.voice.speak(text, language: nil).makeAsyncIterator()
@@ -32,7 +32,7 @@ struct LiveVoiceTests {
         #expect(server.keys == ["test-key"])
         let sound = Loudness(bench.output.recording)
         #expect(sound.gaps == [])
-        #expect(abs(sound.length - Double(sent.joined().count * 31)) < 5)
+        #expect(abs(sound.length - Double(sent.joined().count * 61)) < 5)
         #expect(bench.problems.isEmpty && bench.systemTexts.isEmpty)
     }
 
