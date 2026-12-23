@@ -17,6 +17,9 @@ public enum EnrollmentEvent: Sendable, Equatable {
     case preparing(progress: Double)
     /// The user should read this aloud now.
     case read(sentence: String, number: Int, of: Int)
+    /// How the current sentence is going, whenever it changes: whether someone speaks right now, and how many words from
+    /// its beginning were understood. The words are only feedback; what counts is the voice.
+    case hearing(isSpeaking: Bool, words: Int)
     /// The sentence was not good enough; the same one follows again.
     case tryAgain(EnrollmentHint)
     /// The voiceprint is saved.
@@ -36,6 +39,11 @@ public protocol VoiceEnrollment: Sendable {
 /// The sentences to read aloud; together about 25 seconds.
 public enum EnrollmentSentences {
     public static let count = 5
+
+    /// The words of a sentence as they are counted in `EnrollmentEvent.hearing`, each with its punctuation.
+    public static func words(in sentence: String) -> [String] {
+        sentence.split(whereSeparator: \.isWhitespace).map(String.init)
+    }
 
     public static func all(in language: Locale.Language) -> [String] {
         let code = language.languageCode?.identifier == "de" ? "de" : "en"

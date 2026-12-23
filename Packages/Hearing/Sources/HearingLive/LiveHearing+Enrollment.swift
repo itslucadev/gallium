@@ -89,14 +89,20 @@ extension LiveHearing {
         var embeddings: [[Float]] = []
         var strangers = 0
         var check = SentenceCheck(rules: rules)
+        var follower: SentenceFollower?
+        defer { follower?.stop() }
         func ask() {
             check = SentenceCheck(rules: rules)
+            follower?.stop()
+            follower = SentenceFollower(
+                sentences[embeddings.count], recognizer: toolkit.recognizer, rules: rules, events)
             events.yield(
                 .read(sentence: sentences[embeddings.count], number: embeddings.count + 1, of: sentences.count))
         }
         ask()
         for await piece in capture.audio {
             for block in try await chain.take(piece) {
+                await follower?.add(block)
                 guard let outcome = check.add(block) else { continue }
                 switch outcome {
                 case .failed(let hint): events.yield(.tryAgain(hint))

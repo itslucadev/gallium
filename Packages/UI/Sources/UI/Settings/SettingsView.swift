@@ -168,7 +168,7 @@ struct SettingsView: View {
             SettingsBlock(
                 title: .ui("settings.voiceID"),
                 text: enrollment.microphones.isEmpty ? VoiceIDState.everyVoice.text : VoiceIDState.enrolled.text
-            ) { EnrollmentView(model: enrollment) }
+            ) { EnrollmentView(model: enrollment, session: session) }
         case .permissions: PermissionList(model: permissions)
         case .privacy: DataUse(model: setup)
         }

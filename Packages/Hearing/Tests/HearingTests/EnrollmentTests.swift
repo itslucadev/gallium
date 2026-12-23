@@ -57,6 +57,37 @@ import Testing
         #expect(hearing.snapshot.value.voiceID == .everyVoice)
     }
 
+    @Test func showsThatItHearsAndHowFarTheSentenceIs() async throws {
+        let audio = FakeAudioSystem()
+        let models = FakeModels(text: "In the morning I like")
+        let hearing = LiveHearing(
+            mode: .always, audio: audio, models: models, voiceprints: FakeVoiceprintStore(), rules: HearingRules())
+        var isRead = false
+        var seen: [EnrollmentEvent] = []
+        for try await event in hearing.enroll(in: english) {
+            if case .read = event, !isRead {
+                isRead = true
+                audio.hear(silence(0.5) + tone(.user, 3))
+            }
+            guard case .hearing(let isSpeaking, let words) = event else { continue }
+            seen.append(event)
+            // The sentence is not over yet, so all of this was live.
+            if isSpeaking, words == 5 { break }
+        }
+        #expect(seen.first == .hearing(isSpeaking: true, words: 0))
+        #expect(seen.last == .hearing(isSpeaking: true, words: 5))
+    }
+
+    @Test func findsThePlaceInTheSentence() {
+        let sentence = "Morgens öffne ich gern das Fenster und höre eine Weile den Vögeln zu."
+        func words(_ text: String) -> Int { SentenceFollower.wordsRead(of: sentence, in: text) }
+        #expect(words("") == 0)
+        #expect(words("morgens offne ich") == 3)
+        #expect(words("Morgens öffnet ich gerne das Fenster") == 6, "other endings and a misheard word")
+        #expect(words("Morgens öffne ich gern das Fenster und höre eine Weile den Vögeln zu.") == 13)
+        #expect(words("etwas ganz anderes") == 0)
+    }
+
     @Test func startsOverWhenTheFirstSentenceWasSomeoneElse() async throws {
         let audio = FakeAudioSystem()
         let store = FakeVoiceprintStore()

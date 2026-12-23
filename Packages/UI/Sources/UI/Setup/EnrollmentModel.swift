@@ -16,12 +16,23 @@ final class EnrollmentModel {
     }
 
     private(set) var phase = Phase.idle
+    /// Whether the voice is heard right now, and how many words of the sentence were understood.
+    private(set) var isSpeaking = false
+    private(set) var words = 0
+    /// Set for a moment after a sentence was good.
+    private(set) var isPraised = false
+    @ObservationIgnored private var praising: Task<Void, Never>?
     private(set) var microphones: [Microphone] = []
     @ObservationIgnored private let enrollment: any VoiceEnrollment
     @ObservationIgnored private var running: Task<Void, Never>?
 
-    init(enrollment: any VoiceEnrollment, phase: Phase = .idle, microphones: [Microphone] = []) {
+    init(
+        enrollment: any VoiceEnrollment, phase: Phase = .idle, microphones: [Microphone] = [],
+        isSpeaking: Bool = false, words: Int = 0
+    ) {
         self.enrollment = enrollment
+        self.isSpeaking = isSpeaking
+        self.words = words
         self.phase = phase
         self.microphones = microphones
     }
@@ -30,6 +41,26 @@ final class EnrollmentModel {
         switch phase {
         case .preparing, .reading: true
         case .idle, .finished, .failed: false
+        }
+    }
+
+    /// The orb shows how the learning goes.
+    var orb: AppState {
+        switch phase {
+        case .idle: .idle
+        case .preparing: .thinking
+        case .reading: .listening
+        case .finished: .done
+        case .failed: .error
+        }
+    }
+
+    private func praise() {
+        praising?.cancel()
+        isPraised = true
+        praising = Task {
+            guard (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
+            isPraised = false
         }
     }
 
@@ -46,8 +77,12 @@ final class EnrollmentModel {
                     switch event {
                     case .preparing(let progress): phase = .preparing(progress)
                     case .read(let sentence, let number, let count):
+                        if case .reading(_, let last, _, _) = phase, number > last { praise() }
+                        (isSpeaking, words) = (false, 0)
                         phase = .reading(sentence: sentence, number: number, count: count, hint: hint)
                         hint = nil
+                    case .hearing(let isSpeaking, let words):
+                        (self.isSpeaking, self.words) = (isSpeaking, words)
                     case .tryAgain(let reason): hint = reason
                     case .finished(let microphone): phase = .finished(microphone)
                     }

@@ -47,6 +47,7 @@ final class HearingCheck: Sendable {
             switch event {
             case .preparing(let progress): print("\rDownloading models: \(Int(progress * 100)) %", terminator: "")
             case .read(let sentence, let number, let count): print("\n\(number)/\(count)  \(sentence)")
+            case .hearing: break
             case .tryAgain(let hint): print("  Again: \(String(localized: hint.text))")
             case .finished: print("Enrolled in \(ContinuousClock.now - began). Goal: under a minute.")
             }

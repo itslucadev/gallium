@@ -10,6 +10,8 @@ public final class SessionModel {
     public private(set) var snapshot: SessionSnapshot
     /// Loudness for the orb: the microphone while listening, Gallium's voice while speaking.
     @ObservationIgnored public let level = OrbLevel()
+    /// The user reads sentences aloud, so the level is that of the microphone whatever the session does.
+    @ObservationIgnored var isTeaching = false { didSet { level.value = 0 } }
     /// What the user is typing.
     var draft = ""
     /// When the current confirmation appeared, for the countdown.
@@ -164,7 +166,9 @@ public final class SessionModel {
         } else if new.wasYesIgnored != snapshot.wasYesIgnored {
             settleAgain()
         }
-        if new.state != snapshot.state { level.value = new.state == .speaking ? levelOfUnmeasuredVoice : 0 }
+        if new.state != snapshot.state, !isTeaching {
+            level.value = new.state == .speaking ? levelOfUnmeasuredVoice : 0
+        }
         snapshot = new
         scheduleHiding()
     }
@@ -185,7 +189,7 @@ public final class SessionModel {
             Task { [weak self] in
                 for await level in levels {
                     guard let self else { return }
-                    if snapshot.state == state { self.level.value = level }
+                    if snapshot.state == state || isTeaching && state == .listening { self.level.value = level }
                 }
             })
     }

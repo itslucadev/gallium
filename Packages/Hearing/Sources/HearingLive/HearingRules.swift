@@ -37,6 +37,8 @@ struct HearingRules: Sendable {
     var hintThreshold: Float = 0.15
 
     // Enrollment
+    /// How often the words read so far are looked for.
+    var wordsEvery = 9_600
     var pauseEndsSentence = 19_200
     var shortestSentence = 32_000
     var nothingHeardAfter = 15 * sampleRate
