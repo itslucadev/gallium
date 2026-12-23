@@ -358,14 +358,16 @@ import Testing
         #expect(await world.run(2).caution == .mustConfirm(.other))
     }
 
-    @Test func aDirectActionDoesNotClearARiskyQuestion() async {
+    @Test(arguments: [true, false]) func aDirectActionDoesNotClearARiskyQuestion(isInterrupting: Bool) async {
         let world = await World()
         world.decider.answer { _ in Self.judged(.chat, isRisky: true) }
         await world.type("could you delete the mail?")
         let first = await world.run(1)
-        first.send(.text("Shall I?"))
-        first.finish(as: .answered)
-        await world.shows { $0.outcome == .answered }
+        if !isInterrupting {
+            first.send(.text("Shall I?"))
+            first.finish(as: .answered)
+            await world.shows { $0.outcome == .answered }
+        }
         world.decider.answer(.act(openNotes))
         await world.type("open Notes")
         await world.shows(.done)

@@ -110,6 +110,8 @@ extension LiveSession {
     func endRun(_ ending: Exchange.Ending) -> Bool {
         guard var run else { return false }
         run.exchange.ending = ending
+        // An answered request that nobody judged leaves nothing open: it ran without caution itself, the next one is
+        // judged with the answer, and the pilot judges every action.
         run.exchange.isTalk = run.kind == .chat || ending == .finished(.answered)
         if run.mustConfirm {
             run.exchange.risk = .found

@@ -47,10 +47,10 @@ struct Conversation: Sendable {
 
     mutating func add(_ exchange: Exchange) {
         if exchange.ending == .finished(.done) {
-            // Another task being done says nothing about a stopped one, which the model may still continue. Talk is
-            // over once the model has done something else; an action it knows nothing of does not change its mind.
-            openRisks = openRisks.filter { id, open in
-                !exchange.continues.contains(id) && !(open.isTalk && exchange.reachedMainModel)
+            // Only the model's own work settles anything: it does not know of direct actions and may still go on.
+            // Another task says nothing about a stopped one, but talk is over once something else was done.
+            if exchange.reachedMainModel {
+                openRisks = openRisks.filter { !$0.value.isTalk && !exchange.continues.contains($0.key) }
             }
         } else if exchange.risk != .none {
             openRisks[exchange.id] = (exchange.risk, exchange.isTalk)
