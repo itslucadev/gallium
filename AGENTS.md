@@ -14,9 +14,19 @@ Native macOS 26 app (Apple silicon) in Swift: an always-listening voice and scre
 
 ## Build and test
 
-- The Xcode project is generated: `xcodegen generate` from `project.yml`. Never commit `*.xcodeproj`.
-- Tests: unit tests plus XCUITest UI tests that also drive real apps (Notes, Safari, …). Every UI test run keeps its `.xcresult` and a screen recording under `test-results/<date>-<scenario>/` with the command to repeat it.
+- Needs Xcode 27 and XcodeGen (`brew install xcodegen`). No keys, no account.
+- Fast checks (format lint and unit tests of every package): `scripts/check`. One module: `scripts/check Hearing`. Fix formatting: `xcrun swift-format format -i --recursive Packages App UITests`.
+- App: `xcodegen generate`, then `xcodebuild build -project Gallium.xcodeproj -scheme Gallium -destination 'platform=macOS,arch=arm64' -derivedDataPath build`; it lands in `build/Build/Products/Debug/Gallium.app`. The project is generated from `project.yml`; never commit `*.xcodeproj`.
+- UI tests drive the real app and move the pointer, so run them only on a free Mac: the same command with `test` and `-resultBundlePath test-results/<date>-<scenario>/run.xcresult`. `build-for-testing` only compiles them, as CI does. Every run keeps its `.xcresult` and a screen recording there, with the command to repeat it.
+- Signing: ad hoc by default, and macOS then forgets permissions on every rebuild. To keep them, copy `Config/Signing.example.xcconfig` to `Config/Signing.local.xcconfig` (git-ignored) and set your team.
 - User-facing copy is localized in English and German from the first string (String Catalog).
+
+## Layout
+
+- `App/` is the composition root: it creates the modules and connects them, nothing else.
+- `Packages/<Module>/` is one local Swift package per module: Core, Hearing, Decider, Models, Pilot, Voice, Session, Store, UI. Core holds the shared types, the state machine and the tool contract.
+- Hearing, Decider, Models, Pilot, Voice and Session have two targets: `<Module>` is the interface with its value types and fake, `<Module>Live` the implementation. Depend on the interface; only `App/` imports a `Live` target. So a module builds and tests while another one is being changed.
+- Text shown to the user lives in the String Catalog of its package. A new dependency is pinned to an exact version and recorded in `docs/licenses/`.
 
 ## Git
 

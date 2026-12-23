@@ -1,0 +1,40 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSAudioCaptureUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium compares the sound your Mac plays with the microphone, so that it never reacts to itself or to a video."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium vergleicht den Ton deines Macs mit dem Mikrofon, damit es nie auf sich selbst oder ein Video reagiert."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium listens to what you say. Your speech is recognized on this Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium hört, was du sagst. Deine Sprache wird auf diesem Mac erkannt."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

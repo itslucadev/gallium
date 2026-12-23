@@ -1,0 +1,79 @@
+name: Gallium
+options:
+  minimumXcodeGenVersion: 2.49.0
+  bundleIdPrefix: app.getgallium
+  developmentLanguage: en
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    ARCHS: arm64
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: true
+  configs:
+    # An ad hoc signed app with the hardened runtime cannot load Sparkle, so only releases use it.
+    Release:
+      ENABLE_HARDENED_RUNTIME: true
+packages:
+  Core: { path: Packages/Core }
+  Hearing: { path: Packages/Hearing }
+  Decider: { path: Packages/Decider }
+  Models: { path: Packages/Models }
+  Pilot: { path: Packages/Pilot }
+  Voice: { path: Packages/Voice }
+  Session: { path: Packages/Session }
+  Store: { path: Packages/Store }
+  UI: { path: Packages/UI }
+  Sparkle: { url: https://github.com/sparkle-project/Sparkle, exactVersion: 2.11.0 }
+targets:
+  Gallium:
+    type: application
+    platform: macOS
+    sources:
+      - App
+      - path: docs/licenses
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: Core
+      - { package: Hearing, products: [Hearing, HearingLive] }
+      - { package: Decider, products: [Decider, DeciderLive] }
+      - { package: Models, products: [Models, ModelsLive] }
+      - { package: Pilot, products: [Pilot, PilotLive] }
+      - { package: Voice, products: [Voice, VoiceLive] }
+      - { package: Session, products: [Session, SessionLive] }
+      - package: Store
+      - package: UI
+      - package: Sparkle
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.getgallium.Gallium
+        CODE_SIGN_ENTITLEMENTS: App/Gallium.entitlements
+        # Xcode adds the standard keys to App/Info.plist.
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_FILE: App/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Gallium
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+  GalliumUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    dependencies:
+      - target: Gallium
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+schemes:
+  Gallium:
+    build:
+      targets:
+        Gallium: all
+        GalliumUITests: [test]
+    test:
+      targets: [GalliumUITests]
