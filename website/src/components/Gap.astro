@@ -1,0 +1,19 @@
+---
+import { copy } from "../i18n";
+import type { Lang } from "../i18n/lang";
+
+interface Props {
+  /** What the operator still has to provide. */
+  label: string;
+  lang: Lang;
+  value: string | null;
+}
+
+const { label, lang, value } = Astro.props;
+---
+
+{value ?? (
+  <mark data-gap>
+    [{copy[lang].legal.missing}: {label}]
+  </mark>
+)}
