@@ -1,0 +1,132 @@
+import Core
+import Foundation
+import Observation
+import Session
+
+/// The session as the views see it. Views send commands and show the snapshot; they keep no state of their own.
+@MainActor
+@Observable
+public final class SessionModel {
+    public private(set) var snapshot: SessionSnapshot
+    /// Loudness for the orb: the microphone while listening, Gallium's voice while speaking.
+    @ObservationIgnored public let level = OrbLevel()
+    /// What the user is typing.
+    var draft = ""
+    /// When the current confirmation appeared, for the countdown.
+    private(set) var confirmationShown: Date?
+    /// Set while the pointer is over the answer, which then stays.
+    var isReading = false { didSet { scheduleHiding() } }
+
+    private var hiddenAnswer: UUID?
+    @ObservationIgnored private let session: any SessionController
+    @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var hiding: Task<Void, Never>?
+    /// How long a spoken answer can still be read afterwards. With the voice off it stays until it is closed.
+    @ObservationIgnored private let readingTime: Duration
+    /// Keeps the orb moving while Gallium speaks and nobody measures how loud.
+    @ObservationIgnored private let levelOfUnmeasuredVoice: Float
+
+    /// - Parameters:
+    ///   - microphoneLevels: `ListeningControl.levels()`
+    ///   - voiceLevels: Loudness of Gallium's voice. Without it the orb moves by itself while speaking.
+    public init(
+        session: any SessionController, microphoneLevels: AsyncStream<Float>? = nil,
+        voiceLevels: AsyncStream<Float>? = nil, readingTime: Duration = .seconds(20)
+    ) {
+        self.session = session
+        self.readingTime = readingTime
+        levelOfUnmeasuredVoice = voiceLevels == nil ? 0.45 : 0
+        snapshot = SessionSnapshot()
+        tasks.append(
+            Task { [weak self] in
+                for await snapshot in session.snapshots() { self?.show(snapshot) }
+            })
+        follow(microphoneLevels, in: .listening)
+        follow(voiceLevels, in: .speaking)
+    }
+
+    /// For previews and pictures: shows one moment.
+    init(picture snapshot: SessionSnapshot, level: Float = 0.5, confirmationShown: Date? = nil) {
+        session = FakeSessionController(snapshot: snapshot)
+        readingTime = .seconds(20)
+        levelOfUnmeasuredVoice = 0
+        self.snapshot = snapshot
+        self.confirmationShown = confirmationShown
+        self.level.value = level
+    }
+
+    isolated deinit {
+        for task in tasks { task.cancel() }
+        hiding?.cancel()
+    }
+
+    public func send(_ command: SessionCommand) {
+        let session = session
+        Task { await session.send(command) }
+    }
+
+    /// Sends what was typed. False if there is nothing to send.
+    @discardableResult
+    func submitDraft() -> Bool {
+        let request = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !request.isEmpty else { return false }
+        draft = ""
+        send(.submit(request))
+        return true
+    }
+
+    // MARK: The latest exchange
+
+    var latestRequest: String? { snapshot.entries.last { $0.role == .user }?.text }
+
+    /// Everything Gallium said since the last request.
+    var latestAnswer: String? {
+        let answers = snapshot.entries.reversed().prefix { $0.role == .assistant }.map(\.text)
+            .filter { !$0.allSatisfy(\.isWhitespace) }
+        return answers.isEmpty ? nil : answers.reversed().joined(separator: "\n\n")
+    }
+
+    /// Whether the answer card is up.
+    var showsAnswer: Bool {
+        guard latestAnswer != nil, let last = snapshot.entries.last else { return false }
+        return hiddenAnswer != last.id
+    }
+
+    func closeAnswer() {
+        hiddenAnswer = snapshot.entries.last?.id
+        isReading = false
+        if snapshot.outcome != nil { send(.dismiss) }
+    }
+
+    // MARK: Following
+
+    private func show(_ new: SessionSnapshot) {
+        if new.confirmation?.id != snapshot.confirmation?.id {
+            confirmationShown = new.confirmation == nil ? nil : Date()
+        }
+        if new.state != snapshot.state { level.value = new.state == .speaking ? levelOfUnmeasuredVoice : 0 }
+        snapshot = new
+        scheduleHiding()
+    }
+
+    private func scheduleHiding() {
+        hiding?.cancel()
+        guard showsAnswer, snapshot.state == .idle, !snapshot.switches.voiceOff, !isReading else { return }
+        let id = snapshot.entries.last?.id
+        hiding = Task { [weak self, readingTime] in
+            guard (try? await Task.sleep(for: readingTime)) != nil else { return }
+            self?.hiddenAnswer = id
+        }
+    }
+
+    private func follow(_ levels: AsyncStream<Float>?, in state: AppState) {
+        guard let levels else { return }
+        tasks.append(
+            Task { [weak self] in
+                for await level in levels {
+                    guard let self else { return }
+                    if snapshot.state == state { self.level.value = level }
+                }
+            })
+    }
+}

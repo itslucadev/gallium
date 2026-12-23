@@ -1,0 +1,212 @@
+import Core
+import Foundation
+import Hearing
+import Models
+import Session
+import Store
+import Testing
+import Voice
+
+@testable import UI
+
+@MainActor
+struct SetupTests {
+    private let store = DefaultsSetupStore(inMemory: SetupChoices())
+    private let secrets = FakeSecretStore()
+
+    private func model(_ services: FakeSetupServices = FakeSetupServices()) -> SetupModel {
+        SetupModel(store: store, secrets: secrets, services: services, catalog: FakeVoiceCatalog())
+    }
+
+    @Test func choicesSurviveARestart() throws {
+        let suite = "app.getgallium.tests.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        DefaultsSetupStore(suite: suite).update {
+            $0.model = ModelChoice(provider: "codex")
+            $0.voice = .system(id: "anna")
+            $0.onboardingStep = "voice"
+        }
+        let read = DefaultsSetupStore(suite: suite).current
+        #expect(read.model?.provider == "codex")
+        #expect(read.voice == .system(id: "anna"))
+        #expect(read.onboardingStep == "voice")
+    }
+
+    @Test func unknownValuesFallBackAndTheRestIsKept() throws {
+        let old = Data(#"{"listening":"telepathy","isOnboardingFinished":true,"voice":42}"#.utf8)
+        let choices = try JSONDecoder().decode(SetupChoices.self, from: old)
+        #expect(choices.listening == .whileKeyHeld)
+        #expect(choices.voice == .preselected)
+        #expect(choices.isOnboardingFinished)
+    }
+
+    @Test func theFirstReadyAgentIsChosenByItself() async {
+        let setup = model(FakeSetupServices(statuses: ["codex": .ready(.plan), "antigravity": .ready(.plan)]))
+        await setup.findAgents()
+        #expect(setup.choices.model?.provider == "codex")
+        #expect(setup.modelCheck == .ready(.plan))
+    }
+
+    @Test func anExperimentalAgentIsNeverChosenByItself() async {
+        let setup = model(FakeSetupServices(statuses: ["antigravity": .ready(.plan)]))
+        await setup.findAgents()
+        #expect(setup.choices.model == nil)
+        #expect(!setup.modelCheck.isReady)
+    }
+
+    @Test func aRejectedKeyIsNotSaved() async throws {
+        let setup = model(FakeSetupServices(problem: .invalidKey(service: "OpenRouter")))
+        #expect(await setup.save("sk-test", as: .openRouter) == false)
+        #expect(try secrets.secret(.openRouter) == nil)
+        guard case .failed = setup.keyChecks[.openRouter] else { return #expect(Bool(false), "no reason shown") }
+    }
+
+    @Test func aKeyThatWorksIsSavedWithoutSpaces() async throws {
+        let setup = model()
+        #expect(await setup.save(" sk-test\n", as: .elevenLabs))
+        #expect(try secrets.secret(.elevenLabs) == Secret("sk-test"))
+        #expect(setup.voiceProvider == .elevenLabs)
+        setup.remove(.elevenLabs)
+        #expect(setup.savedKeys.isEmpty)
+        #expect(setup.voiceProvider == .system)
+    }
+
+    @Test func aNewAddressNeverGetsTheOldKey() async throws {
+        let setup = model()
+        setup.address = "https://one.example.com/v1"
+        setup.useAddress()
+        #expect(await setup.save("sk-one", as: .customAPI))
+        #expect(try secrets.secret(.customAPI) == Secret("sk-one for https://one.example.com/v1"))
+        setup.useAddress()
+        #expect(setup.savedKeys == [.customAPI])
+        // Also after a detour to another provider.
+        setup.choose(.claudeCode)
+        setup.choose(.custom)
+        #expect(setup.choices.model?.address?.host() == "one.example.com")
+        setup.address = "https://two.example.com/v1"
+        setup.useAddress()
+        #expect(setup.savedKeys.isEmpty)
+        #expect(try secrets.secret(.customAPI) == nil)
+        #expect(setup.choices.model?.address?.host() == "two.example.com")
+    }
+
+    @Test func costIsNeverMoreExactThanWhatIsKnown() {
+        let usage = Usage(inputTokens: 900, outputTokens: 100, costInUSD: Decimal(string: "0.0014"))
+        #expect(SessionCostText.text(usage, billing: .metered).contains("0014"))
+        #expect(!SessionCostText.text(usage, billing: .free).contains("0014"))
+        #expect(SessionCostText.text(usage, billing: .plan) != SessionCostText.text(usage, billing: .metered))
+        let unknown = Usage(inputTokens: 900, outputTokens: 100)
+        #expect(!SessionCostText.text(unknown, billing: .metered).contains("$"))
+    }
+
+    @Test func enrollmentShowsWhyASentenceHasToBeReadAgain() async {
+        let microphone = Microphone(id: "1", name: "Mac")
+        let enrollment = EnrollmentModel(
+            enrollment: FakeVoiceEnrollment(events: [
+                .read(sentence: "One", number: 1, of: 5), .tryAgain(.tooQuiet),
+                .read(sentence: "One", number: 1, of: 5),
+            ]))
+        var phases: [EnrollmentModel.Phase] = []
+        enrollment.start(in: Locale.Language(identifier: "en"))
+        #expect(
+            await eventually {
+                if phases.last != enrollment.phase { phases.append(enrollment.phase) }
+                return !enrollment.isRunning
+            })
+        #expect(enrollment.phase == .idle)
+
+        let good = EnrollmentModel(enrollment: FakeVoiceEnrollment(events: [.finished(microphone)]))
+        good.start(in: Locale.Language(identifier: "en"))
+        #expect(await eventually { good.phase == .finished(microphone) && good.microphones == [microphone] })
+    }
+}
+
+@MainActor
+struct PermissionTests {
+    private let store = DefaultsSetupStore(inMemory: SetupChoices())
+
+    @Test func theNextMissingOneIsHighlighted() {
+        let source = FakePermissionSource([.accessibility: .granted, .systemAudio: .unknown])
+        let model = PermissionModel(source: source, store: store)
+        #expect(model.next == .screenRecording)
+        source.statuses[.screenRecording] = .granted
+        model.refresh()
+        #expect(model.next == .microphone)
+        #expect(model.canAct)
+        source.statuses[.microphone] = .granted
+        model.refresh()
+        #expect(model.next == nil)
+    }
+
+    @Test func theHelperClosesWhenThePermissionIsThere() async {
+        let source = FakePermissionSource()
+        let model = PermissionModel(source: source, store: store)
+        model.request(.accessibility)
+        #expect(model.requested == .accessibility)
+        #expect(await eventually { source.requests == [.accessibility] })
+        #expect(source.finishes == 0)
+        source.statuses[.accessibility] = .granted
+        model.refresh()
+        #expect(model.requested == nil)
+        #expect(source.finishes == 1)
+    }
+
+    @Test func aRevokedPermissionIsNamedEvenAfterARestart() {
+        let source = FakePermissionSource([.accessibility: .granted])
+        #expect(PermissionModel(source: source, store: store).revoked.isEmpty)
+        source.statuses[.accessibility] = .missing
+        let model = PermissionModel(source: source, store: store)
+        #expect(model.revoked == [.accessibility])
+        model.forgetRevoked(.accessibility)
+        #expect(model.revoked.isEmpty)
+    }
+}
+
+@MainActor
+struct OnboardingTests {
+    private let store = DefaultsSetupStore(inMemory: SetupChoices())
+
+    private func onboarding(
+        _ services: FakeSetupServices = FakeSetupServices(), session: SessionModel, close: @escaping () -> Void = {}
+    ) -> OnboardingModel {
+        OnboardingModel(
+            setup: SetupModel(
+                store: store, secrets: FakeSecretStore(), services: services, catalog: FakeVoiceCatalog()),
+            permissions: PermissionModel(source: FakePermissionSource(), store: store),
+            enrollment: EnrollmentModel(enrollment: FakeVoiceEnrollment()), session: session, close: close)
+    }
+
+    @Test func itGoesOnWhereItStopped() async {
+        let (_, session) = await session(showing: SessionSnapshot())
+        let first = onboarding(session: session)
+        #expect(first.step == .welcome)
+        first.goOn()
+        first.goOn()
+        #expect(first.step == .permissions)
+        #expect(onboarding(session: session).step == .permissions)
+        first.goBack()
+        #expect(first.step == .dryRun)
+    }
+
+    @Test func everythingButTheModelCanBeSkippedAndItEndsWithARequest() async {
+        let (controller, session) = await session(showing: SessionSnapshot())
+        var isClosed = false
+        let model = onboarding(
+            FakeSetupServices(statuses: ["claude-code": .ready(.plan)]), session: session, close: { isClosed = true })
+        while model.step != .model { model.goOn() }
+        model.goOn()
+        #expect(model.step == .model)
+        await model.setup.findAgents()
+        while model.step != .firstRequest { model.goOn() }
+        #expect(!model.isDone)
+
+        controller.show(
+            SessionSnapshot(
+                entries: [Entry(role: .user, text: "Hi"), Entry(role: .assistant, text: "Hello")], outcome: .answered))
+        #expect(await eventually { model.isDone })
+        model.goOn()
+        #expect(isClosed)
+        #expect(store.current.isOnboardingFinished)
+        #expect(store.current.onboardingStep == nil)
+    }
+}

@@ -1,0 +1,169 @@
+import AppKit
+import Core
+import Foundation
+import Session
+import Testing
+
+@testable import UI
+
+@MainActor
+struct PillTests {
+    @Test func everyStateHasALineOfItsOwn() {
+        let lines = AppState.allCases.map { state in
+            PillStatus(
+                SessionSnapshot(
+                    state: state, problem: state == .error ? .offline : nil,
+                    pauses: state == .paused ? [.takeover] : [])
+            ).text
+        }
+        #expect(Set(lines).count == AppState.allCases.count)
+        #expect(!lines.contains { $0.isEmpty || $0.hasPrefix("status.") })
+    }
+
+    @Test func aRequestWithoutProofIsNeverCalledDone() {
+        let done = PillStatus(SessionSnapshot(state: .done)).text
+        for outcome in [RequestOutcome.unconfirmed, .notDone] {
+            let status = PillStatus(SessionSnapshot(outcome: outcome))
+            #expect(status.text != done)
+            #expect(status.tone == .attention)
+        }
+    }
+
+    @Test func whatIsHeardComesFirst() {
+        let status = PillStatus(SessionSnapshot(state: .listening, heard: "open Safari"))
+        #expect(status.text == "open Safari")
+        #expect(status.tone == .transcript)
+    }
+
+    @Test func typedTextIsNotRepeatedInTheStatus() {
+        #expect(!ToolCall.type("my secret plan", into: nil).statusText.contains("secret"))
+        #expect(ToolCall.openURL(URL(string: "https://example.com/a?token=1")!).statusText.contains("example.com"))
+        #expect(!ToolCall.openURL(URL(string: "https://example.com/a?token=1")!).statusText.contains("token"))
+        #expect(ToolCall.press("cmd+shift+n").statusText.contains("⌘⇧N"))
+    }
+
+    @Test func theLineGrowsWithItsTextUpToALimit() {
+        let short = PillMetrics.lineWidth(for: "Ok", isTyping: false)
+        let long = PillMetrics.lineWidth(for: String(repeating: "long ", count: 40), isTyping: false)
+        #expect(short < long)
+        #expect(long <= PillMetrics.typingWidth)
+    }
+
+    @Test func thePanelNeverBecomesActiveAndIsOnEverySpace() {
+        let panel = PillPanel()
+        #expect(!panel.canBecomeMain)
+        #expect(panel.becomesKeyOnlyIfNeeded)
+        #expect(panel.styleMask.contains(.nonactivatingPanel))
+        #expect(panel.collectionBehavior.contains([.canJoinAllSpaces, .fullScreenAuxiliary]))
+        #expect(panel.sharingType == .none)
+    }
+
+    @Test func switchesSendTheirCommands() async {
+        let (controller, model) = await session(showing: SessionSnapshot(switches: Switches(micOff: true)))
+        #expect(model.snapshot.switches.micOff)
+        model.send(.micOff(false))
+        #expect(await eventually { controller.commands == [.micOff(false)] })
+        controller.show(SessionSnapshot())
+        #expect(await eventually { !model.snapshot.switches.micOff })
+    }
+}
+
+@MainActor
+struct SessionModelTests {
+    private let talk = [Entry(role: .user, text: "Why?"), Entry(role: .assistant, text: "Because.")]
+
+    @Test func onlyRealTextIsSubmitted() async {
+        let (controller, model) = await session(showing: SessionSnapshot())
+        model.draft = "  \n "
+        #expect(!model.submitDraft())
+        model.draft = " open Safari "
+        #expect(model.submitDraft())
+        #expect(model.draft.isEmpty)
+        #expect(await eventually { controller.commands == [.submit("open Safari")] })
+    }
+
+    @Test func theAnswerIsEverythingSinceTheLastRequest() async {
+        let entries =
+            talk + [
+                Entry(role: .user, text: "And?"), Entry(role: .assistant, text: "A"),
+                Entry(role: .assistant, text: " "), Entry(role: .assistant, text: "B"),
+            ]
+        let (_, model) = await session(showing: SessionSnapshot(entries: entries))
+        #expect(model.latestRequest == "And?")
+        #expect(model.latestAnswer == "A\n\nB")
+    }
+
+    @Test func aClosedAnswerStaysClosedUntilTheNextOne() async {
+        let (controller, model) = await session(showing: SessionSnapshot(entries: talk))
+        #expect(model.showsAnswer)
+        model.closeAnswer()
+        #expect(!model.showsAnswer)
+        controller.show(SessionSnapshot(entries: talk + [Entry(role: .user, text: "And?")]))
+        #expect(await eventually { model.snapshot.entries.count == 3 })
+        #expect(!model.showsAnswer)
+        controller.show(
+            SessionSnapshot(entries: talk + [Entry(role: .user, text: "And?"), Entry(role: .assistant, text: "So.")]))
+        #expect(await eventually { model.showsAnswer })
+    }
+
+    @Test func aSpokenAnswerHidesByItselfButOneToReadStays() async {
+        let (_, spoken) = await session(showing: SessionSnapshot(entries: talk), readingTime: .milliseconds(10))
+        #expect(await eventually { !spoken.showsAnswer })
+        let (_, silent) = await session(
+            showing: SessionSnapshot(switches: Switches(voiceOff: true), entries: talk), readingTime: .milliseconds(10))
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(silent.showsAnswer)
+    }
+}
+
+@MainActor
+struct OrbTests {
+    @Test func theOrbComesToRestOnlyWhenNothingMoves() {
+        var motion = OrbMotion(state: .idle)
+        motion.show(.paused)
+        #expect(!motion.isSettled(isStill: false))
+        for _ in 0..<180 { motion.advance(by: 1 / 60, level: 0, isStill: false) }
+        #expect(motion.isSettled(isStill: false))
+        motion.show(.thinking)
+        #expect(!motion.isSettled(isStill: false))
+        for _ in 0..<180 { motion.advance(by: 1 / 60, level: 0, isStill: true) }
+        #expect(motion.isSettled(isStill: true))
+        // The voice can come back at any time.
+        motion.show(.listening)
+        for _ in 0..<180 { motion.advance(by: 1 / 60, level: 0, isStill: true) }
+        #expect(!motion.isSettled(isStill: true))
+    }
+
+    @Test func reduceMotionKeepsTheSurfaceStill() {
+        var motion = OrbMotion(state: .thinking)
+        motion.advance(by: 0.5, level: 0.8, isStill: true)
+        #expect(motion.phase == OrbMotion.stillPhase)
+        #expect(motion.time == 0)
+    }
+
+    @Test func aChangeOfStateNeverJumps() {
+        var motion = OrbMotion(state: .idle)
+        motion.advance(by: 1 / 60, level: 0, isStill: false)
+        let before = motion.look
+        motion.show(.error)
+        motion.advance(by: 1 / 60, level: 0, isStill: false)
+        #expect(abs(motion.look.lobes - before.lobes) < 0.1)
+        #expect(abs(motion.look.coreHigh.y - before.coreHigh.y) < 0.05)
+    }
+
+    @Test(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
+    func theShaderCompilesAndEveryStateLooksDifferent() throws {
+        let renderer = try #require(OrbRenderer.shared)
+        var pictures: Set<Data> = []
+        for state in AppState.allCases {
+            let orb = OrbMotion(state: state).uniforms(isStill: true, hasHalo: true)
+            let image = try #require(renderer.image(orb, pixels: 48))
+            let pixels = try #require(image.dataProvider?.data as Data?)
+            // Clear corner, solid middle.
+            #expect(pixels[3] == 0)
+            #expect(pixels[(24 * image.bytesPerRow) + 24 * 4 + 3] > 250)
+            pictures.insert(pixels)
+        }
+        #expect(pictures.count == AppState.allCases.count)
+    }
+}

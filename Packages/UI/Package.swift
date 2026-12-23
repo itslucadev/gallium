@@ -8,14 +8,20 @@ let package = Package(
     products: [.library(name: "UI", targets: ["UI"])],
     dependencies: [
         .package(path: "../Core"),
+        .package(path: "../Hearing"),
+        .package(path: "../Models"),
         .package(path: "../Session"),
         .package(path: "../Store"),
+        .package(path: "../Voice"),
         .package(url: "https://github.com/jaywcjlove/PermissionFlow", exact: "3.1.0"),
     ],
     targets: [
         .target(
             name: "UI",
-            dependencies: ["Core", "Session", "Store", .product(name: "PermissionFlow", package: "PermissionFlow")],
+            dependencies: [
+                "Core", "Hearing", "Models", "Session", "Store", "Voice",
+                .product(name: "PermissionFlow", package: "PermissionFlow"),
+            ],
             resources: [.process("Resources")],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),

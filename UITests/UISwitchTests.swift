@@ -1,0 +1,76 @@
+import XCTest
+
+/// The two switches and the pill in the real app. Needs a free Mac: it moves the pointer.
+@MainActor
+final class UISwitchTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        app.launchArguments = ["-AppleLanguages", "(en)", "-skipOnboarding", "YES"]
+        app.launch()
+    }
+
+    override func tearDown() async throws { app.terminate() }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func waitFor(_ value: String, of identifier: String) {
+        let matches = expectation(
+            for: NSPredicate(format: "value == %@", value), evaluatedWith: element(identifier))
+        wait(for: [matches], timeout: 5)
+    }
+
+    func testBothSwitchesAgreeWithTheMenuAndSurviveARestart() {
+        for (pill, menu) in [("pill.microphone", "menu.micOff"), ("pill.voice", "menu.voiceOff")] {
+            let control = element(pill)
+            XCTAssertTrue(control.waitForExistence(timeout: 10))
+            let before = control.value as? String ?? ""
+            let after = before == "On" ? "Off" : "On"
+            control.click()
+            waitFor(after, of: pill)
+
+            app.statusItems.firstMatch.click()
+            let item = app.menuItems[menu]
+            XCTAssertTrue(item.waitForExistence(timeout: 5))
+            app.typeKey(.escape, modifierFlags: [])
+
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(element(pill).waitForExistence(timeout: 10))
+            waitFor(after, of: pill)
+
+            // Back through the menu, so that the pill has to follow.
+            app.statusItems.firstMatch.click()
+            app.menuItems[menu].click()
+            waitFor(before, of: pill)
+        }
+    }
+
+    func testTheShortcutsWorkInAnotherApp() {
+        let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
+        finder.activate()
+        let before = element("pill.voice").value as? String ?? ""
+        finder.typeKey("v", modifierFlags: [.control, .option])
+        waitFor(before == "On" ? "Off" : "On", of: "pill.voice")
+        finder.typeKey("v", modifierFlags: [.control, .option])
+        waitFor(before, of: "pill.voice")
+    }
+
+    /// Gallium types into the app in front, so the pill must give the keyboard back as soon as a request is sent.
+    func testTheKeyboardGoesBackAfterARequest() {
+        let editor = XCUIApplication(bundleIdentifier: "com.apple.TextEdit")
+        editor.launch()
+        editor.typeKey("n", modifierFlags: .command)
+        let input = element("pill.input")
+        input.click()
+        input.typeText("Hello\r")
+        XCTAssertEqual(editor.state, .runningForeground)
+        editor.typeText("still here")
+        let text = editor.textViews.firstMatch
+        XCTAssertTrue((text.value as? String ?? "").contains("still here"))
+        editor.terminate()
+    }
+}

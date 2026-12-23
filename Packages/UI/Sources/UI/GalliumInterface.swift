@@ -1,0 +1,174 @@
+import AppKit
+import Core
+import Hearing
+import Session
+import Store
+import SwiftUI
+import Voice
+
+/// Everything the interface shows and controls.
+public struct InterfaceParts {
+    let session: any SessionController
+    let settings: any SettingsStore
+    let secrets: any SecretStore
+    let setup: any SetupStore
+    let services: any SetupServices
+    let voices: any VoiceCatalog
+    let enrollment: any VoiceEnrollment
+    let permissions: any PermissionSource
+    let microphoneLevels: AsyncStream<Float>?
+    let voiceLevels: AsyncStream<Float>?
+    let checksForUpdates: Binding<Bool>?
+
+    /// Without `checksForUpdates` the settings have no switch for automatic updates.
+    public init(
+        session: any SessionController, settings: any SettingsStore, secrets: any SecretStore,
+        setup: any SetupStore, services: any SetupServices, voices: any VoiceCatalog,
+        enrollment: any VoiceEnrollment, permissions: any PermissionSource,
+        microphoneLevels: AsyncStream<Float>? = nil, voiceLevels: AsyncStream<Float>? = nil,
+        checksForUpdates: Binding<Bool>? = nil
+    ) {
+        self.session = session
+        self.settings = settings
+        self.secrets = secrets
+        self.setup = setup
+        self.services = services
+        self.voices = voices
+        self.enrollment = enrollment
+        self.permissions = permissions
+        self.microphoneLevels = microphoneLevels
+        self.voiceLevels = voiceLevels
+        self.checksForUpdates = checksForUpdates
+    }
+}
+
+/// The whole interface: pill, cards, shortcuts, onboarding and settings. The app keeps one and calls `start` once.
+@MainActor
+public final class GalliumInterface {
+    public let session: SessionModel
+    let setup: SetupModel
+    let permissions: PermissionModel
+    let enrollment: EnrollmentModel
+    let hotkeys: HotkeyCenter
+
+    private let escape: EscapeWatcher
+    private let place = SettingsPlace()
+    private let checksForUpdates: Binding<Bool>?
+    private var pill: PillPanelController?
+    private var onboarding: NSWindow?
+    private var settings: NSWindow?
+
+    public init(_ parts: InterfaceParts) {
+        let session = SessionModel(
+            session: parts.session, microphoneLevels: parts.microphoneLevels, voiceLevels: parts.voiceLevels)
+        self.session = session
+        setup = SetupModel(
+            store: parts.setup, secrets: parts.secrets, services: parts.services, catalog: parts.voices)
+        permissions = PermissionModel(source: parts.permissions, store: parts.setup)
+        enrollment = EnrollmentModel(enrollment: parts.enrollment)
+        hotkeys = HotkeyCenter(settings: parts.settings, registrar: SystemHotkeyRegistrar(), model: session)
+        escape = EscapeWatcher(model: session)
+        checksForUpdates = parts.checksForUpdates
+    }
+
+    /// Shows the pill, and onboarding until it was finished once. `-skipOnboarding YES` leaves it out in tests.
+    public func start(skipsOnboarding: Bool = UserDefaults.standard.bool(forKey: "skipOnboarding")) {
+        hotkeys.start()
+        escape.start()
+        permissions.watch()
+        Task { await setup.findAgents() }
+        let pill = PillPanelController { releaseKeyboard in
+            Overlay(interface: self, releaseKeyboard: releaseKeyboard)
+        }
+        pill.show()
+        self.pill = pill
+        if !skipsOnboarding, !setup.choices.isOnboardingFinished { openOnboarding() }
+    }
+
+    public func openOnboarding() {
+        if onboarding == nil {
+            let model = OnboardingModel(
+                setup: setup, permissions: permissions, enrollment: enrollment, session: session
+            ) { [weak self] in self?.onboarding?.close() }
+            onboarding = window(
+                OnboardingView(model: model, talkKeys: hotkeys.name(of: .talk)), title: .ui("onboarding.window"),
+                size: OnboardingView.size
+            ) { [weak self] in self?.onboarding = nil }
+        }
+        show(onboarding)
+    }
+
+    public func openSettings(_ section: SettingsSection) {
+        place.section = section
+        if settings == nil {
+            settings = window(
+                SettingsView(
+                    place: place, session: session, setup: setup, permissions: permissions, enrollment: enrollment,
+                    hotkeys: hotkeys, checksForUpdates: checksForUpdates,
+                    startOnboarding: { [weak self] in self?.openOnboarding() }),
+                title: .ui("settings.window"), size: SettingsView.size
+            ) { [weak self] in self?.settings = nil }
+        }
+        show(settings)
+    }
+
+    var actions: InterfaceActions {
+        InterfaceActions(
+            openSettings: { [weak self] in self?.openSettings($0) },
+            grant: { [weak self] permission in
+                self?.openSettings(.permissions)
+                self?.permissions.request(permission)
+            })
+    }
+
+    private func show(_ window: NSWindow?) {
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+
+    private func window(
+        _ content: some View, title: LocalizedStringResource, size: CGSize, closed: @escaping () -> Void
+    ) -> NSWindow {
+        let window = InterfaceWindow(
+            contentRect: CGRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: true)
+        window.title = title.string
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.isMovableByWindowBackground = true
+        window.closed = closed
+        let host = NSHostingView(rootView: content)
+        host.sizingOptions = []
+        window.contentView = host
+        window.setContentSize(size)
+        window.center()
+        return window
+    }
+}
+
+/// Tells when it was closed.
+private final class InterfaceWindow: NSWindow {
+    var closed: () -> Void = {}
+
+    override func close() {
+        super.close()
+        closed()
+    }
+}
+
+/// Pill and cards.
+private struct Overlay: View {
+    let interface: GalliumInterface
+    let releaseKeyboard: () -> Void
+
+    var body: some View {
+        VStack(spacing: Space.small) {
+            PillView(model: interface.session, releaseKeyboard: releaseKeyboard)
+            CardStack(
+                model: interface.session, permissions: interface.permissions,
+                confirmationKeys: HotkeyCenter.agree.displayName, talkKeys: interface.hotkeys.name(of: .talk),
+                actions: interface.actions)
+        }
+    }
+}
