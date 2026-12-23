@@ -143,7 +143,12 @@ public final class GalliumInterface {
         window.closed = closed
         let host = NSHostingView(rootView: content)
         host.sizingOptions = []
-        window.contentView = host
+        // As the content view itself, the host would make the open window taller by the title bar.
+        let container = NSView(frame: CGRect(origin: .zero, size: size))
+        host.frame = container.bounds
+        host.autoresizingMask = [.width, .height]
+        container.addSubview(host)
+        window.contentView = container
         // Not the content size: that would add the height of the title bar, which lies over the content here.
         window.setFrame(CGRect(origin: .zero, size: size), display: false)
         window.center()

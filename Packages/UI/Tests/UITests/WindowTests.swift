@@ -13,4 +13,14 @@ struct WindowTests {
         #expect(window.contentView?.frame.size == OnboardingView.size)
         #expect(!window.isVisible)
     }
+
+    /// In the running app SwiftUI makes a window taller by the title bar when its host is the content view itself.
+    /// That does not happen in a package test, so this checks the structure that prevents it.
+    @Test func theHostIsNotTheContentViewItself() throws {
+        let window = GalliumInterface.window(Color.clear, title: .ui("settings.window"), size: SettingsView.size) {}
+        let content = try #require(window.contentView)
+        #expect(!(content is NSHostingView<Color>))
+        let host = try #require(content.subviews.first as? NSHostingView<Color>)
+        #expect(host.frame == content.bounds)
+    }
 }
