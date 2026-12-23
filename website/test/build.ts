@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-const SETTINGS = /^(?:LEGAL_|SITE_URL$|TURNSTILE_SITE_KEY$)/u;
+const SETTINGS = /^(?:LEGAL_|SHOW_COMPARISON$|SITE_URL$|TURNSTILE_SITE_KEY$)/u;
 
 /** Builds the site without any setting and returns a reader for its pages. */
 export const buildWithoutSettings = (): ((page: string) => Promise<string>) => {

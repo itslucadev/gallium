@@ -18,6 +18,7 @@ const build = spawnSync("npx", ["astro", "build", "--outDir", OUT], {
     LEGAL_NAME: "Test Operator",
     LEGAL_PROCESSING_DE: "Testtext.",
     LEGAL_PROCESSING_EN: "Test wording.",
+    SHOW_COMPARISON: process.env["SHOW_COMPARISON"] ?? "true",
     SITE_URL: "https://gallium.example",
     TURNSTILE_SITE_KEY: "test-site-key",
   },

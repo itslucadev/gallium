@@ -66,3 +66,8 @@ The waitlist stays closed, and the page says so, until the build settings below 
 | `CLOUDFLARE_PAGES_PROJECT`                   | **repository** variable | project name; switches deployment on                                           |
 
 After that every change on `main` deploys. To publish a changed setting, run the workflow "Website" by hand.
+
+## Comparison
+
+`src/i18n/comparison.ts` holds the text and `sources.md` the evidence.
+The section is off by default. After Lucas has approved the text, set the variable `SHOW_COMPARISON` to `true` in the GitHub environment `website`.

@@ -1,0 +1,141 @@
+---
+import { isComparisonShown } from "../config/comparison";
+import {
+  comparisonCopy,
+  PRODUCTS,
+  SOURCES,
+  SOURCES_READ_ON,
+  TOPICS,
+} from "../i18n/comparison";
+import type { Lang } from "../i18n/lang";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = comparisonCopy[lang];
+
+const readOn = new Intl.DateTimeFormat(lang, {
+  dateStyle: "long",
+  timeZone: "UTC",
+}).format(new Date(SOURCES_READ_ON));
+---
+
+{isComparisonShown && (
+  <section aria-labelledby="comparison">
+    <h2 id="comparison">{t.title}</h2>
+    <p class="lead intro">{t.intro}</p>
+    {TOPICS.map(({ facts, id, title }) => (
+      <div class="topic">
+        <h3 id={`compare-${id}`}>{title[lang]}</h3>
+        <dl aria-labelledby={`compare-${id}`}>
+          {facts.map(({ product, sources, text }) => (
+            <div class:list={["fact", product]}>
+              <dt>
+                {PRODUCTS[product]}
+                {product === "gallium" && <span>{` (${t.planned})`}</span>}
+              </dt>
+              <dd>
+                <p>{text[lang]}</p>
+                {sources.map((source) => (
+                  <p class="source">
+                    <a
+                      href={SOURCES[source].url}
+                      aria-label={`${t.source}, ${SOURCES[source].title}`}
+                    >
+                      {SOURCES[source].title}
+                    </a>
+                  </p>
+                ))}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    ))}
+    <p class="note">
+      {t.readOn} <time datetime={SOURCES_READ_ON}>{readOn}</time>. {t.names}
+    </p>
+  </section>
+)}
+
+<style>
+  .intro {
+    max-width: 44rem;
+    margin-block: 1.25rem clamp(2rem, 4vw, 3.5rem);
+  }
+
+  .topic {
+    padding-block: 1.75rem;
+    border-top: 1px solid var(--line);
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5rem 2rem;
+    margin-top: 1rem;
+  }
+
+  /* Every product keeps its column, so a missing entry shows as a gap. */
+  .gallium {
+    grid-column: 1;
+  }
+
+  .skydive {
+    grid-column: 2;
+  }
+
+  .claude {
+    grid-column: 3;
+  }
+
+  .voiceControl {
+    grid-column: 4;
+  }
+
+  .fact {
+    grid-row: 1;
+  }
+
+  dt {
+    margin-bottom: 0.35rem;
+    font-weight: 650;
+  }
+
+  dt span {
+    font-weight: 400;
+  }
+
+  .source {
+    margin-top: 0.4rem;
+    font-size: 0.875rem;
+  }
+
+  .source,
+  .note {
+    color: var(--muted);
+  }
+
+  .note {
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--line);
+  }
+
+  @media (max-width: 64rem) {
+    dl {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .fact {
+      grid-area: auto;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    dl {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
