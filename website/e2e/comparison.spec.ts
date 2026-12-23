@@ -23,16 +23,22 @@ test("every statement links to its source and Gallium is marked as planned", asy
     section.locator(`time[datetime="${SOURCES_READ_ON}"]`)
   ).toBeVisible();
 
-  for (const [index, { product, sources }] of expected.entries()) {
-    const fact = facts.nth(index);
+  // Read in one go: a call per statement is slow on a busy machine.
+  const shown = await facts.evaluateAll((elements) =>
+    elements.map((element) => ({
+      links: element.querySelectorAll("a[href]").length,
+      name: element.querySelector("dt")?.textContent ?? "",
+    }))
+  );
 
-    /* oxlint-disable no-await-in-loop -- one page, read in order */
-    await expect(fact.locator("dt")).toContainText(
-      product === "gallium" ? "(planned)" : PRODUCTS[product]
-    );
-    await expect(fact.getByRole("link")).toHaveCount(sources.length);
-    /* oxlint-enable no-await-in-loop */
-  }
+  expect(shown).toStrictEqual(
+    expected.map(({ product, sources }) => ({
+      links: sources.length,
+      name: expect.stringContaining(
+        product === "gallium" ? "(planned)" : PRODUCTS[product]
+      ),
+    }))
+  );
 });
 
 test("sources.md lists every source with its link and date", async () => {
