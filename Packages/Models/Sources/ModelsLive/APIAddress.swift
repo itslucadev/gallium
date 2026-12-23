@@ -4,15 +4,12 @@ import Models
 /// The address of an OpenAI-compatible service, up to and including its version, for example `…/v1`.
 public struct APIAddress: Sendable, Equatable {
     public let url: URL
+    /// What a key for this address is bound to.
+    public let origin: APIOrigin
     /// On this Mac, so nothing leaves it and nothing is charged.
     public let isLocal: Bool
 
-    static let openRouter = APIAddress(url: URL(string: "https://openrouter.ai/api/v1")!, isLocal: false)
-
-    private init(url: URL, isLocal: Bool) {
-        self.url = url
-        self.isLocal = isLocal
-    }
+    static let openRouter = try! APIAddress("https://openrouter.ai/api/v1")
 
     /// Accepts what people paste: spaces, a missing scheme for a local server, the full path of the chat endpoint.
     public init(_ text: String) throws(AddressProblem) {
@@ -31,8 +28,10 @@ public struct APIAddress: Sendable, Equatable {
         for ending in ["/chat/completions", "/models"] where parts.path.hasSuffix(ending) {
             parts.path.removeLast(ending.count)
         }
-        guard let url = parts.url else { throw .invalid }
-        self.init(url: url, isLocal: isLocal)
+        guard let url = parts.url, let origin = APIOrigin(url) else { throw .invalid }
+        self.url = url
+        self.origin = origin
+        self.isLocal = isLocal
     }
 
     private static func isLocal(_ host: String) -> Bool {

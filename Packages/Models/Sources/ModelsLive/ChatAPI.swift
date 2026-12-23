@@ -7,28 +7,32 @@ public final class ChatAPI: ModelAPI {
     private let provider: ModelProvider
     private let address: APIAddress
     private let model: String?
-    private let key: @Sendable () throws -> String?
+    private let key: @Sendable (APIOrigin) throws -> BoundKey?
     private let isOnline: @Sendable () async -> Bool
     private let session: URLSession
 
+    /// What a key for this API has to be bound to.
+    public var origin: APIOrigin { address.origin }
     public var billing: Billing { address.isLocal ? .free : .metered }
     private var isOpenRouter: Bool { provider.id == ModelProvider.openRouter.id }
 
-    /// `key` is asked for every request, so a new key counts at once.
-    public static func openRouter(model: String? = nil, key: @escaping @Sendable () throws -> String?) -> ChatAPI {
+    /// `key` is asked for every request, so a new key counts at once. A key for another origin is never sent.
+    public static func openRouter(model: String? = nil, key: @escaping @Sendable (APIOrigin) throws -> BoundKey?)
+        -> ChatAPI
+    {
         ChatAPI(.openRouter, address: .openRouter, model: model, key: key)
     }
 
     /// `key` may return nil for a server that needs none.
     public static func custom(
-        _ address: APIAddress, model: String?, key: @escaping @Sendable () throws -> String?
+        _ address: APIAddress, model: String?, key: @escaping @Sendable (APIOrigin) throws -> BoundKey?
     ) -> ChatAPI {
         ChatAPI(.custom, address: address, model: model, key: key)
     }
 
     init(
         _ provider: ModelProvider, address: APIAddress, model: String?,
-        key: @escaping @Sendable () throws -> String?,
+        key: @escaping @Sendable (APIOrigin) throws -> BoundKey?,
         isOnline: @escaping @Sendable () async -> Bool = Connectivity.isOnline, silence: TimeInterval = 60
     ) {
         self.provider = provider
@@ -126,12 +130,15 @@ public final class ChatAPI: ModelAPI {
 
     private func request(_ path: String) throws -> URLRequest {
         var request = URLRequest(url: address.url.appending(path: path))
-        let key: String?
+        let bound: BoundKey?
         do {
-            key = try self.key()?.trimmingCharacters(in: .whitespacesAndNewlines)
+            bound = try key(address.origin)
         } catch {
             throw Problem.unexpected(detail: "key not readable")
         }
+        let key = bound?.reveal(for: address.origin)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The address was changed after the key was entered, so the user has to enter one for the new address.
+        if bound != nil, key == nil { throw Problem.notSignedIn(service: provider.name) }
         if let key, !key.isEmpty {
             // A line break would add a header of its own.
             guard key.allSatisfy({ $0.isASCII && !$0.isWhitespace }) else {
@@ -147,7 +154,7 @@ public final class ChatAPI: ModelAPI {
     private func problem(_ status: Int, _ body: Data) -> Problem {
         let problem = Problem(service: provider.name, status: status, text: String(decoding: body, as: UTF8.self))
         // Without a key there is none to correct.
-        let hasKey = ((try? key()) ?? nil)?.isEmpty == false
+        let hasKey = ((try? key(address.origin)) ?? nil)?.reveal(for: address.origin)?.isEmpty == false
         return hasKey ? problem : problem.forSignIn
     }
 

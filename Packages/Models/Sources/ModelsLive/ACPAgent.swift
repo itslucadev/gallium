@@ -10,6 +10,9 @@ struct ACPAgent: AgentDriver {
     struct Call {
         let name: String
         let input: JSONValue?
+
+        /// The name for an error message, if it is one and not some content.
+        var label: String { name.wholeMatch(of: /[A-Za-z0-9_-]{1,64}/) == nil ? "" : ": \(name)" }
     }
 
     static let all = [antigravity]
@@ -18,6 +21,8 @@ struct ACPAgent: AgentDriver {
     let provider: ModelProvider
     let executableNames: [String]
     let statusArguments: [String]
+    /// What the status says when the user's plan pays; anything else counts as billed by use.
+    let planMark: String
     /// The mode in which the agent asks before every action.
     let mode: String?
     /// Arguments; may write configuration into the folder.
@@ -25,12 +30,15 @@ struct ACPAgent: AgentDriver {
     let environment: [String: String]
     /// Whether a call can only be one of Gallium's tools or harmless housekeeping in the agent's own folder.
     let isAllowed: @Sendable (Call, AgentFolder) -> Bool
-    /// Whether the agent's own lock is proven to work; asked when the first tool call arrives.
-    let isLocked: @Sendable (AgentFolder) -> Bool
+    /// The agent's own lock, if it has tools that cannot all be taken away.
+    let lock: ACPLock?
 
     let usesToolServer = true
 
-    func status(exitCode: Int32?, output: String) -> AgentStatus { exitCode == 0 ? .ready(.plan) : .signedOut }
+    func status(exitCode: Int32?, output: String) -> AgentStatus {
+        guard exitCode == 0 else { return .signedOut }
+        return .ready(output.contains(planMark) ? .plan : .metered)
+    }
 
     func launch(_ setup: AgentSetup) throws -> (arguments: [String], environment: [String: String]) {
         guard let server = setup.server else { throw Problem.unexpected(detail: "no tool server") }
@@ -42,9 +50,11 @@ struct ACPAgent: AgentDriver {
     }
 
     func connect(_ process: AgentProcess, _ setup: AgentSetup) async throws -> any AgentSession {
+        try await lock?.test(setup.folder)
         let peer = RPCPeer(process)
-        peer.start { [self, folder = setup.folder] method, parameters in
-            answer(method, parameters, folder, peer)
+        let check = ACPCallCheck(self, setup.folder)
+        peer.start { [desk = setup.desk] method, parameters in
+            await Self.answer(method, parameters, check, desk, peer)
         }
         let agent = try await peer.call(
             "initialize",
@@ -85,31 +95,32 @@ struct ACPAgent: AgentDriver {
         }
         if let mode { _ = try await peer.call("session/set_mode", ["sessionId": id, "modeId": .string(mode)]) }
         return ACPSession(
-            agent: self, peer: peer, setup: setup, session: id,
+            agent: self, peer: peer, setup: setup, check: check, session: id,
             takesImages: agent["agentCapabilities"]?["promptCapabilities"]?["image"]?.flag == true)
     }
 
-    /// Allows a call once if it is Gallium's; anything else is refused and ends the session.
-    private func answer(
-        _ method: String, _ parameters: JSONValue, _ folder: AgentFolder, _ peer: RPCPeer
-    ) -> RPCPeer.Reply {
-        guard method == "session/request_permission" else { return .refused }
-        let isAllowed = Call(parameters["toolCall"]).map { self.isAllowed($0, folder) } ?? false
-        let isLocked = isLocked(folder)
-        if !isAllowed { peer.reportViolation("it asked for a tool of its own") }
-        if !isLocked { peer.reportViolation("its lock does not work") }
-
-        let wanted = isAllowed && isLocked ? "allow_once" : "reject_once"
+    /// Allows a call once if it is proven to be Gallium's; anything else is refused and ends the session.
+    private static func answer(
+        _ method: String, _ parameters: JSONValue, _ check: ACPCallCheck, _ desk: ToolDesk, _ peer: RPCPeer
+    ) async -> RPCPeer.Reply {
+        guard method == "session/request_permission" else {
+            // Files and terminals were never offered.
+            peer.reportViolation("it asked for something Gallium does not offer")
+            return .refused
+        }
+        let isPermitted: Bool
+        do {
+            try check.permit(parameters["toolCall"])
+            isPermitted = true
+            await desk.trust()
+        } catch {
+            isPermitted = false
+            peer.reportViolation(error.reason)
+        }
+        let wanted = isPermitted ? "allow_once" : "reject_once"
         let option = parameters["options"]?.items?.first { $0["kind"]?.text == wanted }?["optionId"]
         guard let option else { return .result(.object(["outcome": .object(["outcome": .string("cancelled")])])) }
         return .result(.object(["outcome": .object(["outcome": .string("selected"), "optionId": option])]))
-    }
-}
-
-extension ACPAgent.Call {
-    init?(_ value: JSONValue?) {
-        guard let name = value?["name"]?.text else { return nil }
-        self.init(name: name, input: value?["rawInput"])
     }
 }
 
@@ -117,20 +128,25 @@ private final class ACPSession: AgentSession {
     private let agent: ACPAgent
     private let peer: RPCPeer
     private let setup: AgentSetup
+    private let check: ACPCallCheck
     private let session: JSONValue
     private let takesImages: Bool
     private let knowsInstructions = Mutex(false)
 
-    init(agent: ACPAgent, peer: RPCPeer, setup: AgentSetup, session: JSONValue, takesImages: Bool) {
+    init(
+        agent: ACPAgent, peer: RPCPeer, setup: AgentSetup, check: ACPCallCheck, session: JSONValue, takesImages: Bool
+    ) {
         self.agent = agent
         self.peer = peer
         self.setup = setup
+        self.check = check
         self.session = session
         self.takesImages = takesImages
     }
 
     func run(_ prompt: AgentPrompt, emit: @escaping @Sendable (AgentEvent) -> Void) async throws {
-        await setup.desk.trust()
+        // With a lock, tools wait until it has proven itself on the first call.
+        if agent.lock == nil { await setup.desk.trust() }
         // The protocol has no place for instructions, so they come before the first request.
         let isFirst = knowsInstructions.withLock { knows in
             defer { knows = true }
@@ -158,7 +174,11 @@ private final class ACPSession: AgentSession {
                     if let piece = answer.piece(update["content"]?["text"]?.text ?? "") { emit(piece) }
                 case "tool_call", "tool_call_update":
                     answer.beginMessage()
-                    try check(update)
+                    do {
+                        try check.observe(update)
+                    } catch {
+                        throw Problem.untrusted(agent.provider, error.reason)
+                    }
                 default: break
                 }
             case .note: break
@@ -174,14 +194,6 @@ private final class ACPSession: AgentSession {
             }
         }
         throw AgentEnded()
-    }
-
-    /// A foreign call that was denied is harmless. One that went through means the agent's lock is open.
-    private func check(_ update: JSONValue) throws {
-        guard update["status"]?.text == "completed" else { return }
-        guard let call = ACPAgent.Call(update), agent.isAllowed(call, setup.folder) else {
-            throw Problem.untrusted(agent.provider, "it used a tool of its own")
-        }
     }
 
     private static func usage(_ usage: JSONValue) -> Usage {

@@ -19,7 +19,7 @@ struct LiveTests {
     @Test(.enabled(if: !routes.isEmpty), arguments: routes)
     func writesANote(route: String) async throws {
         let provider = try #require(ModelProvider.all.first { $0.id == route })
-        let models = LiveModels { _ in try developmentKey() }
+        let models = LiveModels { _, origin in try developmentKey().map { BoundKey($0, for: origin) } }
         let notes = PretendedNotes()
         let request = Turn(
             conversation: UUID(),

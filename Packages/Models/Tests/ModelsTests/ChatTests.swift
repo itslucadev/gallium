@@ -83,7 +83,9 @@ private func api(
     _ server: ChatServer, _ provider: ModelProvider = .custom, key: String? = "test-key", silence: TimeInterval = 5
 ) throws -> ChatAPI {
     ChatAPI(
-        provider, address: try server.address, model: "test-model", key: { key }, isOnline: { true }, silence: silence)
+        provider, address: try server.address, model: "test-model",
+        key: { origin in key.map { BoundKey($0, for: origin) } },
+        isOnline: { true }, silence: silence)
 }
 
 private func collect(_ stream: AsyncThrowingStream<ModelEvent, any Error>) async throws -> [ModelEvent] {
@@ -170,6 +172,42 @@ private func collect(_ stream: AsyncThrowingStream<ModelEvent, any Error>) async
     await #expect(throws: Problem.usageLimit(service: "OpenRouter")) { try await api(used, .openRouter).check() }
 }
 
+@Test func aKeyIsSentOnlyToItsOwnOrigin() async throws {
+    let first = try await ChatServer { _ in response(200, #"{"data":[]}"#) }
+    let second = try await ChatServer { _ in response(200, #"{"data":[]}"#) }
+    // What the Keychain holds after the user entered a key for the first server.
+    let stored = BoundKey("test-key", for: try first.address.origin).stored
+    let models = LiveModels { _, _ in BoundKey(stored: stored) }
+    func choice(_ server: ChatServer) throws -> ModelChoice {
+        ModelChoice(provider: ModelProvider.custom.id, model: "m", address: try server.address.url)
+    }
+    try await models.api(for: choice(first)).check()
+    #expect(first.requests.first?.head.headers["authorization"] == "Bearer test-key")
+
+    let changed = try models.api(for: choice(second))
+    await #expect(throws: Problem.notSignedIn(service: "API")) { try await changed.check() }
+    #expect(await problem(changed.reply(to: turn("x"), tools: [])) == .notSignedIn(service: "API"))
+    #expect(second.requests.isEmpty)
+
+    try await models.api(for: choice(second), newKey: "new-key").check()
+    #expect(second.requests.map { $0.head.headers["authorization"] } == ["Bearer new-key"])
+}
+
+@Test func originsAreComparedExactly() throws {
+    func origin(_ text: String) throws -> APIOrigin { try APIAddress(text).origin }
+    let key = BoundKey("test-key", for: try origin("https://api.example.com/v1"))
+    for same in ["https://API.example.com:443/v2", "api.example.com"] {
+        #expect(key.reveal(for: try origin(same)) == "test-key")
+    }
+    for other in ["https://api.example.com:8443/v1", "https://example.com/v1", "https://api.example.com.evil.test/v1"] {
+        #expect(key.reveal(for: try origin(other)) == nil)
+    }
+    #expect(try origin("http://localhost/v1") != origin("https://localhost/v1"))
+    #expect(BoundKey(stored: key.stored) == key)
+    #expect(BoundKey(stored: "test-key") == nil)
+    #expect(!"\(key) \(String(reflecting: key))".contains("test-key"))
+}
+
 @Test func aLocalServerNeedsNoKey() async throws {
     let server = try await ChatServer { _ in stream(delta("Hi"), ending("stop"), "[DONE]") }
     let local = try api(server, key: nil)
@@ -191,10 +229,10 @@ private func collect(_ stream: AsyncThrowingStream<ModelEvent, any Error>) async
     let server = try await ChatServer { _ in nil }
     let silent = try api(server, silence: 0.5)
     #expect(await problem(silent.reply(to: turn("x"), tools: [])) == .unavailable(service: "API"))
-    let nobody = ChatAPI(.custom, address: try APIAddress("http://127.0.0.1:1/v1"), model: "m", key: { nil })
+    let nobody = ChatAPI(.custom, address: try APIAddress("http://127.0.0.1:1/v1"), model: "m", key: { _ in nil })
     #expect(await problem(nobody.reply(to: turn("x"), tools: [])) == .unavailable(service: "API"))
     let far = ChatAPI(
-        .custom, address: try APIAddress("https://127.0.0.2:1/v1"), model: "m", key: { nil }, isOnline: { false },
+        .custom, address: try APIAddress("https://127.0.0.2:1/v1"), model: "m", key: { _ in nil }, isOnline: { false },
         silence: 0.5)
     #expect(await problem(far.reply(to: turn("x"), tools: [])) == .offline)
 }

@@ -87,7 +87,7 @@ struct ChatRequest {
                     if isOpenRouter {
                         resultContent.append(image)
                     } else {
-                        content += [.text("Screenshot after tool call \(id):"), image]
+                        content += [.text("Screenshot after tool call \(JSONValue.string(id).encodedText):"), image]
                     }
                 }
                 results.append(

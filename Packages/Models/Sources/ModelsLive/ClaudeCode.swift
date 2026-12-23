@@ -79,6 +79,7 @@ private final class ClaudeSession: AgentSession {
                 await desk.trust()
             case "stream_event" where event["parent_tool_use_id"] == nil:
                 let part = event["event"]
+                if let block = part?["content_block"] { try Self.check(block: block) }
                 if part?["type"]?.text == "content_block_start", part?["content_block"]?["type"]?.text == "text" {
                     answer.beginMessage()
                 }
@@ -89,11 +90,7 @@ private final class ClaudeSession: AgentSession {
                 }
             case "assistant":
                 failure = event["error"]?.text ?? failure
-                for block in event["message"]?["content"]?.items ?? [] where block["type"]?.text == "tool_use" {
-                    guard Self.tools.contains(block["name"]?.text ?? "") else {
-                        throw Problem.untrusted(.claudeCode, "it used a tool of its own")
-                    }
-                }
+                for block in event["message"]?["content"]?.items ?? [] { try Self.check(block: block) }
             case "result":
                 if let usage = usage(event) { emit(.usage(usage)) }
                 guard event["is_error"]?.flag == false else { throw Self.problem(event, failure) }
@@ -120,6 +117,14 @@ private final class ClaudeSession: AgentSession {
         }
         guard servers[0]["status"]?.text == "connected", Set(reported) == tools else {
             throw Problem.unexpected(detail: "Claude Code did not reach Gallium's tools")
+        }
+    }
+
+    /// Covers tools that run at the provider, too: their blocks have types of their own.
+    private static func check(block: JSONValue) throws {
+        guard let type = block["type"]?.text, type.contains("tool") else { return }
+        guard type == "tool_use", tools.contains(block["name"]?.text ?? "") else {
+            throw Problem.untrusted(.claudeCode, "it used a tool of its own")
         }
     }
 

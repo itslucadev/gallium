@@ -46,9 +46,11 @@ struct AgentPrompt: Sendable, Equatable {
     /// `known` is how many messages of the conversation the agent has already seen, its own answers included.
     init(_ messages: [Message], known: Int) {
         let newest = messages.last
+        // Quoted, because an answer may repeat screen content that looks like a line of the user.
         let missed = messages.dropLast().dropFirst(known).compactMap { message -> String? in
             let text = Self.text(of: message)
-            return text.isEmpty ? nil : "\(message.role == .user ? "User" : "You"): \(text)"
+            return text.isEmpty
+                ? nil : "\(message.role == .user ? "User" : "You"): \(JSONValue.string(text).encodedText)"
         }
         let request = newest.map(Self.text) ?? ""
         text =

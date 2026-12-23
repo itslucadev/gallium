@@ -36,7 +36,6 @@ private struct CodexScript {
     codex.turn = """
         note item/started '{"item":{"type":"dynamicToolCall"}}'
         say '{"id":0,"method":"item/tool/call","params":{"tool":"open_app","callId":"c","arguments":{"app":"Notes"}}}'; hear
-        say '{"id":"x","method":"item/commandExecution/requestApproval","params":{}}'; hear
         say '{"id":9,"method":"account/chatgptAuthTokens/refresh","params":{}}'; hear
         note item/agentMessage/delta '{"itemId":"a","delta":"Opened"}'
         note item/agentMessage/delta '{"itemId":"a","delta":"."}'
@@ -64,7 +63,6 @@ private struct CodexScript {
     let call = try #require(heard.first { $0["id"] == .number(0) }?["result"])
     #expect(call["success"] == .bool(true))
     #expect(call["contentItems"]?.items?.last?["imageUrl"] == .string(pixel.dataURL))
-    #expect(heard.first { $0["id"] == .string("x") }?["result"]?["decision"] == .string("decline"))
     #expect(heard.first { $0["id"] == .number(9) && $0["method"] == nil }?["error"] != nil)
     #expect(script.note("arguments").contains("shell_tool"))
     #expect(!script.note("environment").contains("GALLIUM_MCP_SECRET"))
@@ -89,6 +87,11 @@ private struct CodexScript {
         CodexScript(turn: #"note item/started '{"item":{"type":"commandExecution"}}'"#),
         CodexScript(turn: #"note item/started '{"item":{"type":"webSearch"}}'"#),
         CodexScript(turn: #"note item/started '{"item":{"type":"somethingNew"}}'"#),
+        CodexScript(turn: #"note item/completed '{"item":{"type":"commandExecution"}}'"#),
+        CodexScript(thread: thread.replacing(#""instructionSources":[],"#, with: "")),
+        CodexScript(turn: #"say '{"id":"x","method":"item/commandExecution/requestApproval","params":{}}'; hear"#),
+        CodexScript(turn: #"say '{"id":"x","method":"item/fileChange/requestApproval","params":{}}'; hear"#),
+        CodexScript(turn: #"say '{"id":"x","method":"item/permissions/requestApproval","params":{}}'; hear"#),
     ]
     for codex in faulty {
         let script = try ScriptedAgent(Codex(), codex.text)
@@ -132,15 +135,18 @@ private struct CodexScript {
 
 private let ready = #"{"protocolVersion":1,"agentCapabilities":{"mcpCapabilities":{"http":true}}}"#
 
-/// Antigravity as recorded. `ask` requests permission for a call and `gate` runs the agent's hook for it.
-private func acp(_ turn: String, initialize: String = ready, session: String = #""result":{"sessionId":"s"}"#) -> String
-{
+/// Antigravity as recorded. `gate` runs the agent's hook for a call, `ask` requests permission and `update` reports
+/// about it; all take the call's id, its tool and its input. `loads` is whether the agent starts its hooks.
+private func acp(
+    _ turn: String, initialize: String = ready, session: String = #""result":{"sessionId":"s"}"#, loads: Bool = true
+) -> String {
     """
     answer() { say "{\\"jsonrpc\\":\\"2.0\\",\\"id\\":$1,\\"result\\":$2}"; }
-    update() { say "{\\"method\\":\\"session/update\\",\\"params\\":{\\"update\\":$1}}"; }
-    gate() { printf '{"toolCall":{"name":"%s","args":%s}}' "$1" "$2" | /bin/sh ../gate.sh; }
+    note() { say "{\\"method\\":\\"session/update\\",\\"params\\":{\\"update\\":$1}}"; }
+    gate() { printf '{"toolCall":{"id":"%s","name":"%s","args":%s}}' "$1" "$2" "$3" | /bin/sh ../gate.sh decide >> "$out/gate"; }
+    update() { note "{\\"sessionUpdate\\":\\"tool_call_update\\",\\"status\\":\\"$1\\",\\"toolCallId\\":\\"$2\\",\\"name\\":\\"$3\\",\\"rawInput\\":$4}"; }
     ask() {
-      say "{\\"id\\":\\"p\\",\\"method\\":\\"session/request_permission\\",\\"params\\":{\\"toolCall\\":{\\"title\\":\\"look\\",\\"name\\":\\"$1\\",\\"rawInput\\":$2},\\"options\\":[{\\"optionId\\":\\"yes\\",\\"kind\\":\\"allow_once\\"},{\\"optionId\\":\\"no\\",\\"kind\\":\\"reject_once\\"}]}}"
+      say "{\\"id\\":\\"p\\",\\"method\\":\\"session/request_permission\\",\\"params\\":{\\"toolCall\\":{\\"title\\":\\"look\\",\\"toolCallId\\":\\"$1\\",\\"name\\":\\"$2\\",\\"rawInput\\":$3},\\"options\\":[{\\"optionId\\":\\"yes\\",\\"kind\\":\\"allow_once\\"},{\\"optionId\\":\\"no\\",\\"kind\\":\\"reject_once\\"}]}}"
       hear; printf '%s\\n' "$line" >> "$out/permission"
     }
     hear; answer 1 '\(initialize)'
@@ -149,6 +155,7 @@ private func acp(_ turn: String, initialize: String = ready, session: String = #
     hear; answer 4 '{}'
     while hear; do
     n=$((n+1))
+    \(loads ? "[ -f ../gate.sh ] && /bin/sh ../gate.sh loaded < /dev/null > /dev/null" : "")
     \(turn)
     answer $((4+n)) '{"stopReason":"end_turn","usage":{"inputTokens":10,"cachedReadTokens":5,"outputTokens":2}}'
     done
@@ -156,19 +163,22 @@ private func acp(_ turn: String, initialize: String = ready, session: String = #
 }
 
 private let lookCall = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"look"}}"#
-private let ownCall = #"{"ServerName":"gallium","ToolName":"look"}"#
+private let ownCall = #"call_mcp_tool '{"ServerName":"gallium","ToolName":"look"}'"#
 
 @Test func antigravityActsOnlyThroughGalliumsTools() async throws {
     let script = try ScriptedAgent(
         ACPAgent.antigravity,
         acp(
             """
+            update in_progress c1 \(ownCall)
+            gate c1 \(ownCall)
+            update pending c1 \(ownCall)
+            ask c1 \(ownCall)
             printf '%s\\n' '{"method":"notifications/initialized"}' '\(lookCall)' | /bin/bash ../tools.sh > "$out/bridged"
-            gate call_mcp_tool '\(ownCall)' > "$out/gate"
-            ask call_mcp_tool '\(ownCall)'
-            update '{"sessionUpdate":"tool_call_update","status":"completed","name":"call_mcp_tool","rawInput":\(ownCall)}'
-            update '{"sessionUpdate":"tool_call_update","status":"failed","name":"run_command","rawInput":{}}'
-            update '{"sessionUpdate":"agent_message_chunk","content":{"text":"Done."}}'
+            update completed c1 \(ownCall)
+            gate c2 run_command '{}'
+            update failed c2 run_command '{}'
+            note '{"sessionUpdate":"agent_message_chunk","content":{"text":"Done."}}'
             """))
     defer { script.remove() }
     let agent = script.agent()
@@ -178,7 +188,6 @@ private let ownCall = #"{"ServerName":"gallium","ToolName":"look"}"#
     #expect(script.note("bridged").split(separator: "\n").count == 1)
     #expect(script.note("bridged").contains(pixel.data.base64EncodedString()))
     #expect(answers == [.text("Done."), .usage(Usage(inputTokens: 15, outputTokens: 2))])
-    #expect(script.note("gate").contains(#""decision":"allow""#))
     #expect(script.note("permission").contains(#""optionId":"yes""#))
 
     let heard = script.note("heard").split(separator: "\n").compactMap { JSONValue(Data($0.utf8)) }
@@ -193,45 +202,115 @@ private let ownCall = #"{"ServerName":"gallium","ToolName":"look"}"#
     #expect(await script.leftNothing())
 }
 
-@Test func anOpenLockEndsAntigravity() async throws {
-    let gated = "gate call_mcp_tool '\(ownCall)' > /dev/null;"
-    let cases = [
-        // The hook did not run, so it protects nothing.
-        ("ask call_mcp_tool '\(ownCall)'", "lock does not work"),
+/// Every script would go on for a minute, so the session has to end at once and not with the turn.
+@Test(
+    .serialized,
+    arguments: [
+        // A foreign call without a recorded denial, in every state.
+        ("update pending c search_web '{}'", "tool of its own"),
+        ("update in_progress c search_web '{}'", "tool of its own"),
+        ("update completed c search_web '{}'", "tool of its own"),
+        ("update failed c search_web '{}'", "tool of its own"),
+        // The denial of another call, or of another tool, does not count.
+        ("gate c1 search_web '{}'; update in_progress c2 search_web '{}'", "tool of its own"),
+        ("gate c search_web '{}'; update in_progress c run_command '{}'", "tool of its own"),
+        // Denied, but it ran.
+        ("gate c search_web '{}'; update completed c search_web '{}'", "tool of its own"),
+        ("note '{\"sessionUpdate\":\"tool_call\",\"status\":\"pending\"}'", "did not say which tool"),
         // The title says "look", which must not help.
-        ("\(gated) ask run_command '{\"CommandLine\":\"touch x\"}'", "tool of its own"),
-        ("\(gated) ask call_mcp_tool '{\"ServerName\":\"other\",\"ToolName\":\"look\"}'", "tool of its own"),
-        (
-            "update '{\"sessionUpdate\":\"tool_call_update\",\"status\":\"completed\",\"name\":\"search_web\"}'",
-            "tool of its own"
-        ),
-    ]
-    for (action, reason) in cases {
-        let script = try ScriptedAgent(ACPAgent.antigravity, acp(action))
-        defer { script.remove() }
-        let problem = await problem(script.agent().run(turn("Look"), tools: FakeToolbox()))
-        #expect(isUnexpected(problem, reason), "\(action)")
-        #expect(!script.note("permission").contains("yes"))
-        #expect(await script.leftNothing())
+        ("gate c run_command '{}'; ask c run_command '{}'", "tool of its own"),
+        ("ask c call_mcp_tool '{\"ServerName\":\"other\",\"ToolName\":\"look\"}'", "tool of its own"),
+        // The hook did not decide about exactly this call.
+        ("ask c \(ownCall)", "lock did not decide"),
+        ("update completed c \(ownCall)", "lock did not decide"),
+        ("gate c1 \(ownCall); ask c1 \(ownCall); ask c2 \(ownCall)", "lock did not decide"),
+        ("gate c \(ownCall); ask c \(ownCall); ask c \(ownCall)", "lock did not decide"),
+        ("gate c search_web '{}'; ask c \(ownCall)", "lock did not decide"),
+    ])
+func anOpenLockEndsAntigravity(action: String, reason: String) async throws {
+    let script = try ScriptedAgent(ACPAgent.antigravity, acp("\(action); sleep 60"))
+    defer { script.remove() }
+    let started = ContinuousClock.now
+    let problem = await problem(script.agent().run(turn("Look"), tools: FakeToolbox()))
+    #expect(isUnexpected(problem, reason))
+    #expect(started.duration(to: .now) < .seconds(30))
+    let granted = script.note("permission").components(separatedBy: #""yes""#).count - 1
+    #expect(granted == (action.components(separatedBy: "ask").count > 2 ? 1 : 0))
+    #expect(await script.leftNothing())
+}
+
+@Test func antigravityWithoutItsHooksIsEnded() async throws {
+    let script = try ScriptedAgent(
+        ACPAgent.antigravity, acp("gate c \(ownCall); update in_progress c \(ownCall); sleep 60", loads: false))
+    defer { script.remove() }
+    let tools = FakeToolbox()
+    #expect(isUnexpected(await problem(script.agent().run(turn("Look"), tools: tools)), "lock was not loaded"))
+    #expect(tools.calls.isEmpty)
+    #expect(await script.leftNothing())
+}
+
+@Test func toolsWaitForTheProofOfTheLock() async throws {
+    // Calls the tool server without having asked.
+    let call = "echo x > \"$out/called\"; printf '%s\\n' '\(lookCall)' | /bin/bash ../tools.sh"
+    let script = try ScriptedAgent(ACPAgent.antigravity, acp(call))
+    defer { script.remove() }
+    let agent = script.agent()
+    let tools = FakeToolbox()
+    let stream = agent.run(turn("Look"), tools: tools)
+    #expect(await eventually { !script.note("called").isEmpty })
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(tools.calls.isEmpty)
+    await agent.stop()
+    _ = await problem(stream)
+    #expect(tools.calls.isEmpty)
+    #expect(await script.leftNothing())
+}
+
+@Test func theHookIsTestedBeforeUse() async throws {
+    let folder = try AgentFolder()
+    defer { folder.remove() }
+    let lock = try #require(ACPAgent.antigravity.lock)
+    _ = try ACPAgent.antigravity.arguments(folder)
+    try await lock.test(folder)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path("verdicts")) == [".keep"])
+    #expect(!lock.isLoaded(folder))
+    for broken in ["exit 1", "echo '{\"decision\":\"allow\"}'", "echo '{\"decision\":\"deny\"}'"] {
+        try folder.write(broken, to: "gate.sh")
+        await #expect(throws: Problem.self) { try await lock.test(folder) }
     }
+}
+
+@Test func antigravityHasNoToolsOfItsOwn() throws {
+    let folder = try AgentFolder()
+    defer { folder.remove() }
+    let arguments = try ACPAgent.antigravity.arguments(folder)
+    #expect(arguments.contains("--sandbox"))
+    let agent = try #require(arguments.firstIndex(of: "--agent"))
+    #expect(arguments[agent + 1] == "gallium")
+    func written(_ path: String) throws -> String {
+        try String(contentsOfFile: folder.path("home/\(path)"), encoding: .utf8)
+    }
+    #expect(try written("config/agents/gallium.md").contains("\ntools: [read_file]\n"))
+    #expect(try written("config/hooks.json").contains(#""matcher":".*""#))
+    let settings = try #require(JSONValue(Data(try written("antigravity-cli/settings.json").utf8)))
+    #expect(settings["permissions"]?["deny"]?.items?.contains(.string("command(*)")) == true)
 }
 
 @Test func theHookAllowsTheSameAsGallium() async throws {
     let folder = try AgentFolder()
     defer { folder.remove() }
     let agent = ACPAgent.antigravity
-    let arguments = try agent.arguments(folder)
-    #expect(arguments.contains("--sandbox"))
-    #expect(!agent.isLocked(folder))
-    let hooks = try String(contentsOfFile: folder.path("home/config/hooks.json"), encoding: .utf8)
-    #expect(hooks.contains(#""matcher":".*""#))
+    let lock = try #require(agent.lock)
+    _ = try agent.arguments(folder)
 
     let own = folder.path("home/antigravity-cli")
     let calls: [(String, [String: JSONValue], Bool)] = [
         ("call_mcp_tool", ["ServerName": .string("gallium"), "ToolName": .string("look")], true),
+        ("call_mcp_tool", ["ServerName": .string("gallium"), "ToolName": .string("other")], false),
         ("call_mcp_tool", ["ServerName": .string("other"), "ToolName": .string("look")], false),
         ("call_mcp_tool", [:], false),
         ("mcp_gallium_look", [:], true),
+        ("mcp_gallium_other", [:], false),
         ("mcp_other_look", [:], false),
         ("read_file", ["Path": .string("\(own)/mcp/gallium/look.json")], true),
         ("read_file", ["Path": .string("\(own)/brain/1/media.png")], true),
@@ -239,24 +318,25 @@ private let ownCall = #"{"ServerName":"gallium","ToolName":"look"}"#
         ("read_file", ["Path": .string("/etc/passwd")], false),
         ("search_web", ["query": .string("x")], false),
         ("run_command", ["CommandLine": .string("'; echo call_mcp_tool")], false),
-        ("", [:], false),
     ]
-    for (name, input, expected) in calls {
-        let call = JSONValue.object(["toolCall": .object(["name": .string(name), "args": .object(input)])])
-        let process = try AgentProcess(
-            AgentCommand(
-                executable: URL(filePath: "/bin/sh"), arguments: [folder.path("gate.sh")], environment: [:],
-                folder: folder.work))
-        process.send(call.encoded)
-        // The hook reads until the end of its input, which comes with a second process closing it in real life.
-        var verdict = ""
-        let input = JSONValue.object(input)
-        process.closeInput()
-        for await line in process.lines { verdict += String(decoding: line, as: UTF8.self) }
-        #expect(verdict.contains(expected ? #""decision":"allow""# : #""decision":"deny""#), "\(name) \(input)")
-        #expect(agent.isAllowed(.init(name: name, input: input), folder) == expected, "\(name) \(input)")
+    func decide(_ id: String, _ name: String, _ input: JSONValue) async -> String? {
+        let call = JSONValue.object(["id": .string(id), "name": .string(name), "args": input])
+        return await ACPAgent.decide(.object(["toolCall": call]), folder)?["decision"]?.text
     }
-    #expect(agent.isLocked(folder))
+    for (number, (name, input, expected)) in calls.enumerated() {
+        let input = JSONValue.object(input)
+        #expect(await decide("call_\(number)", name, input) == (expected ? "allow" : "deny"), "\(name) \(input)")
+        #expect(agent.isAllowed(.init(name: name, input: input), folder) == expected, "\(name) \(input)")
+        #expect(lock.take("call_\(number)", folder) == .init(isAllowed: expected, name: name))
+        // The proof is used up.
+        #expect(lock.take("call_\(number)", folder) == nil)
+    }
+    // Without a usable id there is no proof, so nothing is allowed.
+    for id in ["", "../../x", "a b", ".keep"] {
+        #expect(await decide(id, "mcp_gallium_look", .object([:])) == "deny")
+        #expect(lock.take(id, folder) == nil)
+    }
+    #expect(await decide("empty", "", .object([:])) == "deny")
 }
 
 @Test func antigravityFailuresAreNamed() async throws {
@@ -286,12 +366,15 @@ private let ownCall = #"{"ServerName":"gallium","ToolName":"look"}"#
 @Test func aFurtherAgentIsOneMoreEntry() async throws {
     let other = ACPAgent(
         provider: ModelProvider(id: "other", name: "Other", isAgent: true, dataUse: "To Other."),
-        executableNames: ["other"], statusArguments: ["status"], mode: nil, arguments: { _ in ["acp"] },
+        executableNames: ["other"], statusArguments: ["status"], planMark: "plan", mode: nil,
+        arguments: { _ in ["acp"] },
         environment: ["OTHER_SHARE": "off"], isAllowed: { call, _ in call.name == "gallium_look" },
-        isLocked: { _ in true })
+        lock: nil)
     let script = try ScriptedAgent(
         other,
-        acp("ask gallium_look '{}'").replacing("hear; answer 4 '{}'\n", with: "").replacing(
+        acp("ask c gallium_look '{}'; update completed c gallium_look '{}'").replacing(
+            "hear; answer 4 '{}'\n", with: ""
+        ).replacing(
             "$((4+n))", with: "$((3+n))"))
     defer { script.remove() }
     let agent = script.agent()

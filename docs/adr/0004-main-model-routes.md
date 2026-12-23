@@ -174,3 +174,7 @@ Read on 23 December 2026: [Antigravity: ACP](https://antigravity.google/docs/ide
 ## Addendum, GAL-12
 
 - Antigravity stored the `Authorization` header of the tool server, and with it the session secret, in its conversation database. ACP agents therefore reach the tool server through a small local bridge (bash and curl) that reads the secret from the environment. No secret was found in the agents' folders afterwards.
+- Gallium starts Antigravity with its own agent definition, without web search and shell, and with deny rules for commands, file writes and web pages. If Antigravity does not find that definition it silently uses its default agent, so the hook and the check of every call stay the real barrier.
+- The hook writes one proof per call after its verdict, and Gallium uses it up. A foreign call without a recorded deny ends the session, in any state.
+- Gallium tries the hook on one allowed and one foreign call before the agent starts. Antigravity loads hooks only at the first prompt, so no tool call is accepted before the hook has reported that it is loaded.
+- API keys are bound to the scheme, host and port they were entered for.

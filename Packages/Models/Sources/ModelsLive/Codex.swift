@@ -30,7 +30,7 @@ struct Codex: AgentDriver {
     func connect(_ process: AgentProcess, _ setup: AgentSetup) async throws -> any AgentSession {
         let peer = RPCPeer(process)
         let desk = setup.desk
-        peer.start { method, parameters in await Self.answer(method, parameters, desk) }
+        peer.start { method, parameters in await Self.answer(method, parameters, desk, peer) }
         _ = try await peer.call(
             "initialize",
             [
@@ -64,7 +64,7 @@ struct Codex: AgentDriver {
         guard started["isolatedDynamicTools"]?.flag == true else {
             throw Problem.untrusted(provider, "it did not confirm the isolation")
         }
-        guard started["instructionSources"]?.items?.isEmpty != false,
+        guard started["instructionSources"]?.items?.isEmpty == true,
             started["sandbox"]?["type"]?.text == "readOnly", let thread = started["thread"]?["id"]?.text
         else { throw Problem.untrusted(provider, "its thread is not isolated") }
         let servers = try await peer.call(
@@ -76,7 +76,9 @@ struct Codex: AgentDriver {
     }
 
     /// Runs Gallium's tools and declines everything else.
-    private static func answer(_ method: String, _ parameters: JSONValue, _ desk: ToolDesk) async -> RPCPeer.Reply {
+    private static func answer(_ method: String, _ parameters: JSONValue, _ desk: ToolDesk, _ peer: RPCPeer) async
+        -> RPCPeer.Reply
+    {
         switch method {
         case "item/tool/call":
             guard parameters["namespace"] == nil, let name = parameters["tool"]?.text else { return .refused }
@@ -90,9 +92,13 @@ struct Codex: AgentDriver {
             }
             return .result(.object(["success": .bool(!answer.isError), "contentItems": .array(content)]))
         case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
+            peer.reportViolation("it asked for a tool of its own")
             return .result(.object(["decision": .string("decline")]))
         case "mcpServer/elicitation/request":
             return .result(.object(["action": .string("decline"), "content": .null]))
+        case "item/permissions/requestApproval", "execCommandApproval", "applyPatchApproval":
+            peer.reportViolation("it asked for a tool of its own")
+            return .refused
         default: return .refused
         }
     }
@@ -135,7 +141,7 @@ private final class CodexSession: AgentSession {
             case .violation(let detail): throw Problem.untrusted(.codex, detail)
             case .answer(id: turn, .failure(let error)): throw error
             case .answer: break
-            case .note("item/started", let note):
+            case .note("item/started", let note), .note("item/completed", let note):
                 guard Self.harmless.contains(note["item"]?["type"]?.text ?? "") else {
                     throw Problem.untrusted(.codex, "it used a tool of its own")
                 }

@@ -35,7 +35,7 @@ import Testing
 }
 
 @Test func everyProviderHasARoute() throws {
-    let models = LiveModels { _ in nil }
+    let models = LiveModels { _, _ in nil }
     for provider in ModelProvider.all {
         let address = URL(string: "http://localhost:1/v1")
         switch try models.route(for: ModelChoice(provider: provider.id, address: address)) {
