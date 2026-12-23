@@ -61,6 +61,7 @@ targets:
         GENERATE_INFOPLIST_FILE: true
         INFOPLIST_FILE: App/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Gallium
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         # Public half of the update key, see docs/release.md. While it is empty the app has no updates.
         SPARKLE_PUBLIC_ED_KEY: ""
