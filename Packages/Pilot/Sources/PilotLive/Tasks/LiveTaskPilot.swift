@@ -70,8 +70,9 @@ public final class LiveTaskPilot: TaskPilot {
         _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         AsyncThrowingStream { continuation in
-            let run = Run(caution: caution, request: Self.words(ofUserIn: turn), grace: grace) { isPaused in
+            let run = Run(caution: caution, request: Self.words(ofUserIn: turn), grace: grace) { [pointer] isPaused in
                 continuation.yield(isPaused ? .paused : .resumed)
+                Task { await pointer.think(!isPaused) }
             }
             let tools = RunToolbox(core: core, run: run, isWatched: watch.add(run)) { continuation.yield($0) }
             Task { await tools.work() }

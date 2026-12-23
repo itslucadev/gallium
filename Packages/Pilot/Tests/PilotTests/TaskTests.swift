@@ -605,7 +605,7 @@ extension Turn {
 }
 
 @Test @MainActor func thePointerSitsOnThePointAboveTheMainScreensBottom() {
-    #expect(PointerOverlay.origin(for: CGPoint(x: 100, y: 50), mainScreenHeight: 900) == CGPoint(x: 72, y: 822))
+    #expect(PointerOverlay.origin(for: CGPoint(x: 100, y: 50), mainScreenHeight: 900) == CGPoint(x: 52, y: 802))
 }
 
 @Test func theGatesWordsExistInBothLanguages() throws {

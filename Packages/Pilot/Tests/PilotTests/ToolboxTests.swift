@@ -61,6 +61,19 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(await tools.act { _ in .click(.point(CGPoint(x: 9999, y: 1)), .single) }.outcome == .failed)
     }
 
+    @Test func thePointerThinksBetweenActionsAndRestsWhileTheUserDecides() async {
+        let mac = FakeMac().add("next", button("Next")).add("send", button("Send"))
+        let user = TestUser { _ in
+            #expect(mac[\.thoughts].last == false)
+            return true
+        }
+        let tools = LiveTaskPilot(mac, user: user).tools
+        #expect(await tools.click("Next").outcome == .done)
+        #expect(mac[\.thoughts] == [false, true])
+        #expect(await tools.click("Send").outcome == .done)
+        #expect(mac[\.thoughts] == [false, true, false, true, false, true])
+    }
+
     @Test func pressesNoKeyWhileTheUserTypesToGallium() async {
         let mac = FakeMac().add("a", field("Title"))
         mac.setFocus("a")

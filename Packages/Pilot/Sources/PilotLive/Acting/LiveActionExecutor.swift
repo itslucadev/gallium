@@ -45,6 +45,15 @@ struct LiveActionExecutor: ActionExecutor {
     }
 
     func perform(_ approved: ApprovedCall, _ action: Action, in state: ScreenState, run: Run) async throws {
+        await pointer.think(false)
+        do { try await carryOut(approved, action, in: state, run: run) } catch {
+            await pointer.think(!run.isStopped)
+            throw error
+        }
+        await pointer.think(true)
+    }
+
+    private func carryOut(_ approved: ApprovedCall, _ action: Action, in state: ScreenState, run: Run) async throws {
         try await run.checkpoint()
         switch approved.call {
         case .look, .ask: return
@@ -112,6 +121,7 @@ struct LiveActionExecutor: ActionExecutor {
         guard !run.isStopped else { throw CancellationError() }
         input.post(.click(kind == .right ? .right : .left, point, count: kind == .double ? 2 : 1))
         input.post(.movePointer(before))
+        await pointer.press()
     }
 
     /// The target as it is now, found the same way as before.

@@ -26,6 +26,8 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var openedURLs: [URL] = []
         var isSecure = false
         var hasOwnKeyboard = false
+        /// Whether the pointer showed that the model thinks.
+        var thoughts: [Bool] = []
         var isTrusted = true
         var mayCapture = true
         var canWatch = true
@@ -189,6 +191,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
 
     func show(at point: CGPoint) async { self[\.onPointer](self) }
     func press() async {}
+    func think(_ isThinking: Bool) async { change { $0.thoughts.append(isThinking) } }
     func hide() async {}
 }
 

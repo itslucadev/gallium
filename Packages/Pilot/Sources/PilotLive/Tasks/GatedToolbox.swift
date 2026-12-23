@@ -74,7 +74,7 @@ final class GatedToolbox: Sendable {
                 run.visit(screen)
                 return Outcome(effect: .none, text: "", screen: screen)
             case .ask(let question):
-                let answer = await run.wait(atMost: limits.question, forUser: true) { [contact] in
+                let answer = await waitForUser(in: run, atMost: limits.question) { [contact] in
                     await contact.ask(question)
                 }
                 try await run.checkpoint()
@@ -131,7 +131,7 @@ final class GatedToolbox: Sendable {
             guard !run.wasRefused([question]) else { return Self.refused }
             hasWaited = true
             let isAgreed =
-                await run.wait(atMost: limits.confirmation, forUser: true) { [contact] in
+                await waitForUser(in: run, atMost: limits.confirmation) { [contact] in
                     await contact.confirm(confirmation)
                 } ?? false
             try await run.checkpoint()
@@ -322,10 +322,20 @@ final class GatedToolbox: Sendable {
         )
     }
 
+    /// The pointer rests meanwhile: it is the user's turn.
+    private func waitForUser<T: Sendable>(
+        in run: Run, atMost limit: Duration, _ operation: @escaping @Sendable () async -> T?
+    ) async -> T? {
+        await executor.pointer.think(false)
+        let answer = await run.wait(atMost: limit, forUser: true, operation)
+        await executor.pointer.think(!run.isStopped)
+        return answer
+    }
+
     /// Waits until the user has signed in: told by an answer, or seen by the password field being gone.
     private func handOver(in run: Run, state: ScreenState) async -> Outcome {
         let canSeeLogin = asksForSecret(state)
-        let isSignedIn = await run.wait(atMost: limits.login, forUser: true) { [contact, limits] () -> Bool? in
+        let isSignedIn = await waitForUser(in: run, atMost: limits.login) { [contact, limits] () -> Bool? in
             // Not a task group: the question may stay open although the login is done.
             let (answers, continuation) = AsyncStream<Bool>.makeStream()
             let question = Task { continuation.yield(await contact.ask(Words.handOver) != nil) }
