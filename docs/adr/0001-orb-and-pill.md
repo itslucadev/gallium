@@ -2,7 +2,7 @@
 
 - Status: **proposed** (Lucas has not picked yet; recommendation: variant C)
 - Date: 23 Dec 2026
-- Changed 23 Dec 2026: the pill has no text input, and at rest only the orb is shown. The switches appear left and right of it on hover or click. This replaces "Order" and "Status collapse" below.
+- Changed 23 Dec 2026: at rest only the orb is shown, without glass behind it. The switches appear left and right on hover, a text field on click. This replaces "Order" and "Status collapse" below.
 - Ticket: GAL-3 (prototype P1). Blocks GAL-7.
 - Changes to the founding decisions: none. It refines "Orb" and the pill in `docs/plans/v0.1.md` S1.
 

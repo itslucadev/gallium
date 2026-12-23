@@ -100,12 +100,11 @@ struct RoundButtonStyle: ButtonStyle {
         let isSolid: Bool
         let configuration: Configuration
         @State private var isHovered = false
-        @Environment(\.colorScheme) private var scheme
         @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
         var body: some View {
             configuration.label
-                .foregroundStyle(isSolid ? (scheme == .dark ? .black : .white) : Color.primary.opacity(0.78))
+                .foregroundStyle(isSolid ? .adaptive(light: 1, dark: 0) : Color.primary.opacity(0.78))
                 .frame(width: size, height: size)
                 .background(disc, in: .circle)
                 .contentShape(.circle)
@@ -116,7 +115,7 @@ struct RoundButtonStyle: ButtonStyle {
         }
 
         private var disc: Color {
-            if isSolid { return Color(white: scheme == .dark ? (isHovered ? 1 : 0.94) : (isHovered ? 0.22 : 0.13)) }
+            if isSolid { return .adaptive(light: isHovered ? 0.22 : 0.13, dark: isHovered ? 1 : 0.94) }
             return .primary.opacity(configuration.isPressed ? 0.16 : isHovered ? 0.09 : 0)
         }
     }

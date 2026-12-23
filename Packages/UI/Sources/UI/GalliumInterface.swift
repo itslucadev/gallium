@@ -79,7 +79,7 @@ public final class GalliumInterface {
         escape.start()
         permissions.watch()
         Task { await setup.findAgents() }
-        let pill = PillPanelController { Overlay(interface: self) }
+        let pill = PillPanelController { Overlay(interface: self, keyboard: $0) }
         pill.show()
         self.pill = pill
         if !skipsOnboarding, !setup.choices.isOnboardingFinished { openOnboarding() }
@@ -167,15 +167,21 @@ private final class InterfaceWindow: NSWindow {
 /// Pill and cards.
 private struct Overlay: View {
     let interface: GalliumInterface
+    let keyboard: PillKeyboard
+    /// Light or dark like what lies behind the orb, whatever the user chose for the Mac.
+    @State private var backdrop: ColorScheme?
+    @Environment(\.colorScheme) private var system
 
     var body: some View {
         VStack(spacing: Space.small) {
-            PillView(model: interface.session)
+            PillView(model: interface.session, keyboard: keyboard)
             CardStack(
                 model: interface.session, permissions: interface.permissions,
                 confirmationKeys: interface.hotkeys.canAgree ? HotkeyCenter.agree.displayName : nil,
                 talkKeys: interface.hotkeys.name(of: .talk),
                 actions: interface.actions)
         }
+        .environment(\.colorScheme, backdrop ?? system)
+        .background(alignment: .top) { BackdropProbe { backdrop = $0 } }
     }
 }

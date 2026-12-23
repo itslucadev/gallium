@@ -2925,6 +2925,23 @@
         }
       }
     },
+    "pill.input" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage an Gallium"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request to Gallium"
+          }
+        }
+      }
+    },
     "pill.listenAnyway" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2938,6 +2955,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Listen during this call"
+          }
+        }
+      }
+    },
+    "pill.prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was soll ich tun?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What should I do?"
           }
         }
       }
@@ -3006,6 +3040,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stop (Esc twice)"
+          }
+        }
+      }
+    },
+    "pill.type" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klicken zum Tippen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Click to type"
           }
         }
       }
@@ -3282,19 +3333,19 @@
         }
       }
     },
-    "question.hint %@" : {
+    "question.hint" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sprich deine Antwort, oder halte die Sprechtaste (%@)."
+            "value" : "Sprich deine Antwort, oder klick auf den Orb und tippe sie."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Say your answer, or hold the talk key (%@)."
+            "value" : "Say your answer, or click the orb and type it."
           }
         }
       }
@@ -3305,30 +3356,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Antwort hat nicht gezählt, weil die Stimme nicht sicher war. Halte die Sprechtaste (%@) und sag sie noch einmal."
+            "value" : "Diese Antwort hat nicht gezählt, weil die Stimme nicht sicher war. Halte die Sprechtaste (%@), oder klick auf den Orb und tippe sie."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That answer did not count, because the voice was not certain. Hold the talk key (%@) and say it again."
-          }
-        }
-      }
-    },
-    "question.micOff" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Mikrofon ist aus. Schalte es zum Antworten ein: Fahr mit der Maus über den Orb."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The microphone is off. Turn it on to answer: move the pointer over the orb."
+            "value" : "That answer did not count, because the voice was not certain. Hold the talk key (%@), or click the orb and type it."
           }
         }
       }

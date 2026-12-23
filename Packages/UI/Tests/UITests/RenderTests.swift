@@ -83,6 +83,10 @@ struct RenderTests {
                 PillView(model: SessionModel(picture: snapshot))
                 PillView(model: SessionModel(picture: snapshot), isOpen: true)
             }
+            PillView(model: SessionModel(picture: SessionSnapshot(hearing: .ready)), isTyping: true)
+            PillView(
+                model: SessionModel(picture: SessionSnapshot(state: .working, hearing: .ready)), isOpen: true,
+                isTyping: true)
         }
         .padding(20)
     }

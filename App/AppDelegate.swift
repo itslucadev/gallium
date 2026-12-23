@@ -13,9 +13,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let composition: Composition
     private let skipsOnboarding: Bool
-    #if DEBUG
-        private var testRequests: TestRequests?
-    #endif
     private var signals: [any DispatchSourceSignal] = []
 
     override init() {
@@ -29,10 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 skipsOnboarding = test.skipsOnboarding
             }
         #endif
-        let isTestRun = parts != nil
-        let updates = !isTestRun ? Updates() : nil
+        let updates = parts == nil ? Updates() : nil
         self.updates = updates
-        loginItem = !isTestRun ? LoginItem() : nil
+        loginItem = parts == nil ? LoginItem() : nil
         self.skipsOnboarding = skipsOnboarding
         composition = Composition(
             parts ?? .live(contact: contact, latency: latency), contact: contact, latency: latency)
@@ -46,9 +42,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             })
         super.init()
-        #if DEBUG
-            if isTestRun { testRequests = TestRequests(session: interface.session) }
-        #endif
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

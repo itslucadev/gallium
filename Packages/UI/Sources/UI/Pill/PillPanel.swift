@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The window of pill and cards: above everything, on every space and over full-screen apps, and never active. It
-/// takes the keyboard only for selecting text in a card.
+/// takes the keyboard only while the user types into it.
 final class PillPanel: NSPanel {
     init() {
         super.init(
@@ -33,6 +33,12 @@ private final class PillHost<Content: View>: NSHostingView<Content> {
     override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
 }
 
+/// Takes the keyboard from the app in front and gives it back.
+struct PillKeyboard {
+    var take: @MainActor () -> Void = {}
+    var release: @MainActor () -> Void = {}
+}
+
 @MainActor
 final class PillPanelController {
     /// Space around the glass for its shadow.
@@ -43,16 +49,19 @@ final class PillPanelController {
     private var shrinking: Task<Void, Never>?
     private var observers: [any NSObjectProtocol] = []
 
-    init(@ViewBuilder content: () -> some View) {
-        let root = content()
-            .padding(Self.margin)
-            .fixedSize()
-            .onGeometryChange(for: CGSize.self) {
-                $0.size
-            } action: { [weak self] in
-                self?.fit($0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    init(@ViewBuilder content: (PillKeyboard) -> some View) {
+        let root = content(
+            PillKeyboard(
+                take: { [weak self] in self?.panel.makeKey() }, release: { [weak self] in self?.releaseKeyboard() })
+        )
+        .padding(Self.margin)
+        .fixedSize()
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: { [weak self] in
+            self?.fit($0)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         let host = PillHost(rootView: root)
         host.sizingOptions = []
         panel.contentView = host
@@ -69,6 +78,15 @@ final class PillPanelController {
     }
 
     func show() { panel.orderFrontRegardless() }
+
+    /// Gives the keyboard back to the app in front. Gallium types there next, so this must not wait for a click.
+    private func releaseKeyboard() {
+        guard panel.isKeyWindow else { return }
+        panel.makeFirstResponder(nil)
+        // The system hands the keyboard on only when the window that has it goes away.
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
+    }
 
     /// Grows at once and shrinks after the animation, so that nothing is ever cut off.
     private func fit(_ size: CGSize) {

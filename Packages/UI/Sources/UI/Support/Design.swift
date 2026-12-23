@@ -35,6 +35,16 @@ extension Color {
         })
 }
 
+extension Color {
+    /// Its color in light and in dark surroundings, also on glass that changed by itself.
+    static func adaptive(light: Double, dark: Double) -> Color {
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                NSColor(white: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light, alpha: 1)
+            })
+    }
+}
+
 extension Animation {
     /// Things that move or change size.
     static let move = Animation.spring(response: 0.38, dampingFraction: 0.9)
@@ -45,6 +55,8 @@ extension Animation {
 /// Liquid Glass, or a solid fill if the user reduced transparency.
 struct GlassSurface<S: InsettableShape>: ViewModifier {
     let shape: S
+    /// Small glass turns light or dark by itself. What lies on it follows only if it is part of the glass.
+    var isSmall = false
     @Environment(\.accessibilityReduceTransparency) private var reducesTransparency
     @Environment(\.colorScheme) private var scheme
 
@@ -53,6 +65,8 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
             content
                 .background(Color(white: scheme == .dark ? 0.13 : 0.97), in: shape)
                 .overlay { shape.strokeBorder(.primary.opacity(0.28), lineWidth: 1).allowsHitTesting(false) }
+        } else if isSmall {
+            content.glassEffect(.regular, in: shape)
         } else {
             // As a background, so that text on it stays sharp while the glass changes its form.
             content.background { Color.clear.glassEffect(.regular, in: shape) }
@@ -62,6 +76,12 @@ struct GlassSurface<S: InsettableShape>: ViewModifier {
 
 extension View {
     func glass(_ shape: some InsettableShape) -> some View { modifier(GlassSurface(shape: shape)) }
+
+    /// For content no taller than the pill. Its colors must come from the appearance, not from `colorScheme`, which
+    /// does not change with the glass.
+    func smallGlass(_ shape: some InsettableShape) -> some View {
+        modifier(GlassSurface(shape: shape, isSmall: true))
+    }
 
     /// A quiet surface for a group of rows inside a window.
     func group() -> some View {

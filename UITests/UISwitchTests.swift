@@ -29,8 +29,7 @@ final class UISwitchTests: XCTestCase {
     }
 
     func testTheSwitchesAppearOnlyUnderThePointer() {
-        let microphone = element("pill.microphone")
-        open("pill.microphone")
+        let microphone = open("pill.microphone")
         element("pill.orb").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .withOffset(CGVector(dx: 0, dy: 300)).hover()
         XCTAssertTrue(microphone.waitForNonExistence(timeout: 5))
@@ -76,5 +75,23 @@ final class UISwitchTests: XCTestCase {
         waitFor(before == "On" ? "Off" : "On", of: "pill.voice")
         finder.typeKey("v", modifierFlags: [.control, .option])
         waitFor(before, of: "pill.voice")
+    }
+
+    /// Gallium types into the app in front, so the pill must give the keyboard back as soon as a request is sent.
+    func testTheKeyboardGoesBackAfterARequest() {
+        let editor = XCUIApplication(bundleIdentifier: "com.apple.TextEdit")
+        editor.launch()
+        editor.typeKey("n", modifierFlags: .command)
+        let orb = element("pill.orb")
+        XCTAssertTrue(orb.waitForExistence(timeout: 10))
+        orb.click()
+        let input = element("pill.input")
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.typeText("Hello\r")
+        XCTAssertEqual(editor.state, .runningForeground)
+        editor.typeText("still here")
+        let text = editor.textViews.firstMatch
+        XCTAssertTrue((text.value as? String ?? "").contains("still here"))
+        editor.terminate()
     }
 }

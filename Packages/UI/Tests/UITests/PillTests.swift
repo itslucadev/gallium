@@ -61,6 +61,13 @@ struct PillTests {
         #expect(isShown(SessionSnapshot(state: .listening, question: "Which one?")))
     }
 
+    @Test func theButtonSendsAsSoonAsThereIsText() {
+        let working = SessionSnapshot(state: .working)
+        #expect(PillAction(working, hasDraft: false) == .stop)
+        #expect(PillAction(working, hasDraft: true) == .send)
+        #expect(PillAction(SessionSnapshot(hearing: .ready), hasDraft: false) == nil)
+    }
+
     @Test func aCallIsNamedOnlyUnderThePointer() {
         let call = SessionSnapshot(state: .paused, hearing: .ready, pauses: [.call])
         #expect(!isShown(call))

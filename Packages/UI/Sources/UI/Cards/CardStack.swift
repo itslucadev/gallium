@@ -27,8 +27,7 @@ struct CardStack: View {
                 .transition(entrance)
             } else if let question = snapshot.question {
                 QuestionCard(
-                    question: question, wasAnswerIgnored: snapshot.wasAnswerIgnored, talkKeys: talkKeys,
-                    isMicOff: snapshot.switches.micOff
+                    question: question, wasAnswerIgnored: snapshot.wasAnswerIgnored, talkKeys: talkKeys
                 )
                 .transition(entrance)
             } else {
@@ -142,12 +141,11 @@ struct AnswerCard: View {
     }
 }
 
-/// Gallium needs one detail. The answer is spoken.
+/// Gallium needs one detail. The answer is spoken, or typed after a click on the orb.
 struct QuestionCard: View {
     let question: String
     let wasAnswerIgnored: Bool
     let talkKeys: String
-    let isMicOff: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -158,7 +156,7 @@ struct QuestionCard: View {
                     .foregroundStyle(Color.amberInk)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(ui: isMicOff ? "question.micOff" : "question.hint \(talkKeys)").font(.system(size: 12))
+                Text(ui: "question.hint").font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }
         }
