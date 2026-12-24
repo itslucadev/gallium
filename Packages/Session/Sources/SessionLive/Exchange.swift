@@ -28,6 +28,8 @@ struct Exchange: Sendable, Equatable {
     /// Actions, questions and replies, in short.
     var steps: [String] = []
     var ending = Ending.running
+    /// The checklist as the user last saw it.
+    var plan: [PlanStep] = []
     /// Set if the user spoke over the answer: the part they heard.
     var heard: String?
 }
@@ -84,6 +86,9 @@ struct Conversation: Sendable {
                 messages.append(Self.user(exchange.request.limited(rules.maxAnswerLength), notes: notes))
                 if !exchange.answer.isBlank {
                     messages.append(Message(.assistant, exchange.answer.limited(rules.maxAnswerLength).withoutMarker))
+                } else if exchange.ending == .finished(.done) {
+                    // Otherwise the next request would follow right after this one and both would look open.
+                    messages.append(Message(.assistant, Prompts.silentEnd))
                 }
                 notes = []
             }
@@ -135,6 +140,10 @@ extension Exchange {
         if !reachedMainModel, !answer.isBlank {
             parts.append("Gallium told the user: \(answer.untrusted(rules.maxAnswerLength))")
         }
+        if plan.contains(where: { !$0.isDone }) {
+            let steps = plan.map { "\($0.isDone ? "done" : "open"): \($0.text)" }.joined(separator: "\n")
+            parts.append("The plan the user saw last: \(steps.untrusted(rules.maxAnswerLength))")
+        }
         if let heard {
             parts.append(
                 heard.isBlank
@@ -155,12 +164,17 @@ extension ToolCall {
         return switch self {
         case .look: "look"
         case .openApp(let app): "open_app \(app.untrusted(maxLength))"
+        case .quitApp(let app): "quit_app \(app.untrusted(maxLength))"
         case .openURL(let url): "open_url \(url.absoluteString.untrusted(maxLength))"
         case .click(let target, let kind): "\(kind.rawValue) click\(at(target))"
         case .type(let text, let target): "type \(text.untrusted(maxLength))\(at(target))"
         case .press(let keys): "press \(keys.untrusted(maxLength))"
         case .scroll(let direction, let target): "scroll \(direction.rawValue)\(at(target))"
         case .ask(let question): "ask \(question.untrusted(maxLength))"
+        case .plan(let steps):
+            "plan "
+                + steps.map { "\($0.isDone ? "done" : "open"): \($0.text)" }.joined(separator: ", ").untrusted(
+                    maxLength)
         }
     }
 }

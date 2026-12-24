@@ -116,9 +116,11 @@ private let area = element("AXTextArea", "Note")
         (
             .close,
             [
-                "Close", "Quit", "Quit Safari", "Exit", "Log out", "Sign out", "Shut Down…", "Restart", "Don't Save",
-                "Don’t Save", "Force Quit", "Beenden", "Schließen", "Schliessen", "Abmelden", "Ausschalten", "Neustart",
-                "Nicht sichern", "Nicht speichern", "End call", "Auflegen", "✕", "×",
+                "Close account", "Close all", "Quit and keep windows", "Quit without saving", "Exit", "Log out",
+                "Sign out", "Shut Down…", "Restart", "Don't Save",
+                "Don’t Save", "Force Quit", "Sofort beenden", "Anruf beenden", "Konto schließen", "Abmelden",
+                "Ausschalten", "Neustart",
+                "Nicht sichern", "Nicht speichern", "End call", "Auflegen",
             ]
         ),
         (
@@ -223,8 +225,25 @@ private let area = element("AXTextArea", "Note")
         #expect(Expected(click(element("AXButton", "Senden"), in: state(app: "com.apple.mail"))) == .ask(.send))
     }
 
-    @Test func closeButtonOfAWindowAsks() {
-        #expect(Expected(click(element("AXButton", "", subrole: "AXCloseButton"))) == .ask(.close))
+    /// Whatever is not saved makes the app ask, and "Don't Save" needs a yes.
+    @Test func closingAndQuittingNeedNoYes() {
+        #expect(click(element("AXButton", "", subrole: "AXCloseButton")) == .allow)
+        for label in [
+            "Close", "Close Window", "Close Tab", "Quit", "Quit Safari", "Quit Google Chrome", "Schließen",
+            "Schliessen",
+            "Fenster schließen", "Tab schließen", "Beenden", "Safari beenden", "Visual Studio Code beenden", "✕", "×",
+        ] {
+            for role in ["AXButton", "AXMenuItem"] {
+                #expect(click(element(role, label)) == .allow, "\(role) \(label)")
+            }
+        }
+        let gate = RuleGate()
+        var close = Action(.click(.element("x"), .single))
+        close.target = element("AXMenuItem", "Close Tab")
+        #expect(gate.isHarmlessStep(close, in: state()))
+        // A page can put any name on anything, so the judge still looks at it.
+        close.target = element("AXButton", "Close", web: true)
+        #expect(!gate.isHarmlessStep(close, in: state()))
         #expect(click(element("AXButton", "Minimize", subrole: "AXMinimizeButton")) == .allow)
     }
 
@@ -544,7 +563,7 @@ private let area = element("AXTextArea", "Note")
 
 @Suite struct KeyRules {
     @Test(arguments: [
-        ("cmd+q", "ask close"), ("cmd+w", "ask close"), ("cmd+shift+w", "ask close"), ("cmd+opt+w", "ask close"),
+        ("cmd+q", "allow"), ("cmd+w", "allow"), ("cmd+shift+w", "ask close"), ("cmd+opt+w", "ask close"),
         ("cmd+shift+q", "ask close"), ("cmd+ctrl+q", "ask close"), ("cmd+opt+esc", "ask close"),
         ("cmd+return", "ask send"),
         ("ctrl+enter", "ask send"), ("cmd+delete", "ask delete"), ("cmd+shift+delete", "ask delete"),

@@ -24,6 +24,7 @@ struct Action: Sendable {
 
 /// The offline rules. They use nothing but code: no setting, model reply or text on the screen can switch them off.
 /// Whatever they do not understand needs a yes.
+/// Who gives the yes depends on the `ConfirmationMode`: the user now, or their order or choice before.
 struct RuleGate: SafetyGate {
     /// Judges with the little a plain view knows, so more ends in a question than with a full state.
     func verdict(for call: ToolCall, on screen: ScreenView) async -> Verdict {
@@ -67,21 +68,29 @@ struct RuleGate: SafetyGate {
     /// Looking around, moving about and filling in fields stay free.
     func isHarmlessStep(_ action: Action, in state: ScreenState) -> Bool {
         switch action.call {
-        case .look, .ask, .scroll, .openApp, .type: true
+        case .look, .ask, .plan, .scroll, .openApp, .type: true
+        case .quitApp: onlyCloses(action, in: state)
         case .openURL: false
         case .click:
-            action.hit == nil
-                && action.target.map {
-                    $0.isTextEntry || !$0.isWeb && Judge.structure.contains($0.role) || $0.role == "AXMenuBarItem"
-                        || $0.role == "AXPopUpButton"
-                } == true
+            onlyCloses(action, in: state)
+                || action.hit == nil
+                    && action.target.map {
+                        $0.isTextEntry || !$0.isWeb && Judge.structure.contains($0.role) || $0.role == "AXMenuBarItem"
+                            || $0.role == "AXPopUpButton"
+                    } == true
         case .press:
             if case .named(let key)? = action.keys?.key {
                 ![.return, .space, .delete, .forwardDelete].contains(key)
             } else {
-                false
+                onlyCloses(action, in: state)
             }
         }
+    }
+
+    /// Whether this just quits an app or closes a window or tab. Nothing is lost by that: what is not saved makes the
+    /// app ask, and that answer needs a yes.
+    func onlyCloses(_ action: Action, in state: ScreenState) -> Bool {
+        Judge(action: action, state: state).onlyCloses
     }
 }
 
@@ -95,8 +104,9 @@ private struct Judge {
     var objections: [Verdict] {
         let own: [Verdict] =
             switch action.call {
-            case .look, .ask, .scroll: []
+            case .look, .ask, .plan, .scroll: []
             case .openApp(let name): open(name)
+            case .quitApp(let name): quit(name)
             case .openURL(let url): open(url)
             case .click(_, let kind): click(kind)
             case .type(let text, _): type(text)
@@ -147,6 +157,39 @@ private struct Judge {
 
     private func confirm(_ kind: Confirmation.Kind, _ target: String, app: String? = nil) -> Verdict {
         .confirm(Confirmation(kind: kind, target: ElementReader.clean(target, limit: 1800), app: app ?? frontApp))
+    }
+
+    // MARK: Closing
+
+    /// Command lines would end what runs in them, perhaps without asking.
+    func quit(_ name: String) -> [Verdict] {
+        guard let app = action.app else { return [] }
+        let isCommandLine =
+            app.traits.contains(.runsCommands) || KnownApps.contains(KnownApps.commandLines, app.bundleIdentifier)
+        return isCommandLine ? [confirm(.close, app.names.first ?? name, app: app.bundleIdentifier)] : []
+    }
+
+    var onlyCloses: Bool {
+        guard objections.isEmpty else { return false }
+        switch action.call {
+        case .quitApp: return true
+        case .click(_, .single):
+            // A page can put any name on anything.
+            return action.target.map { target in
+                target.subrole == "AXCloseButton"
+                    || !target.isWeb && !target.isTextEntry && RiskWords.onlyCloses(target.label)
+            } == true
+        case .press: return isClosing
+        default: return false
+        }
+    }
+
+    /// Exactly the shortcuts for closing a window or tab and for quitting. With more modifiers they do more.
+    private var isClosing: Bool {
+        guard let keys = action.keys, keys.modifiers == .command, case .character(let key) = keys.key else {
+            return false
+        }
+        return key == "q" || key == "w"
     }
 
     // MARK: Opening
@@ -221,7 +264,7 @@ private struct Judge {
         if mayOpenAddress(target) {
             found += unopenedAddresses.flatMap(enterAddress) + (isInFileName ? enterAddressField() : [])
         }
-        if isCloseButton { found.append(confirm(.close, name, app: target.app)) }
+        if isCloseButton { return found }
         // The other rules are about controls. This only puts the cursor there.
         if target.isTextEntry { return found }
 
@@ -246,7 +289,7 @@ private struct Judge {
             && RiskWords.startsReply(target.label)
         // A long row is content, such as a line of a list of mails.
         if !isStructure || target.label.split(separator: " ").count <= 4,
-            let kind = Self.worst(texts.compactMap(RiskWords.kind).filter { !isReply || $0 != .send })
+            let kind = Self.worst(texts.compactMap(RiskWords.kindBeyondClosing).filter { !isReply || $0 != .send })
         {
             return kind
         }
@@ -551,11 +594,11 @@ private struct Judge {
     private func keepsEditing(_ field: ElementFacts) -> Bool {
         let isSameField = action.target?.ref != nil && action.target?.ref == field.ref
         switch action.call {
-        case .look, .ask, .scroll: return true
+        case .look, .ask, .plan, .scroll: return true
         // Line breaks and tabs in the text are judged as keys.
         case .type(_, let target): return target == nil || isSameField
         case .click: return isSameField
-        case .openApp, .openURL: return false
+        case .openApp, .openURL, .quitApp: return false
         case .press:
             // Unknown keys are not pressed.
             guard let keys = action.keys else { return true }
@@ -625,7 +668,9 @@ private struct Judge {
         let name = title.map { "\(keys.symbols) (\($0))" } ?? keys.symbols
         if let title {
             if RiskWords.namesCommandLine(title) { found.append(.deny(.dangerousCommand)) }
-            if !RiskWords.isPaste(title), let kind = RiskWords.kind(in: title) { found.append(confirm(kind, name)) }
+            if !RiskWords.isPaste(title), let kind = RiskWords.kindBeyondClosing(in: title) {
+                found.append(confirm(kind, name))
+            }
         }
         switch keys.key {
         case .named(let key): found += press(key, keys.modifiers, name: name)
@@ -754,6 +799,7 @@ private struct Judge {
         let hasCommand = modifiers.contains(.command)
         var found: [Verdict] = []
         var isKnown = isKnown
+        if isClosing { return found }
         if hasCommand, key == "q" || key == "w" { found.append(confirm(.close, name)) }
         if key == "d", modifiers == [.command, .shift], isIn(KnownApps.mail) { found.append(confirm(.send, name)) }
         if key == "v", hasCommand {

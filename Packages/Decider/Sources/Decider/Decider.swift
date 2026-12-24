@@ -43,9 +43,19 @@ public protocol DecisionModel: Sendable {
         -> Judgement<Bool>
     /// Is the action irreversible, and of which kind? Nil means harmless.
     func risk(of call: ToolCall, on screen: ScreenView) async throws -> Judgement<Confirmation.Kind?>
+    /// Did the user clearly order this step and its consequence with `request`?
+    func isOrdered(_ call: ToolCall, _ kind: Confirmation.Kind, by request: String, on screen: ScreenView) async throws
+        -> Judgement<Bool>
 }
 
 extension DecisionModel {
+    /// Without a judgement nothing counts as ordered.
+    public func isOrdered(
+        _ call: ToolCall, _ kind: Confirmation.Kind, by request: String, on screen: ScreenView
+    ) async throws -> Judgement<Bool> {
+        Judgement(false, confidence: 0)
+    }
+
     public func prepare() async {}
 
     public func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision {

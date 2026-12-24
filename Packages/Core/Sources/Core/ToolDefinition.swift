@@ -13,6 +13,9 @@ public struct ToolDefinition: Sendable, Equatable {
         .init("look", "See the screen: a screenshot and the controls of the front app with their ids.", [:]),
         .init("open_app", "Open an app or bring it to the front.", ["app": text("Name or bundle identifier")], ["app"]),
         .init(
+            "quit_app", "Quit an app. It asks by itself about unsaved changes.",
+            ["app": text("Name or bundle identifier")], ["app"]),
+        .init(
             "open_url", "Open a web address in the default browser.", ["url": text("http or https address")], ["url"]),
         .init(
             "click", "Click a control. Prefer element over x and y.",
@@ -25,7 +28,27 @@ public struct ToolDefinition: Sendable, Equatable {
             "scroll", "Scroll at a control, or in the front window.",
             target.merging(["direction": choice(ScrollDirection.self)]) { $1 }, ["direction"]),
         .init("ask", "Ask the user one short question.", ["question": text("The question")], ["question"]),
+        .init(
+            "plan",
+            "Show the user your plan as a checklist, or tick off steps. Always send all steps, in the same words.",
+            [
+                "steps": .object([
+                    "type": .string("array"), "minItems": .number(1), "maxItems": .number(Double(maxPlanSteps)),
+                    "items": .object([
+                        "type": .string("object"),
+                        "properties": .object([
+                            "text": text("A few words, in the language of the user"),
+                            "done": .object(["type": .string("boolean")]),
+                        ]),
+                        "required": .array([.string("text"), .string("done")]),
+                        "additionalProperties": .bool(false),
+                    ]),
+                ])
+            ], ["steps"]),
     ]
+
+    /// More would be no overview.
+    static let maxPlanSteps = 15
 
     private init(
         _ name: String, _ description: String, _ properties: [String: JSONValue], _ required: [String] = []
@@ -70,6 +93,7 @@ extension ToolCall {
         switch request.name {
         case "look": self = .look
         case "open_app": self = .openApp(try arguments.text("app"))
+        case "quit_app": self = .quitApp(try arguments.text("app"))
         case "open_url":
             guard let url = URL(string: try arguments.text("url")), let host = url.host(), !host.isEmpty,
                 ["http", "https"].contains(url.scheme?.lowercased())
@@ -88,6 +112,7 @@ extension ToolCall {
             }
             self = .scroll(direction, at: try arguments.target())
         case "ask": self = .ask(try arguments.text("question"))
+        case "plan": self = .plan(try arguments.steps())
         default: throw MalformedToolRequest(reason: "unknown tool")
         }
     }
@@ -121,6 +146,21 @@ private struct Arguments {
             throw MalformedToolRequest(reason: "\(name) has an unknown value")
         }
         return value
+    }
+
+    func steps() throws(MalformedToolRequest) -> [PlanStep] {
+        guard case .array(let items)? = values["steps"], (1...ToolDefinition.maxPlanSteps).contains(items.count) else {
+            throw MalformedToolRequest(reason: "steps must be a list of 1 to \(ToolDefinition.maxPlanSteps)")
+        }
+        var steps: [PlanStep] = []
+        for item in items {
+            guard case .object(let step) = item, Set(step.keys) == ["text", "done"],
+                case .string(let text)? = step["text"],
+                !text.allSatisfy(\.isWhitespace), case .bool(let isDone)? = step["done"]
+            else { throw MalformedToolRequest(reason: "every step needs a text and done") }
+            steps.append(PlanStep(text, isDone: isDone))
+        }
+        return steps
     }
 
     func target() throws(MalformedToolRequest) -> ScreenTarget? {

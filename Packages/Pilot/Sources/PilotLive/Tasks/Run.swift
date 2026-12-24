@@ -22,16 +22,20 @@ final class Run: Sendable {
     let caution: Caution
     /// One direct action instead of a task.
     let isSingleCall: Bool
+    /// What the user said last, in their own words.
+    let order: String
     private let state: Mutex<State>
     private let onPause: @Sendable (Bool) -> Void
     /// The mouse still moves right after the user pressed a button for Gallium.
     private let grace: Duration
 
     init(
-        caution: Caution = .standard, request: String = "", isSingleCall: Bool = false, grace: Duration = .seconds(1),
+        caution: Caution = .standard, request: String = "", order: String = "", isSingleCall: Bool = false,
+        grace: Duration = .seconds(1),
         onPause: @escaping @Sendable (Bool) -> Void = { _ in }
     ) {
         self.isSingleCall = isSingleCall
+        self.order = order
         self.caution = caution
         self.grace = grace
         self.onPause = onPause

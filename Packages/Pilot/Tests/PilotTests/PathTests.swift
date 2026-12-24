@@ -292,7 +292,7 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
     @Test func thereAreNoOtherPaths() {
         func isJudged(_ call: ToolCall) -> Bool {
             switch call {
-            case .look, .openApp, .openURL, .type, .press, .scroll, .ask: true
+            case .look, .openApp, .openURL, .quitApp, .plan, .type, .press, .scroll, .ask: true
             case .click(_, .single), .click(_, .double), .click(_, .right): true
             }
         }

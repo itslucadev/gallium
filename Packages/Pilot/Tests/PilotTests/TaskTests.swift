@@ -269,9 +269,15 @@ extension Turn {
     }
 
     @Test func needsBothTheScreenAndTheModel() async {
-        let good = await end("Done. [goal reached]")
+        let good = await end("Done. [goal reached: seen]")
         #expect(good.end == .reached)
-        #expect(good.task.text == "Done.", "the mark is not shown")
+        #expect(good.task.text.isEmpty, "the user sees it")
+        let news = await end("Two mails. [goal reached: told]")
+        #expect(news.end == .reached)
+        #expect(news.task.text == "Two mails.", "the mark is not shown")
+        #expect(await end("Two mails. [goal reached]").task.text == "Two mails.", "in doubt it is said")
+        #expect(await end("Which one? [goal reached: seen]").task.text == "Which one?", "a question is never lost")
+        #expect(await end("No. [goal not reached: x]").task.text == "No.")
         #expect(await end("Done.").end == .notReached(.unverified))
         #expect(await end("No. [goal not reached: the page is empty]").end == .notReached(.gaveUp("the page is empty")))
         #expect(await end("Sent! [goal reached]", on: "Send").end == .notReached(.refused))
@@ -331,10 +337,20 @@ extension Turn {
         #expect(ends.withLock { $0 } == [expected])
     }
 
+    @Test func textAfterAnActionIsDroppedOnlyIfItWorkedAndIsSeen() {
+        for (mark, isReached, expected) in [
+            ("seen", true, ""), ("seen", false, "Sent."), ("told", true, "Sent."), ("told", false, "Sent."),
+        ] {
+            let speech = Speech()
+            #expect(speech.add("Sent. [goal reached: \(mark)]", actions: 1).isEmpty, "it waits for the end")
+            #expect(speech.finish(isReached: isReached) == expected)
+        }
+    }
+
     @Test func marksAreFoundInPieces() {
         func read(_ pieces: [String]) -> (String, GoalClaim?) {
             let speech = Speech()
-            let text = pieces.map { speech.add($0, actions: 0) }.joined() + speech.finish()
+            let text = pieces.map { speech.add($0, actions: 0) }.joined() + speech.finish(isReached: true)
             return (text, speech.claim?.goal)
         }
         #expect(read(["Done", ".\n", "[", "go", "al reac", "hed]", "\n"]) == ("Done.", .reached))

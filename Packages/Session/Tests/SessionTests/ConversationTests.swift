@@ -225,7 +225,7 @@ import Testing
         world.decider.answer(.act(openNotes))
         await world.say("Öffne Notizen", in: german)
         await world.shows(.done)
-        #expect(world.lines == ["Öffne Notizen", "Notes ist offen."])
+        #expect(world.lines == ["Öffne Notizen"])
         #expect(world.decider.requests == [DecisionRequest("Öffne Notizen", origin: .speech, screen: mail)])
         #expect(world.decider.preparations == 1)
         #expect(world.pilot.runs.isEmpty)
@@ -418,7 +418,6 @@ import Testing
         case .done:
             world.decider.answer(.act(openNotes))
             await world.type("open Notes")
-            await world.spoken(1).finish()
         }
         await world.shows(state)
 

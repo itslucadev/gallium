@@ -21,7 +21,9 @@ extension Parts {
         let keys = Keys(secrets: secrets)
         let models = LiveModels { provider, _ in try keys.model(provider) }
         let decider = JevDecisionModel(key: keys.decision, report: latency.decider)
-        let pilot = LiveTaskPilot(contact: contact, judge: LiveTaskPilot.judge(decider))
+        let pilot = LiveTaskPilot(
+            contact: contact, judge: LiveTaskPilot.judge(decider), orderJudge: LiveTaskPilot.orderJudge(decider),
+            mode: { setup.current.confirmation })
         let hearing = LiveHearing(mode: setup.current.listening)
         let voice = LiveVoice(
             key: keys.voice, choice: { setup.current.voice }, report: { contact.report($0) })

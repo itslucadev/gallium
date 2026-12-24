@@ -27,6 +27,7 @@ public final class SessionModel {
     private(set) var hint: PillHint?
 
     private var hiddenAnswer: UUID?
+    private var hiddenPlan: UUID?
     @ObservationIgnored private let session: any SessionController
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var hiding: Task<Void, Never>?
@@ -182,6 +183,14 @@ public final class SessionModel {
         if snapshot.outcome != nil { send(.dismiss) }
     }
 
+    // MARK: The plan
+
+    /// Nil as long as there is nothing to see.
+    var plan: TaskPlan? { snapshot.plan.flatMap { $0.id == hiddenPlan ? nil : $0 } }
+
+    /// It stays away until another request makes one.
+    func closePlan() { hiddenPlan = snapshot.plan?.id }
+
     // MARK: Hints
 
     private static let usualHintTimes = (stays: Duration.seconds(6), waits: Duration.seconds(1))
@@ -249,11 +258,15 @@ public final class SessionModel {
 
     private func scheduleHiding() {
         hiding?.cancel()
-        guard showsAnswer, snapshot.state == .idle, !snapshot.switches.voiceOff, !isReading else { return }
-        let id = snapshot.entries.last?.id
+        guard snapshot.state == .idle, !isReading else { return }
+        // Without the voice the answer was only written, so the user closes it.
+        let answer = showsAnswer && !snapshot.switches.voiceOff ? snapshot.entries.last?.id : nil
+        let finishedPlan = plan.flatMap { $0.isDone ? $0.id : nil }
+        guard answer != nil || finishedPlan != nil else { return }
         hiding = Task { [weak self, readingTime] in
             guard (try? await Task.sleep(for: readingTime)) != nil else { return }
-            self?.hiddenAnswer = id
+            if let answer { self?.hiddenAnswer = answer }
+            if let finishedPlan { self?.hiddenPlan = finishedPlan }
         }
     }
 

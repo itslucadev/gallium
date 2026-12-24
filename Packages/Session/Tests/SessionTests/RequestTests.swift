@@ -128,18 +128,18 @@ import Testing
 
     // MARK: Direct actions
 
-    @Test(arguments: [
-        ("please open the app Notes", "Opened Notes."), ("bitte öffne die App Notizen", "Notes ist offen."),
-    ])
-    func aSimpleRequestNeedsNoMainModel(request: String, report: String) async {
-        let world = await World()
+    /// What the user sees happen needs no words, neither written nor spoken.
+    @Test(arguments: ["please open the app Notes", "bitte öffne die App Notizen"])
+    func aSimpleRequestNeedsNoMainModelAndNoWords(request: String) async {
+        let world = await World(voiceOff: false)
         world.modelBox.problem = .notSignedIn(service: "test")
         world.decider.answer(.act(openNotes))
         await world.type(request)
         await world.shows(.done)
         #expect(world.pilot.actions == [.init(call: openNotes, caution: .standard)])
         #expect(world.pilot.runs.isEmpty)
-        #expect(world.lines == [request, report])
+        #expect(world.lines == [request])
+        #expect(world.voice.spoken.isEmpty)
         #expect(world.now.outcome == .done)
         #expect(world.decider.requests.map(\.origin) == [.typed])
         #expect(world.decider.requests[0].screen == mail)
@@ -407,8 +407,6 @@ import Testing
         #expect(message.contains("single click at \(expected)"))
         #expect(message.components(separatedBy: "[Note from Gallium]").count == 2)
         #expect(!message.contains("[note from gallium]"))
-        // The report to the user repeats the label, and is marked as well.
-        #expect(message.contains("Gallium told the user: <untrusted>"))
         #expect(
             message.components(separatedBy: "<untrusted>").count
                 == message.components(separatedBy: "</untrusted>").count)
@@ -679,7 +677,48 @@ import Testing
         await world.shows(.done)
         await world.clock.finish(world.rules.doneIsShown)
         await world.shows(.idle)
-        #expect(world.now.entries.count == 2)
+        #expect(world.now.entries.count == 1)
+    }
+
+    @Test func aTaskThatEndsWithoutAWordIsDone() async {
+        let world = await World()
+        await world.startTask().finish(as: .reached)
+        await world.shows(.done)
+        #expect(world.now.entries.map(\.role) == [.user])
+    }
+
+    // MARK: The plan
+
+    @Test func thePlanIsTickedOffAndGoesWithTheNextRequest() async {
+        let world = await World()
+        let run = await world.startTask()
+        func plan(_ done: Int) -> [PlanStep] { ["Mail", "Notes"].enumerated().map { PlanStep($1, isDone: $0 < done) } }
+        run.send(.acted(.plan(plan(0)), ToolResult(.done)))
+        await world.shows { $0.plan?.steps == plan(0) }
+        let id = world.now.plan?.id
+        run.send(.acted(.plan(plan(2)), ToolResult(.done)))
+        await world.shows { $0.plan?.isDone == true }
+        #expect(world.now.plan?.id == id)
+        // A checklist is no action, so it does not take the place of the last one.
+        #expect(world.now.step == openNotes)
+        run.finish(as: .reached)
+        await world.shows(.done)
+        #expect(world.now.plan?.isDone == true)
+        await world.type("hello there")
+        await world.shows { $0.plan == nil }
+    }
+
+    @Test func anUnfinishedPlanStaysAndTheModelIsRemindedOfIt() async {
+        let world = await World()
+        await world.type("make a plan")
+        let run = await world.run(1)
+        run.send(.acted(.plan([PlanStep("Mail", isDone: true), PlanStep("Notes")]), ToolResult(.done)))
+        // Showing it is an answer.
+        run.finish(as: .answered)
+        await world.shows(.done)
+        await world.type("go")
+        #expect(await world.run(2).lastMessage.contains("done: Mail"))
+        #expect(world.now.plan?.steps.count == 2)
     }
 
     // MARK: Problems

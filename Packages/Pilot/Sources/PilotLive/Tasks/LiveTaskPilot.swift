@@ -23,26 +23,32 @@ public final class LiveTaskPilot: TaskPilot {
     /// - Parameters:
     ///   - contact: Shows confirmations and questions to the user.
     ///   - judge: A second opinion on risk; nil if there is no decision model.
-    public convenience init(contact: any UserContact, judge: RiskJudge? = nil) {
+    ///   - orderJudge: Tells whether the user ordered a step, for `ConfirmationMode.auto`; without it, that mode asks.
+    ///   - mode: When to ask the user.
+    public convenience init(
+        contact: any UserContact, judge: RiskJudge? = nil, orderJudge: OrderJudge? = nil,
+        mode: @escaping @Sendable () -> ConfirmationMode = { .ask }
+    ) {
         let apps = LiveApps()
         self.init(
             access: LiveAccessibility(), capture: LiveScreenCapture(), input: LiveInput(), userInput: LiveUserInput(),
             ownMark: LiveInput.mark, apps: apps, pointer: PointerOverlay(), contact: contact, judge: judge,
-            ownApp: Bundle.main.bundleIdentifier)
+            orderJudge: orderJudge, mode: mode, ownApp: Bundle.main.bundleIdentifier)
     }
 
     init(
         access: any AccessibilityAccess, capture: any ScreenCapturing, input: any InputPosting,
         userInput: any UserInputSource, ownMark: Int64, apps: any AppControlling, pointer: any PointerShowing,
-        contact: any UserContact, judge: RiskJudge?, ownApp: String?,
+        contact: any UserContact, judge: RiskJudge?, orderJudge: OrderJudge? = nil,
+        mode: @escaping @Sendable () -> ConfirmationMode = { .ask }, ownApp: String?,
         limits: GatedToolbox.Limits = GatedToolbox.Limits(),
         pace: LiveActionExecutor.Pace = LiveActionExecutor.Pace(), grace: Duration = .seconds(1)
     ) {
         let reader = LiveScreenReader(access: access, capture: capture, apps: apps, ownApp: ownApp)
         let executor = LiveActionExecutor(reader: reader, input: input, apps: apps, pointer: pointer, pace: pace)
         core = GatedToolbox(
-            reader: reader, executor: executor, apps: apps, contact: contact, judge: judge, ownApp: ownApp,
-            limits: limits)
+            reader: reader, executor: executor, apps: apps, contact: contact, judge: judge, orderJudge: orderJudge,
+            mode: mode, ownApp: ownApp, limits: limits)
         watch = InputWatch(source: userInput, ownMark: ownMark)
         self.pointer = pointer
         self.grace = grace
@@ -50,8 +56,10 @@ public final class LiveTaskPilot: TaskPilot {
 
     public var tools: any Toolbox { tools(.standard) }
 
-    public func tools(_ caution: Caution) -> any Toolbox {
-        DirectToolbox(core: core, watch: watch, caution: caution, shown: shown, pointer: pointer)
+    public func tools(_ caution: Caution) -> any Toolbox { tools(caution, for: "") }
+
+    public func tools(_ caution: Caution, for request: String) -> any Toolbox {
+        DirectToolbox(core: core, watch: watch, caution: caution, order: request, shown: shown, pointer: pointer)
     }
 
     public func resume() { watch.resume() }
@@ -70,7 +78,10 @@ public final class LiveTaskPilot: TaskPilot {
         _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         AsyncThrowingStream { continuation in
-            let run = Run(caution: caution, request: Self.words(ofUserIn: turn), grace: grace) { [pointer] isPaused in
+            let words = Self.words(ofUserIn: turn)
+            let run = Run(
+                caution: caution, request: words.joined(separator: "\n"), order: words.last ?? "", grace: grace
+            ) { [pointer] isPaused in
                 continuation.yield(isPaused ? .paused : .resumed)
                 Task { await pointer.think(!isPaused) }
             }
@@ -117,14 +128,14 @@ public final class LiveTaskPilot: TaskPilot {
     }
 
     /// What the user said, without the notes and screens that Gallium adds.
-    private static func words(ofUserIn turn: Turn) -> String {
+    private static func words(ofUserIn turn: Turn) -> [String] {
         turn.messages.filter { $0.role == .user }.flatMap(\.parts).compactMap {
             if case .text(let text) = $0, !text.hasPrefix("[Gallium]"), !text.hasPrefix("[Note from Gallium]") {
                 text
             } else {
                 nil
             }
-        }.joined(separator: "\n")
+        }
     }
 
     private func remember(_ task: Interrupted, for conversation: UUID) {
@@ -138,6 +149,13 @@ public final class LiveTaskPilot: TaskPilot {
 }
 
 extension LiveTaskPilot {
+    /// Connects the decision model for `ConfirmationMode.auto`. Without a key the user is asked.
+    public static func orderJudge(_ model: any DecisionModel) -> OrderJudge {
+        { call, screen, kind, request in
+            try await model.isOrdered(call, kind, by: request, on: screen).answer
+        }
+    }
+
     /// Connects the decision model as the second opinion on risk. Without a key there is no second opinion and the
     /// rules decide alone; any other failure makes the pilot ask the user.
     public static func judge(_ model: any DecisionModel) -> RiskJudge {

@@ -301,7 +301,7 @@ final class World: Sendable {
                     if let problem = box.problem { throw problem }
                     return MainModel(route: .agent(box.agent), name: "test")
                 }),
-            clock: clock.session, rules: rules, phrases: Phrases(appName: { $0 == "com.apple.Notes" ? "Notes" : $0 }),
+            clock: clock.session, rules: rules, phrases: Phrases(),
             measure: { _ in })
         modelBox = box
         let first = SessionSnapshot()

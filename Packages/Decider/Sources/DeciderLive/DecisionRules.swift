@@ -16,6 +16,7 @@ struct DecisionRules: Sendable {
     var actionFrom = 0.8
     var targetFrom = 0.8
     var workedFrom = 0.7
+    var orderedFrom = 0.8
 
     // Waiting times, from the moment the request is sent.
     /// Then the same request goes out a second time and the first answer counts.

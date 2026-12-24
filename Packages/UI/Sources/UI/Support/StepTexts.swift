@@ -7,6 +7,8 @@ extension ToolCall {
         switch self {
         case .look: LocalizedStringResource.ui("step.look").string
         case .openApp(let app): LocalizedStringResource.ui("step.open \(AppNames.name(of: app))").string
+        case .quitApp(let app): LocalizedStringResource.ui("step.quit \(AppNames.name(of: app))").string
+        case .plan: LocalizedStringResource.ui("step.plan").string
         case .openURL(let url):
             LocalizedStringResource.ui("step.open \(url.host() ?? url.scheme ?? "")").string
         case .click: LocalizedStringResource.ui("step.click").string

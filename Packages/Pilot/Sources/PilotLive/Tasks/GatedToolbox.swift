@@ -41,6 +41,9 @@ final class GatedToolbox: Sendable {
     private let apps: any AppControlling
     private let contact: any UserContact
     private let judge: RiskJudge?
+    private let orderJudge: OrderJudge?
+    /// Read for every step, so that a change counts at once.
+    private let mode: @Sendable () -> ConfirmationMode
     private let gate = RuleGate()
     private let limits: Limits
     /// Gallium's own bundle identifier. Its windows are off limits, above all the one that asks for a yes.
@@ -51,13 +54,16 @@ final class GatedToolbox: Sendable {
 
     init(
         reader: LiveScreenReader, executor: LiveActionExecutor, apps: any AppControlling, contact: any UserContact,
-        judge: RiskJudge?, ownApp: String?, limits: Limits = Limits()
+        judge: RiskJudge?, orderJudge: OrderJudge? = nil, mode: @escaping @Sendable () -> ConfirmationMode = { .ask },
+        ownApp: String?, limits: Limits = Limits()
     ) {
         self.reader = reader
         self.executor = executor
         self.apps = apps
         self.contact = contact
         self.judge = judge
+        self.orderJudge = orderJudge
+        self.mode = mode
         self.ownApp = ownApp
         self.limits = limits
     }
@@ -80,6 +86,8 @@ final class GatedToolbox: Sendable {
                 try await run.checkpoint()
                 return answer.map { Outcome(effect: .none, text: "The user answered: \($0)") }
                     ?? Outcome(effect: .refused, text: "The user gave no answer. Do not guess.")
+            case .plan:
+                return Outcome(effect: .none, text: "The user sees it.")
             default:
                 return try await act(call, in: run, shown: shown)
             }
@@ -97,13 +105,15 @@ final class GatedToolbox: Sendable {
     private func act(_ call: ToolCall, in run: Run, shown: ScreenState?) async throws -> Outcome {
         var (action, state) = try await prepare(call, in: run, shown: shown)
         var verdict = gate.verdict(for: action, in: state)
-        if case .allow = verdict, let kind = caution(run, call: call, action: action, state: state) {
+        let mode = mode()
+        // Without questions there is no use in looking for reasons to ask.
+        if mode != .full, case .allow = verdict, let kind = caution(run, call: call, action: action, state: state) {
             verdict = .confirm(confirmation(kind, action, state))
         }
         let refusals = refusalKeys(action, in: state)
         if case .deny = verdict {} else if run.wasRefused(refusals) { return Self.refused }
         var hasWaited = false
-        if case .allow = verdict, let judge, !gate.isHarmlessStep(action, in: state) {
+        if mode != .full, case .allow = verdict, let judge, !gate.isHarmlessStep(action, in: state) {
             hasWaited = true
             let view = state.view
             let answer: Confirmation.Kind?? = await run.wait(atMost: limits.judge) {
@@ -129,7 +139,16 @@ final class GatedToolbox: Sendable {
         case .confirm(let confirmation):
             let question = "\(confirmation.app ?? "")|\(confirmation.target)"
             guard !run.wasRefused([question]) else { return Self.refused }
+            if mode == .full {
+                agreed = confirmation
+                break
+            }
             hasWaited = true
+            if mode == .auto, await isOrdered(call, confirmation.kind, in: run, state: state) {
+                agreed = confirmation
+                break
+            }
+            try await run.checkpoint()
             let isAgreed =
                 await waitForUser(in: run, atMost: limits.confirmation) { [contact] in
                     await contact.confirm(confirmation)
@@ -169,7 +188,10 @@ final class GatedToolbox: Sendable {
         remember(action, state)
         if let address = gate.writtenAddress(action, in: state) { run.opened(address, isAgreed: agreed != nil) }
         let (after, isChanged) = try await settle(from: state, run: run)
-        if case .openApp = call { return Outcome(effect: .changed, text: "Done.", screen: after) }
+        switch call {
+        case .openApp, .quitApp: return Outcome(effect: .changed, text: "Done.", screen: after)
+        default: break
+        }
         return isChanged
             ? Outcome(effect: .changed, text: "Done. The screen changed.", screen: after)
             : Outcome(
@@ -193,7 +215,7 @@ final class GatedToolbox: Sendable {
         }
         run.visit(state)
         switch call {
-        case .openApp, .openURL: break
+        case .openApp, .openURL, .quitApp: break
         default:
             guard let shown else { throw ActionFailure(text: "Not done: look at the screen first.") }
             guard shown.app?.process == state.app?.process else { throw ActionFailure.changed }
@@ -205,14 +227,20 @@ final class GatedToolbox: Sendable {
 
         if let ownApp {
             var apps = [action.target?.app, action.app?.bundleIdentifier]
-            if case .openApp = call {} else if case .openURL = call {} else { apps.append(state.app?.bundleIdentifier) }
+            switch call {
+            case .openApp, .openURL, .quitApp: break
+            default: apps.append(state.app?.bundleIdentifier)
+            }
             if apps.contains(ownApp) {
                 throw ActionFailure(
                     text: "Not done: this belongs to Gallium itself. To use another app, open it first.")
             }
         }
-        if case .openApp = call, action.app == nil, gate.verdict(for: action, in: state) == .allow {
+        switch call {
+        case .openApp, .quitApp:
+            guard action.app == nil, gate.verdict(for: action, in: state) == .allow else { break }
             throw ActionFailure(text: "There is no app with exactly this name, or more than one. Try its full name.")
+        default: break
         }
         return (action, state)
     }
@@ -220,7 +248,7 @@ final class GatedToolbox: Sendable {
     /// The model decided on `shown`. If that spot or window means something else now, it must decide again.
     private func requireDecidedTarget(_ action: Action, shown: ScreenState, state: ScreenState) throws {
         switch action.call {
-        case .look, .ask, .openApp, .openURL: return
+        case .look, .ask, .plan, .openApp, .openURL, .quitApp: return
         case .press, .type(_, into: nil):
             guard shown.window == state.window else { throw ActionFailure.changed }
         case .click(.element(let id), _), .type(_, into: .element(let id)?), .scroll(_, at: .element(let id)?):
@@ -276,8 +304,9 @@ final class GatedToolbox: Sendable {
             return facts.isNamed ? facts.label : "\(facts.label)#\(facts.ref?.hashValue ?? 0)"
         }
         switch action.call {
-        case .look, .ask, .scroll: return []
+        case .look, .ask, .plan, .scroll: return []
         case .openApp(let name): return ["open|\(action.app?.bundleIdentifier ?? name)"]
+        case .quitApp(let name): return ["quit|\(action.app?.bundleIdentifier ?? name)"]
         case .openURL(let url): return ["open|\(url.absoluteString)"]
         case .click: return ["click|\(app)|\(spot(action.target))"]
         case .type(let text, _): return ["type|\(app)|\(spot(action.target ?? state.focus))|\(text)"]
@@ -300,15 +329,23 @@ final class GatedToolbox: Sendable {
 
     private func caution(_ run: Run, call: ToolCall, action: Action, state: ScreenState) -> Confirmation.Kind? {
         guard case .mustConfirm(let kind) = run.caution else { return nil }
-        if run.isSingleCall { return kind }
+        if run.isSingleCall { return gate.onlyCloses(action, in: state) ? nil : kind }
         return gate.isHarmlessStep(action, in: state) ? nil : kind
+    }
+
+    /// Whether the user's own words order this step, so that asking again would only be in the way. Money is never
+    /// spent like that, and no answer means no.
+    private func isOrdered(_ call: ToolCall, _ kind: Confirmation.Kind, in run: Run, state: ScreenState) async -> Bool {
+        guard let orderJudge, kind != .buy, kind != .pay, !run.order.isEmpty else { return false }
+        let (view, order) = (state.view, run.order)
+        return await run.wait(atMost: limits.judge) { try? await orderJudge(call, view, kind, order) } ?? false
     }
 
     /// Names the action as exactly as the gate would.
     private func confirmation(_ kind: Confirmation.Kind, _ action: Action, _ state: ScreenState) -> Confirmation {
         let target =
             switch action.call {
-            case .openApp(let name): action.app?.names.first ?? name
+            case .openApp(let name), .quitApp(let name): action.app?.names.first ?? name
             case .openURL(let url): url.absoluteString
             case .press(let keys):
                 action.keys.map { keys in

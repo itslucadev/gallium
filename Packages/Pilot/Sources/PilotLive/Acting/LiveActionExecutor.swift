@@ -25,6 +25,7 @@ struct LiveActionExecutor: ActionExecutor {
     struct Pace: Sendable {
         var poll = Duration.milliseconds(80)
         var appStart = Duration.seconds(12)
+        var appEnd = Duration.seconds(5)
         /// Between pieces of typed text, so that slow apps keep up.
         var typing = Duration.milliseconds(12)
         var focus = Duration.milliseconds(600)
@@ -56,10 +57,13 @@ struct LiveActionExecutor: ActionExecutor {
     private func carryOut(_ approved: ApprovedCall, _ action: Action, in state: ScreenState, run: Run) async throws {
         try await run.checkpoint()
         switch approved.call {
-        case .look, .ask: return
+        case .look, .ask, .plan: return
         case .openApp:
             guard let app = action.app else { throw ActionFailure(text: "App not found.") }
             try await open(app, run: run)
+        case .quitApp:
+            guard let app = action.app else { throw ActionFailure(text: "App not found.") }
+            try await quit(app, run: run)
         case .openURL(let url):
             do { try await apps.open(url) } catch { throw ActionFailure(text: "The address could not be opened.") }
         case .click(_, let kind):
@@ -80,6 +84,22 @@ struct LiveActionExecutor: ActionExecutor {
         let deadline = ContinuousClock.now + pace.appStart
         while await apps.frontmost()?.bundleIdentifier?.lowercased() != app.bundleIdentifier.lowercased() {
             guard .now < deadline else { throw ActionFailure(text: "The app did not come to the front.") }
+            try await Task.sleep(for: pace.poll)
+            try await run.checkpoint()
+        }
+    }
+
+    private func quit(_ app: InstalledApp, run: Run) async throws {
+        guard await apps.isRunning(app) else { throw ActionFailure(text: "This app is not open.") }
+        await apps.quit(app)
+        let deadline = ContinuousClock.now + pace.appEnd
+        while await apps.isRunning(app) {
+            guard .now < deadline else {
+                throw ActionFailure(
+                    text:
+                        "The app is still open. Perhaps it asks about unsaved changes: that is for the user to decide.",
+                    isPartial: true)
+            }
             try await Task.sleep(for: pace.poll)
             try await run.checkpoint()
         }
@@ -309,8 +329,8 @@ extension Action {
         var action = Action(call)
         let target: ScreenTarget?
         switch call {
-        case .look, .ask, .openURL: return action
-        case .openApp(let name):
+        case .look, .ask, .plan, .openURL: return action
+        case .openApp(let name), .quitApp(let name):
             action.app = await apps.installed().named(name)
             // The gate still judges the name, so that a terminal is refused and not just "not found".
             return action

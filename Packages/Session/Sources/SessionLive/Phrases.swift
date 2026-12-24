@@ -1,27 +1,9 @@
-import AppKit
 import Core
 import Foundation
 import NaturalLanguage
 
 /// What Gallium says without a model, in the language of the request and not of the interface.
 struct Phrases: Sendable {
-    /// The name of an app as the user knows it.
-    var appName: @Sendable (String) -> String = Phrases.installedName
-
-    func did(_ call: ToolCall, on screen: ScreenView?, in language: Locale.Language) -> String {
-        switch call {
-        case .openApp(let app): text("did.openApp", in: language, appName(app))
-        case .openURL(let url): text("did.openURL", in: language, url.host() ?? url.absoluteString)
-        case .click(let target, _):
-            screen?.label(of: target).map { text("did.click", in: language, $0.singleLine.limited(80)) }
-                ?? text("did.clickUnnamed", in: language)
-        case .scroll: text("did.scroll", in: language)
-        case .type: text("did.type", in: language)
-        case .press(let keys): text("did.press", in: language, keys)
-        case .look, .ask: text("did.other", in: language)
-        }
-    }
-
     func question(for confirmation: Confirmation, in language: Locale.Language) -> String {
         text("confirm.\(confirmation.kind.rawValue)", in: language, confirmation.target.singleLine)
     }
@@ -43,12 +25,6 @@ struct Phrases: Sendable {
         guard let (language, sureness) = recognizer.languageHypotheses(withMaximum: 1).first, sureness >= 0.7
         else { return previous }
         return Locale.Language(identifier: language.rawValue)
-    }
-
-    @Sendable static func installedName(_ app: String) -> String {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) else { return app }
-        let name = FileManager.default.displayName(atPath: url.path)
-        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 }
 

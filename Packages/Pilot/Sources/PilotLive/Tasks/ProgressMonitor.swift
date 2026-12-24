@@ -27,6 +27,7 @@ struct ProgressMonitor {
             looksInARow += 1
             if effect == .none { needsCheck = false }
         case .ask: looksInARow = 0
+        case .plan: break
         default:
             looksInARow = 0
             actions += 1
@@ -78,12 +79,14 @@ extension ToolCall {
         switch self {
         case .look: "look"
         case .openApp(let app): "open_app \(app)"
+        case .quitApp(let app): "quit_app \(app)"
         case .openURL(let url): "open_url \(url.host() ?? "")"
         case .click: "click"
         case .type: "type"
         case .press(let keys): "press \(keys)"
         case .scroll(let direction, _): "scroll \(direction.rawValue)"
         case .ask: "ask"
+        case .plan: "plan"
         }
     }
 }

@@ -80,6 +80,9 @@ protocol AppControlling: Sendable {
     func installed() async -> [InstalledApp]
     func open(_ app: InstalledApp) async throws
     func open(_ url: URL) async throws
+    func isRunning(_ app: InstalledApp) async -> Bool
+    /// Asks the app to quit, as its own menu would. It may refuse or ask the user first.
+    func quit(_ app: InstalledApp) async
     /// The user types into a window of Gallium. Its panel takes the keyboard while another app stays in front.
     func hasOwnKeyboard() async -> Bool
 }
@@ -159,6 +162,18 @@ struct LiveApps: AppControlling {
 
     @MainActor func open(_ url: URL) async throws {
         _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
+    @MainActor func isRunning(_ app: InstalledApp) -> Bool {
+        NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleIdentifier).contains {
+            !$0.isTerminated
+        }
+    }
+
+    @MainActor func quit(_ app: InstalledApp) {
+        for running in NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleIdentifier) {
+            running.terminate()
+        }
     }
 
     @MainActor private static func describe(_ app: NSRunningApplication) -> RunningApp {

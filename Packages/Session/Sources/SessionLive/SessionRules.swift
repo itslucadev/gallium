@@ -24,6 +24,7 @@ struct SessionRules: Sendable {
     var maxExchanges = 12
     var maxContextLength = 24_000
     var maxAnswerLength = 6_000
+    var maxPlanStepLength = 120
     var maxActions = 30
     var maxTypedLength = 200
     /// Lines kept for the user.

@@ -41,8 +41,10 @@ public struct AppSettings: Sendable, Codable, Equatable {
     /// The own address for a model, also while another provider is chosen.
     public var customAddress: URL?
     public var voice: String?
-    /// When the microphone is open. Without a choice only while the talk key is held (ADR 0002).
+    /// When the microphone is open. Without a choice always (ADR 0002).
     public var listening: String?
+    /// When Gallium asks before risky steps.
+    public var confirmation: String?
     public var isOnboardingFinished = false
     /// The step to go on with after a restart.
     public var onboardingStep: String?
@@ -66,6 +68,7 @@ public struct AppSettings: Sendable, Codable, Equatable {
         customAddress = read(.customAddress, or: nil)
         voice = read(.voice, or: nil)
         listening = read(.listening, or: nil)
+        confirmation = read(.confirmation, or: nil)
         isOnboardingFinished = read(.isOnboardingFinished, or: false)
         onboardingStep = read(.onboardingStep, or: nil)
         // One by one, so that a permission of a newer version does not hide the known ones.

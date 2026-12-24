@@ -15,6 +15,20 @@ public struct Entry: Sendable, Equatable, Identifiable {
     }
 }
 
+/// What Gallium is going to do, ticked off step by step.
+public struct TaskPlan: Sendable, Equatable, Identifiable {
+    /// The same while one request is worked on.
+    public let id: UUID
+    public let steps: [PlanStep]
+
+    public init(id: UUID = UUID(), steps: [PlanStep]) {
+        self.id = id
+        self.steps = steps
+    }
+
+    public var isDone: Bool { steps.allSatisfy(\.isDone) }
+}
+
 /// Whether Gallium can hear, beside the state.
 public enum HearingStatus: Sendable, Equatable {
     /// The microphone is released.
@@ -50,6 +64,8 @@ public struct SessionSnapshot: Sendable, Equatable {
     /// Set in the error state.
     public var problem: Problem?
     public var entries: [Entry]
+    /// The checklist of the latest task that has one.
+    public var plan: TaskPlan?
     /// Set while Gallium waits for a yes or no.
     public var confirmation: Confirmation?
     /// Set while Gallium waits for an answer to its question; the next request answers it.
@@ -79,6 +95,7 @@ public struct SessionSnapshot: Sendable, Equatable {
 
     public init(
         state: AppState = .idle, switches: Switches = Switches(), problem: Problem? = nil, entries: [Entry] = [],
+        plan: TaskPlan? = nil,
         confirmation: Confirmation? = nil, question: String? = nil, answerBy: Date? = nil,
         wasYesIgnored: Bool = false, wasAnswerIgnored: Bool = false, usage: Usage = Usage(),
         hearing: HearingStatus = .off,
@@ -89,6 +106,7 @@ public struct SessionSnapshot: Sendable, Equatable {
         self.switches = switches
         self.problem = problem
         self.entries = entries
+        self.plan = plan
         self.confirmation = confirmation
         self.question = question
         self.answerBy = answerBy

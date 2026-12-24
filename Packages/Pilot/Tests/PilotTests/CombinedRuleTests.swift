@@ -108,7 +108,7 @@ private func type(_ text: String, into target: ElementFacts? = nil, in state: Sc
             "return", "shift+return", "cmd+return", "opt+return", "space", "tab", "esc", "delete", "down", "cmd+down",
             "cmd+o", "cmd+n", "cmd+v", "cmd+shift+v", "cmd+w", "cmd+x", "a", "f5",
         ].map { (.press($0), nil) }
-        + [(.openApp("Notes"), nil), (.openURL(URL(string: "https://example.com/")!), nil)]
+        + [(.openApp("Notes"), nil), (.quitApp("Notes"), nil), (.openURL(URL(string: "https://example.com/")!), nil)]
 
     private static func strictness(_ verdict: Verdict) -> Int {
         switch verdict {

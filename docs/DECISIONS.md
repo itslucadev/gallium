@@ -33,7 +33,10 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 1. **Fast decision model ("System 1")**: TypeSafe Jev does simple actions itself (open an app, click a named button, scroll), routes the rest, and judges addressee and risk.
 2. **Main model**: any provider, default Claude Haiku 5.5 through Claude Code. Two routes: installed agents on the user's own sign-in (Claude Code, Codex, any ACP agent such as Antigravity, Cursor and OpenCode, and Pi), or an API key for OpenRouter or any OpenAI-compatible address. Agents run unmodified with their own loop and get only Gallium's tools, through a local MCP server or the agent's own tool interface (ADR 0004); the safety gate sits inside those tools, and the agents' own shell, file and web tools stay off. Harder or stuck jobs may escalate to a bigger model.
 3. **Local**: an MLX provider for a fully offline mode (v0.2).
-- Safety gate in code, not only in the prompt: sending, buying, paying and deleting need confirmation, and no answer counts as no.
+- Safety gate in code, not only in the prompt: sending, buying, paying and deleting need confirmation, and no answer counts as no. Closing windows and quitting apps need none, since the app itself asks about unsaved changes.
+- Three modes for these questions (Lucas, 24 Dec 2026): always ask (default), auto (asks only if the user did not clearly order the step, always before buying and paying), full access (never asks). Passwords and command lines stay off limits in all of them.
+- Done things stay silent: after an action Gallium says something only if it is news, a question or a failure.
+- A plan is a checklist on the screen: for longer tasks or on request, ticked off step by step.
 - Passwords: Gallium never types them; at a login it hands over to the user. Password manager support is deferred.
 
 ## Onboarding

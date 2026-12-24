@@ -122,6 +122,18 @@ struct SettingsView: View {
                 )
                 .accessibilityIdentifier("settings.voice")
             }
+            SettingsBlock(title: .ui("settings.confirmation"), text: .ui("settings.confirmation.text")) {
+                VStack(spacing: 2) {
+                    ForEach(ConfirmationMode.allCases, id: \.self) { mode in
+                        choice(isChosen: setup.choices.confirmation == mode, mode.title, note: mode.note) {
+                            setup.change { $0.confirmation = mode }
+                        }
+                        .accessibilityIdentifier("settings.confirmation.\(mode.rawValue)")
+                    }
+                }
+                .padding(Space.small)
+                .group()
+            }
             SettingsGroup(title: .ui("settings.hotkeys"), footer: .ui("settings.hotkeys.footer")) {
                 ForEach(HotkeyAction.configurable, id: \.self) { action in
                     HotkeyRow(center: hotkeys, action: action)
@@ -181,15 +193,39 @@ struct SettingsView: View {
     private func mode(
         _ mode: ListeningMode, _ title: LocalizedStringResource, note: LocalizedStringResource? = nil
     ) -> some View {
-        ChoiceRow(isChosen: setup.choices.listening == mode) {
+        choice(isChosen: setup.choices.listening == mode, title, note: note) {
             setup.change { $0.listening = mode }
-        } content: {
+        }
+    }
+
+    private func choice(
+        isChosen: Bool, _ title: LocalizedStringResource, note: LocalizedStringResource?, choose: @escaping () -> Void
+    ) -> some View {
+        ChoiceRow(isChosen: isChosen, action: choose) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(resource: title).font(.system(size: 13, weight: .medium))
                 if let note { Text(resource: note).font(.system(size: 12)).foregroundStyle(.secondary) }
             }
             .padding(.vertical, note == nil ? 0 : 7)
             Spacer(minLength: 0)
+        }
+    }
+}
+
+extension ConfirmationMode {
+    var title: LocalizedStringResource {
+        switch self {
+        case .ask: .ui("confirmation.ask")
+        case .auto: .ui("confirmation.auto")
+        case .full: .ui("confirmation.full")
+        }
+    }
+
+    var note: LocalizedStringResource {
+        switch self {
+        case .ask: .ui("confirmation.ask.note")
+        case .auto: .ui("confirmation.auto.note")
+        case .full: .ui("confirmation.full.note")
         }
     }
 }

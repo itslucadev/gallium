@@ -3,7 +3,7 @@ import Foundation
 import Models
 
 extension ModelRoute {
-    /// The same model, but it can only look and ask. For questions, so that an answer never changes anything.
+    /// The same model, but it can only look, ask and show a plan. For questions, so that an answer never changes anything.
     var lookingOnly: ModelRoute {
         switch self {
         case .agent(let agent): .agent(LookOnlyAgent(agent: agent))
@@ -33,14 +33,14 @@ private struct LookOnlyToolbox: Toolbox {
 
     func run(_ call: ToolCall) async -> ToolResult {
         switch call {
-        case .look, .ask: await tools.run(call)
+        case .look, .ask, .plan: await tools.run(call)
         default: ToolResult(.refused, text: "Not available while answering a question. Nothing was done.")
         }
     }
 }
 
 private struct LookOnlyAPI: ModelAPI {
-    private static let allowed: Set = ["look", "ask"]
+    private static let allowed: Set = ["look", "ask", "plan"]
 
     let api: any ModelAPI
 

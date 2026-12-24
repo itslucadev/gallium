@@ -50,6 +50,13 @@ struct CardStack: View {
                     ProblemCard(problem: problem, isNotice: false, actions: actions, model: model)
                         .transition(entrance)
                 }
+                if let plan = model.plan {
+                    PlanCard(plan: plan, isRunning: [.thinking, .working].contains(snapshot.state)) {
+                        model.closePlan()
+                    }
+                    .onHover { model.isReading = $0 }
+                    .transition(entrance)
+                }
                 if model.showsAnswer, let answer = model.latestAnswer {
                     AnswerCard(model: model, answer: answer).transition(entrance)
                 }
@@ -60,6 +67,7 @@ struct CardStack: View {
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.state)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.pauses)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.notice)
+        .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: model.plan)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: model.showsAnswer)
     }
 

@@ -6,7 +6,8 @@ public protocol ScreenReader: Sendable {
     func look() async throws -> ScreenView
 }
 
-/// Judges every action in code. No prompt, model reply or setting can change the verdict.
+/// Judges every action in code. No prompt, model reply or setting can change the verdict. Whether the user is asked
+/// before a step that needs a yes depends on the `ConfirmationMode`.
 public protocol SafetyGate: Sendable {
     func verdict(for call: ToolCall, on screen: ScreenView) async -> Verdict
 }

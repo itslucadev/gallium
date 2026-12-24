@@ -158,8 +158,10 @@ public final class JevDecisionModel: DecisionModel {
         _ call: ToolCall, request: String?, before: ScreenView, after: ScreenView
     ) async throws -> Judgement<Bool> {
         switch call {
-        case .look, .ask:
+        case .look, .ask, .plan:
             return Judgement(true, confidence: 1)
+        // It was seen to end.
+        case .quitApp: return Judgement(true, confidence: 1)
         case .openApp(let app):
             let apps = await catalogue.apps()
             let isInFront = apps.contains {
@@ -184,7 +186,7 @@ public final class JevDecisionModel: DecisionModel {
 
     public func risk(of call: ToolCall, on screen: ScreenView) async throws -> Judgement<Confirmation.Kind?> {
         switch call {
-        case .look, .ask, .scroll, .openApp:
+        case .look, .ask, .plan, .scroll, .openApp, .quitApp:
             return Judgement(nil, confidence: 1)
         case .click, .type, .press, .openURL:
             // Nobody knows what is there, so it may be anything.
@@ -198,6 +200,21 @@ public final class JevDecisionModel: DecisionModel {
                 guard risky > rules.riskyAbove else { return Judgement(nil, confidence: 1 - risky) }
                 return Judgement(Confirmation.Kind(rawValue: kind.option) ?? .other, confidence: risky)
             }
+        }
+    }
+
+    public func isOrdered(
+        _ call: ToolCall, _ kind: Confirmation.Kind, by request: String, on screen: ScreenView
+    ) async throws -> Judgement<Bool> {
+        let step = questions.step(call, on: screen)
+        // Neither the step nor its consequence is known.
+        guard !request.isBlank, step != nil || kind != .other else { return Judgement(false, confidence: 1) }
+        return try await ask(.risk) { [questions] apps in
+            let state = questions.state(
+                of: step ?? "pressed a key in the current window", kind, orderedBy: request, on: screen, apps: apps)
+            return (try questions.body(state: state, questions: questions.aboutOrder()), ())
+        } read: { [rules] reply, _ throws(MalformedReply) in
+            Judgement(try reply.probability("ordered"), atLeast: rules.orderedFrom)
         }
     }
 

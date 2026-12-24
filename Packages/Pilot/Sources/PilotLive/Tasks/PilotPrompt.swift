@@ -11,8 +11,16 @@ enum PilotPrompt {
         - Say that something is done only if the screen shows it. Otherwise say plainly what is missing.
         - If a tool is refused, do not look for a way around it. Risky steps are confirmed by the user in Gallium; \
         do not ask for them yourself.
-        - End your last answer of a task with [goal reached] if the screen shows that it is reached, otherwise with \
-        [goal not reached: reason]. The user does not see this mark.
+        - After you acted, always end your last answer with one of these marks, which the user does not see:
+          [goal reached: seen] if the user only wanted something done and the screen shows that it is. Write nothing \
+        else then.
+          [goal reached: told] if the user asked to be told something, or has to know something the screen does not \
+        show. Before it, write only that, not what you did.
+          [goal not reached: reason] if the screen does not show that the goal is reached.
+        - To quit an app, use quit_app. Closing and quitting need no question; the app asks about unsaved changes.
+        - Show a plan when the user asks for one, or when a task has three or more separate parts. Then work through it. \
+        Tick off each step as soon as the screen shows that it is done, together with your next action. The user sees \
+        the checklist, so never repeat it in your text. No plan for anything shorter.
         - Type text without a line break at the end. Use press for keys.
         """
 
@@ -26,7 +34,9 @@ enum PilotPrompt {
         go on another way. If it is, or if you cannot do it, say so honestly.
         """
 
-    static let empty = "[Gallium] Your answer was empty. Tell the user briefly how the task ended."
+    static let empty = """
+        [Gallium] Your answer was empty. If the user waits for an answer, give it now. If you acted, end with the mark.
+        """
 
     static func interrupted(_ log: [String]) -> String {
         "[Gallium] The task before this message was interrupted. Steps so far: " + log.joined(separator: "; ")

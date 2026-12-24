@@ -67,6 +67,7 @@ struct SettingsSetupStoreTests {
             $0.model = ModelChoice(provider: "custom", model: "m", address: $0.customAddress)
             $0.voice = .system(id: "anna")
             $0.listening = .whileKeyHeld
+            $0.confirmation = .auto
             $0.isOnboardingFinished = true
             $0.onboardingStep = "voice"
             $0.grantedPermissions = [.microphone]
@@ -76,6 +77,7 @@ struct SettingsSetupStoreTests {
         #expect(current.model?.model == "m")
         #expect(current.voice == .system(id: "anna"))
         #expect(current.listening == .whileKeyHeld)
+        #expect(current.confirmation == .auto)
         #expect(current.isOnboardingFinished)
         #expect(current.onboardingStep == "voice")
         #expect(current.grantedPermissions == [.microphone])
@@ -85,6 +87,7 @@ struct SettingsSetupStoreTests {
         let store = SettingsSetupStore(FakeSettingsStore())
         #expect(store.current == SetupChoices())
         #expect(store.current.listening == .always)
+        #expect(store.current.confirmation == .ask)
         #expect(store.model == ModelChoice())
     }
 
@@ -92,10 +95,12 @@ struct SettingsSetupStoreTests {
         var settings = AppSettings()
         settings.voice = "telepathy:1"
         settings.listening = "sometimes"
+        settings.confirmation = "whenever"
         let store = FakeSettingsStore(settings)
         let setup = SettingsSetupStore(store)
         #expect(setup.current.voice == .preselected)
         #expect(setup.current.listening == .always)
+        #expect(setup.current.confirmation == .ask, "in doubt the careful one")
         setup.update { $0.isOnboardingFinished = true }
         #expect(store.current.voice == "telepathy:1")
         #expect(store.current.listening == "sometimes")

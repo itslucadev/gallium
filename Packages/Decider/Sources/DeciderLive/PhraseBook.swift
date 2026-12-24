@@ -18,6 +18,11 @@ struct PhraseBook: Sendable {
         ("click on ", ""), ("click ", ""), ("press ", ""), ("klicke auf ", ""), ("klick auf ", ""),
         ("drücke auf ", ""), ("drück auf ", ""),
     ]
+    private static let quit = [
+        ("close ", ""), ("quit ", ""), ("schließ ", ""), ("schließe ", ""), ("schliess ", ""), ("schliesse ", ""),
+        ("beende ", ""), ("mach ", " zu"), ("can you close ", ""), ("can you quit ", ""), ("kannst du ", " schließen"),
+        ("kannst du ", " beenden"), ("kannst du ", " zumachen"),
+    ]
     private static let articles = ["the ", "den ", "die ", "das "]
 
     func call(for text: String, on screen: ScreenView?, apps: [InstalledApp]) -> ToolCall? {
@@ -25,14 +30,21 @@ struct PhraseBook: Sendable {
         if Self.scrollDown.contains(sentence) { return .scroll(.down, at: nil) }
         if Self.scrollUp.contains(sentence) { return .scroll(.up, at: nil) }
         if let names = names(in: sentence, after: Self.open) {
-            let matches = apps.filter { app in app.names.contains { names.contains($0.lowercased()) } }
-            return matches.count == 1 ? .openApp(matches[0].bundleIdentifier) : nil
+            return app(names, in: apps).map { .openApp($0.bundleIdentifier) }
+        }
+        if let names = names(in: sentence, after: Self.quit) {
+            return app(names, in: apps).map { .quitApp($0.bundleIdentifier) }
         }
         if let names = names(in: sentence, after: Self.click) {
             let matches = (screen?.controls ?? []).filter { names.contains(plain($0.label)) }
             return matches.count == 1 ? .click(.element(matches[0].id), .single) : nil
         }
         return nil
+    }
+
+    private func app(_ names: Set<String>, in apps: [InstalledApp]) -> InstalledApp? {
+        let matches = apps.filter { app in app.names.contains { names.contains($0.lowercased()) } }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     /// Lower case, without the punctuation around it and without "please".

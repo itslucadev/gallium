@@ -162,6 +162,21 @@ struct RenderTests {
                 SessionSnapshot(entries: short, hearing: .ready, outcome: .unconfirmed),
                 SessionSnapshot(state: .paused, hearing: .ready, pauses: [.takeover]),
                 SessionSnapshot(state: .paused, switches: Switches(micOff: true), pauses: [.takeover]),
+                SessionSnapshot(
+                    state: .working,
+                    plan: TaskPlan(
+                        steps: (isGerman
+                            ? [
+                                "Mails von heute lesen", "Zusammenfassung in Notizen schreiben",
+                                "Termin mit Anna für Montag um 10 Uhr in den Kalender eintragen und Raum buchen",
+                                "Safari beenden",
+                            ]
+                            : [
+                                "Read today's mails", "Write a summary in Notes",
+                                "Add the meeting with Anna on Monday at 10 to the calendar and book a room",
+                                "Quit Safari",
+                            ]).enumerated().map { PlanStep($1, isDone: $0 < 2) }), hearing: .ready,
+                    step: .openApp("com.apple.iCal")),
             ],
             [
                 SessionSnapshot(state: .error, problem: .usageLimit(service: "Claude Code"), hearing: .ready),

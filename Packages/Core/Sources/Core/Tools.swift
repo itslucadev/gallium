@@ -8,6 +8,8 @@ public enum ToolCall: Sendable, Equatable {
     /// Open an app by name or bundle identifier.
     case openApp(String)
     case openURL(URL)
+    /// Quit an app the normal way: it can still ask about unsaved changes.
+    case quitApp(String)
     case click(ScreenTarget, ClickKind)
     /// Type text into the target, or where the cursor is.
     case type(String, into: ScreenTarget?)
@@ -16,6 +18,19 @@ public enum ToolCall: Sendable, Equatable {
     case scroll(ScrollDirection, at: ScreenTarget?)
     /// Ask the user one short question.
     case ask(String)
+    /// Show the whole plan as a checklist, or how far it is. Changes nothing on the Mac.
+    case plan([PlanStep])
+}
+
+/// One line of the checklist.
+public struct PlanStep: Sendable, Equatable {
+    public let text: String
+    public let isDone: Bool
+
+    public init(_ text: String, isDone: Bool = false) {
+        self.text = text
+        self.isDone = isDone
+    }
 }
 
 /// Where to act. Elements are preferred over points.

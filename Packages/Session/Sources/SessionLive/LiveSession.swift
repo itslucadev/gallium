@@ -21,6 +21,8 @@ public actor LiveSession: SessionController {
 
     // Shown to the user.
     var entries: [Entry] = []
+    /// Stays until all of it is done and something new begins.
+    var plan: TaskPlan?
     var usage = Usage()
     var pauses: Set<PauseReason> = []
     /// When the user last took over the mouse.
@@ -197,6 +199,7 @@ public actor LiveSession: SessionController {
         stop()
         conversation = Conversation(rules: rules)
         entries = []
+        plan = nil
         lastAnswer = nil
         outcome = nil
     }
@@ -236,6 +239,7 @@ public actor LiveSession: SessionController {
         endsQuietly = false
         outcome = nil
         failed = nil
+        if plan?.isDone == true { plan = nil }
         heard = nil
         pauses.remove(.takeover)
     }
@@ -267,6 +271,7 @@ public actor LiveSession: SessionController {
         broadcast.send(
             SessionSnapshot(
                 state: machine.state, switches: machine.switches, problem: machine.problem, entries: entries,
+                plan: plan,
                 confirmation: inquiry?.confirmation, question: inquiry?.question, answerBy: inquiry?.answerBy,
                 wasYesIgnored: inquiry?.wasYesIgnored ?? false,
                 wasAnswerIgnored: inquiry?.wasAnswerIgnored ?? false, usage: usage, hearing: hearingStatus,

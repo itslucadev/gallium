@@ -246,7 +246,7 @@ extension LiveSession {
         markAsTask()
         run?.step = call
         publish()
-        let result = await parts.pilot.tools(before.caution).run(call)
+        let result = await parts.pilot.tools(before.caution, for: before.request.text).run(call)
         guard isCurrent(id) else { return }
         record(call, result)
         let step = call.summary(on: before.screen, maxLength: rules.maxTypedLength)
@@ -260,7 +260,7 @@ extension LiveSession {
             let hasWorked = await didWork(id, call, before: before.screen, after: result.screen)
             guard isCurrent(id) else { return }
             if hasWorked {
-                say(phrases.did(call, on: before.screen, in: before.request.language))
+                // The user sees it. Words would only be in the way.
                 finish(id, .done)
             } else {
                 await askMainModel(id, for: .task, note: Prompts.unconfirmedStep(step))
@@ -390,10 +390,9 @@ extension LiveSession {
         let language = run.request.language
         switch outcome {
         case .answered:
-            // Nothing done and nothing said.
-            guard !run.exchange.answer.isBlank else { return fail(id, Problem.stuck) }
-        case .done:
-            if run.exchange.answer.isBlank { say(phrases.text("did.other", in: language)) }
+            // Nothing done, nothing shown and nothing said.
+            guard !run.exchange.answer.isBlank || !run.exchange.plan.isEmpty else { return fail(id, Problem.stuck) }
+        case .done: break
         case .unconfirmed:
             startNewLine()
             say(phrases.text("report.unconfirmed", in: language))
@@ -417,6 +416,12 @@ extension LiveSession {
         if let screen = result.screen { self.run?.screen = screen }
         switch call {
         case .look, .ask: return
+        case .plan(let steps):
+            guard result.outcome == .done else { return }
+            let steps = steps.map { PlanStep($0.text.singleLine.limited(rules.maxPlanStepLength), isDone: $0.isDone) }
+            self.run?.exchange.plan = steps
+            plan = TaskPlan(id: run.id, steps: steps)
+            return
         default: break
         }
         if run.lastAction == nil { time(.firstAction, run) }

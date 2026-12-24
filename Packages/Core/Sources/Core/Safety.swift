@@ -32,6 +32,16 @@ public struct Confirmation: Sendable, Equatable, Identifiable {
     }
 }
 
+/// When Gallium asks before a step that is hard to undo. What is never done stays so in every mode.
+public enum ConfirmationMode: String, Sendable, Codable, CaseIterable {
+    /// Before every such step.
+    case ask
+    /// Only if the user did not clearly order the step. Always before buying and paying.
+    case auto
+    /// Never.
+    case full
+}
+
 /// Why an action is never done.
 public enum DenyReason: String, Sendable, CaseIterable {
     /// Gallium never types passwords; the user takes over at a login.

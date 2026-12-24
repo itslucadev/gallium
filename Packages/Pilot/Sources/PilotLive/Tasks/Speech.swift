@@ -7,11 +7,23 @@ enum GoalClaim: Sendable, Equatable {
     case notReached(String)
 }
 
-/// Takes the mark `[goal reached]` or `[goal not reached: reason]` out of the streamed answer.
+/// Decides which part of the streamed answer the user gets. The mark at the end, `[goal reached: seen]`,
+/// `[goal reached: told]` or `[goal not reached: reason]`, is taken out. After an action the text waits for it: if the
+/// user sees the result anyway, words would only be in the way.
 final class Speech: Sendable {
     private struct State {
         var pending = ""
         var claim: (goal: GoalClaim, actions: Int)?
+        /// Said after an action, so it waits for the end.
+        var held = ""
+        /// The model says that the user sees everything.
+        var isSeen = false
+
+        mutating func pass(_ text: some StringProtocol, actions: Int) -> String {
+            guard actions > 0 else { return String(text) }
+            held += text
+            return ""
+        }
     }
 
     private static let start = "[goal"
@@ -28,37 +40,47 @@ final class Speech: Sendable {
             var visible = ""
             while let bracket = state.pending.firstIndex(of: "[") {
                 let rest = state.pending[bracket...]
-                if rest.lowercased().hasPrefix(Self.start) {
+                let lowercased = rest.lowercased()
+                if lowercased.hasPrefix(Self.start) {
                     if let end = rest.firstIndex(of: "]") {
                         if let goal = Self.read(rest[..<end]) {
                             state.claim = (goal, actions)
-                            visible += state.pending[..<bracket]
-                            while visible.last?.isWhitespace == true { visible.removeLast() }
-                            state.pending = String(rest[rest.index(after: end)...])
+                            state.isSeen = rest[..<end].lowercased().hasSuffix("seen")
+                            var before = state.pending[..<bracket]
+                            while before.last?.isWhitespace == true { before.removeLast() }
+                            let after = String(rest[rest.index(after: end)...])
+                            visible += state.pass(before, actions: actions)
+                            state.pending = after
                             continue
                         }
                     } else if rest.count <= Self.maxLength {
                         return visible
                     }
-                } else if Self.start.hasPrefix(rest.lowercased()) {
+                } else if Self.start.hasPrefix(lowercased) {
                     return visible
                 }
-                visible += state.pending[...bracket]
-                state.pending = String(rest.dropFirst())
+                let after = String(rest.dropFirst())
+                visible += state.pass(state.pending[...bracket], actions: actions)
+                state.pending = after
             }
             // Spaces before a mark disappear with it, so they wait for what comes next.
             let end = state.pending.lastIndex { !$0.isWhitespace }.map(state.pending.index(after:))
-            visible += state.pending[..<(end ?? state.pending.startIndex)]
-            state.pending = String(state.pending[(end ?? state.pending.startIndex)...])
+            let cut = end ?? state.pending.startIndex
+            let after = String(state.pending[cut...])
+            visible += state.pass(state.pending[..<cut], actions: actions)
+            state.pending = after
             return visible
         }
     }
 
-    /// An unfinished mark is just text.
-    func finish() -> String {
+    /// What is left at the end. An unfinished mark is just text. Text is dropped only if the goal was reached and the
+    /// user sees it, and a question never is.
+    func finish(isReached: Bool) -> String {
         state.withLock { state in
-            defer { state.pending = "" }
-            return state.pending.allSatisfy(\.isWhitespace) ? "" : state.pending
+            let rest = state.held + (state.pending.allSatisfy(\.isWhitespace) ? "" : state.pending)
+            let isDropped = isReached && state.isSeen && !state.held.contains("?")
+            (state.held, state.pending) = ("", "")
+            return isDropped ? "" : rest
         }
     }
 

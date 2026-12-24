@@ -45,12 +45,18 @@ public enum Caution: Sendable, Equatable {
 /// It can only make a verdict stricter. If it throws or is slow, the user is asked.
 public typealias RiskJudge = @Sendable (ToolCall, ScreenView) async throws -> Confirmation.Kind?
 
+/// Whether the user clearly ordered this step, which has a consequence of this kind, with these words.
+/// If it throws or is slow, the user is asked.
+public typealias OrderJudge = @Sendable (ToolCall, ScreenView, Confirmation.Kind, String) async throws -> Bool
+
 /// Runs tasks as a loop of look, decide, act and verify.
 public protocol TaskPilot: Sendable {
     /// The Gallium tools with the safety gate inside, also for single direct actions.
     var tools: any Toolbox { get }
     /// The same tools with a hint about risk, for a call that somebody judged already.
     func tools(_ caution: Caution) -> any Toolbox
+    /// The same, for a call the user ordered with these words.
+    func tools(_ caution: Caution, for request: String) -> any Toolbox
     /// Runs until the task is finished; throws a `Problem`, or a `CancellationError` after the emergency brake.
     /// Cancelling the consumer stops everything at once. A new turn of the same conversation continues where a
     /// stopped one was.
@@ -65,6 +71,8 @@ public protocol TaskPilot: Sendable {
 }
 
 extension TaskPilot {
+    public func tools(_ caution: Caution, for request: String) -> any Toolbox { tools(caution) }
+
     public func run(_ turn: Turn, on route: ModelRoute) -> AsyncThrowingStream<PilotEvent, any Error> {
         run(turn, on: route, caution: .standard)
     }

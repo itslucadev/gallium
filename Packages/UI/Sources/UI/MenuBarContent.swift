@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import SwiftUI
 
 /// The menu behind the menu-bar item. `updateItem` is the app's own item to check for updates, below About.
@@ -74,6 +75,18 @@ private struct GalliumMenu: View {
             Text(ui: "menu.voiceOff \(interface.hotkeys.name(of: .voiceOff))")
         }
         .accessibilityIdentifier("menu.voiceOff")
+        Picker(
+            selection: Binding {
+                interface.setup.choices.confirmation
+            } set: { mode in
+                interface.setup.change { $0.confirmation = mode }
+            }
+        ) {
+            ForEach(ConfirmationMode.allCases, id: \.self) { Text(resource: $0.title).tag($0) }
+        } label: {
+            Text(ui: "settings.confirmation")
+        }
+        .accessibilityIdentifier("menu.confirmation")
         Divider()
         Button {
             session.send(.startOver)

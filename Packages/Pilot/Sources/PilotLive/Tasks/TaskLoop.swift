@@ -150,14 +150,14 @@ struct TaskLoop: Sendable {
 
     // MARK: Messages
 
-    /// Passes text on without the mark about the goal.
+    /// Passes text on without the marks, as far as the user should get it.
     private func say(_ text: String) {
         let visible = speech.add(text, actions: tools.actions)
         if !visible.isEmpty { emit(.text(visible)) }
     }
 
     private func finishSpeech() {
-        let rest = speech.finish()
+        let rest = speech.finish(isReached: tools.end(claim: speech.claim) == .reached)
         if !rest.isEmpty { emit(.text(rest)) }
     }
 

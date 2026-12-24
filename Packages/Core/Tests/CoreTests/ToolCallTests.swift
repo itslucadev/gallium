@@ -11,6 +11,11 @@ private func call(_ name: String, _ arguments: String) throws -> ToolCall {
     let examples: [(String, String, ToolCall)] = [
         ("look", "", .look),
         ("open_app", #"{"app":"Safari"}"#, .openApp("Safari")),
+        ("quit_app", #"{"app":"Safari"}"#, .quitApp("Safari")),
+        (
+            "plan", #"{"steps":[{"text":"Mail","done":true},{"text":"Notes","done":false}]}"#,
+            .plan([PlanStep("Mail", isDone: true), PlanStep("Notes")])
+        ),
         ("open_url", #"{"url":"https://example.com/a"}"#, .openURL(URL(string: "https://example.com/a")!)),
         ("click", #"{"element":"e7"}"#, .click(.element("e7"), .single)),
         ("click", #"{"x":10,"y":20.5,"kind":"double"}"#, .click(.point(CGPoint(x: 10, y: 20.5)), .double)),
@@ -36,6 +41,10 @@ private func call(_ name: String, _ arguments: String) throws -> ToolCall {
     ("click", #"{"element":"e1","x":1,"y":2}"#),
     ("click", #"{"element":"e1","kind":"triple"}"#),
     ("type", "[]"),
+    ("plan", #"{"steps":[]}"#),
+    ("plan", #"{"steps":["Mail"]}"#),
+    ("plan", #"{"steps":[{"text":" ","done":false}]}"#),
+    ("plan", #"{"steps":[{"text":"Mail"}]}"#),
     ("scroll", #"{"direction":"sideways"}"#),
 ])
 func malformedRequestsNeverBecomeACall(name: String, arguments: String) {

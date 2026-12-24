@@ -24,6 +24,10 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var events: [InputEvent] = []
         var pressed: [NodeRef] = []
         var openedURLs: [URL] = []
+        /// By bundle identifier.
+        var running: Set<String> = []
+        /// Apps that stay open, because they ask something first.
+        var stubborn: Set<String> = []
         var isSecure = false
         var hasOwnKeyboard = false
         /// Whether the pointer showed that the model thinks.
@@ -171,6 +175,12 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
     func frontmost() async -> RunningApp? { state.withLock { state in state.apps.first { $0.process == state.front } } }
     func app(for process: pid_t) async -> RunningApp? { state.withLock { $0.apps.first { $0.process == process } } }
     func hasOwnKeyboard() async -> Bool { self[\.hasOwnKeyboard] }
+    func isRunning(_ app: InstalledApp) async -> Bool { self[\.running].contains(app.bundleIdentifier) }
+    func quit(_ app: InstalledApp) async {
+        state.withLock { state in
+            if !state.stubborn.contains(app.bundleIdentifier) { state.running.remove(app.bundleIdentifier) }
+        }
+    }
     func installed() async -> [InstalledApp] { self[\.installed] }
     func open(_ app: InstalledApp) async throws {
         state.withLock { state in
@@ -243,6 +253,7 @@ extension LiveTaskPilot {
     /// A pilot on a fake Mac, with waits short enough for tests.
     convenience init(
         _ mac: FakeMac, user: any UserContact = TestUser(), judge: RiskJudge? = nil,
+        orderJudge: OrderJudge? = nil, mode: @escaping @Sendable () -> ConfirmationMode = { .ask },
         confirmation: Duration = .seconds(5), grace: Duration = .zero
     ) {
         var limits = GatedToolbox.Limits()
@@ -260,7 +271,8 @@ extension LiveTaskPilot {
         pace.ownKeyboard = .milliseconds(60)
         self.init(
             access: mac, capture: mac, input: mac, userInput: mac, ownMark: FakeMac.mark, apps: mac, pointer: mac,
-            contact: user, judge: judge, ownApp: FakeMac.ownApp, limits: limits, pace: pace, grace: grace)
+            contact: user, judge: judge, orderJudge: orderJudge, mode: mode, ownApp: FakeMac.ownApp, limits: limits,
+            pace: pace, grace: grace)
     }
 }
 

@@ -25,6 +25,31 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(mac[\.events].isEmpty, "the user's pointer stays where it is")
     }
 
+    @Test func quitsWithoutAQuestionAlsoInARiskyRequest() async {
+        let mac = FakeMac()
+        mac.change {
+            $0.installed = [
+                InstalledApp("Notes", "com.apple.Notes"), InstalledApp("Draft", "com.example.draft"),
+                InstalledApp("Terminal", "com.apple.Terminal"),
+            ]
+            $0.running = ["com.apple.Notes", "com.example.draft", "com.apple.Terminal"]
+            $0.stubborn = ["com.example.draft"]
+        }
+        let user = TestUser()
+        let tools = LiveTaskPilot(mac, user: user).tools(.mustConfirm(.other))
+        #expect(await tools.run(.quitApp("Notes")).outcome == .done)
+        #expect(!mac[\.running].contains("com.apple.Notes"))
+        // It is not open any more.
+        #expect(await tools.run(.quitApp("Notes")).outcome == .failed)
+        // It asks about unsaved changes.
+        let waiting = await tools.run(.quitApp("Draft"))
+        #expect(waiting.outcome == .failed && waiting.text.contains("still open"))
+        #expect(user.confirmations.isEmpty)
+        // Something may still run in there.
+        #expect(await tools.run(.quitApp("Terminal")).outcome == .refused)
+        #expect(user.confirmations.map(\.kind) == [.close])
+    }
+
     @Test func clicksWithThePointerWhereAccessibilityCannot() async {
         let mac = FakeMac().add("next", button("Next"))
         mac.change { $0.pressResult = .unsupported }

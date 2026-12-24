@@ -116,6 +116,33 @@ struct PillTests {
 
 @MainActor
 struct SessionModelTests {
+    @Test func aFinishedPlanGoesByItselfAndAnOpenOneStays() async throws {
+        let open = TaskPlan(steps: [PlanStep("Mail", isDone: true), PlanStep("Notes")])
+        let (controller, model) = await session(showing: SessionSnapshot(plan: open), readingTime: .milliseconds(30))
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(model.plan == open)
+        let done = TaskPlan(id: open.id, steps: open.steps.map { PlanStep($0.text, isDone: true) })
+        controller.show(SessionSnapshot(state: .working, plan: done))
+        #expect(await eventually { model.plan == done })
+        controller.show(SessionSnapshot(plan: done))
+        #expect(await eventually { model.plan == nil })
+    }
+
+    @Test func aClosedPlanStaysAwayUntilTheNextOne() async {
+        let plan = TaskPlan(steps: [PlanStep("Mail"), PlanStep("Notes")])
+        let (controller, model) = await session(showing: SessionSnapshot(state: .working, plan: plan))
+        model.closePlan()
+        controller.show(
+            SessionSnapshot(
+                state: .working,
+                plan: TaskPlan(id: plan.id, steps: [PlanStep("Mail", isDone: true), PlanStep("Notes")])))
+        #expect(await eventually { model.snapshot.plan?.steps.first?.isDone == true })
+        #expect(model.plan == nil)
+        let next = TaskPlan(steps: [PlanStep("Safari")])
+        controller.show(SessionSnapshot(state: .working, plan: next))
+        #expect(await eventually { model.plan == next })
+    }
+
     private let talk = [Entry(role: .user, text: "Why?"), Entry(role: .assistant, text: "Because.")]
 
     @Test func onlyRealTextIsSubmitted() async {

@@ -10,6 +10,35 @@ enum RiskWords {
         return lists.first { list in readings.contains(where: list.matches) }?.kind
     }
 
+    /// Like `kind`, but without a plain "Close" or "Quit Safari".
+    static func kindBeyondClosing(in text: String) -> Confirmation.Kind? {
+        kind(in: text).flatMap { $0 == .close && onlyCloses(text) ? nil : $0 }
+    }
+
+    /// Closes a window, tab or dialog, or quits an app, and says nothing else. Everything unknown counts as more:
+    /// "Close account", "End call", "Force Quit".
+    static func onlyCloses(_ text: String) -> Bool {
+        guard kind(in: text) == .close else { return false }
+        if ["✕", "✖", "✖️", "×"].contains(text.trimmingCharacters(in: .whitespacesAndNewlines)) { return true }
+        return FoldedText.readings(of: text).contains { reading in
+            var words = reading.words
+            let isQuitting = words.first == "quit" || words.last == "beenden"
+            if words.first == "quit" { words.removeFirst() } else if words.last == "beenden" { words.removeLast() }
+            if isQuitting { return words.count <= 3 && !words.contains(where: closingMore.contains) }
+            return words.contains(where: ["close", "schliessen"].contains) && words.allSatisfy(closing.contains)
+        }
+    }
+
+    private static let closing: Set<String> = [
+        "close", "schliessen", "window", "fenster", "tab", "button", "dialog", "the", "this", "das", "den", "dieses",
+        "diesen",
+    ]
+    /// Not the names of apps.
+    private static let closingMore: Set<String> = [
+        "force", "sofort", "all", "alle", "alles", "call", "anruf", "meeting", "besprechung", "session", "sitzung",
+        "game", "spiel", "abo", "job", "group", "gruppe", "and", "und", "without", "ohne",
+    ]
+
     /// Words that agree to something named elsewhere, such as "OK" below "Delete this file?".
     static func isGenericConsent(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains { reading in

@@ -13,6 +13,7 @@ public struct SetupChoices: Sendable, Codable, Equatable {
     public var customAddress: URL?
     public var voice = VoiceChoice.preselected
     public var listening = ListeningMode.always
+    public var confirmation = ConfirmationMode.ask
     public var isOnboardingFinished = false
     /// The step to go on with after a restart.
     public var onboardingStep: String?
@@ -31,6 +32,7 @@ public struct SetupChoices: Sendable, Codable, Equatable {
         customAddress = read(.customAddress, or: nil)
         voice = read(.voice, or: voice)
         listening = read(.listening, or: listening)
+        confirmation = read(.confirmation, or: confirmation)
         isOnboardingFinished = read(.isOnboardingFinished, or: false)
         onboardingStep = read(.onboardingStep, or: nil)
         grantedPermissions = read(.grantedPermissions, or: [])
