@@ -128,6 +128,17 @@ struct ScreenState: Sendable {
         return display.contains(point) ? point : nil
     }
 
+    /// Whether keys would hit the same: the cursor, the chosen menu item and everything selected.
+    func hasSameCursor(as other: ScreenState) -> Bool {
+        guard focus?.ref == other.focus?.ref, hasOpenMenu == other.hasOpenMenu,
+            selectedMenuItem?.ref == other.selectedMenuItem?.ref
+        else { return false }
+        // An address field completes what was typed and offers a list, both a moment later and by itself.
+        if focus?.isLine == true { return true }
+        return focus?.selectionLength == other.focus?.selectionLength
+            && Set(selection.map(\.ref)) == Set(other.selection.map(\.ref))
+    }
+
     /// Whether both states look the same to a model.
     func looksLike(_ other: ScreenState) -> Bool {
         guard view.frontApp == other.view.frontApp, view.windowTitle == other.view.windowTitle,

@@ -111,6 +111,12 @@ final class GatedToolbox: Sendable {
         if case .type(_, let target) = call, let line = gate.addressLine(action, in: state) {
             let typed = try await act(.type(line, into: target), in: run, shown: shown)
             guard [.changed, .unchanged].contains(typed.effect), let screen = typed.screen else { return typed }
+            // The user may have gone elsewhere meanwhile, and there Return could do anything.
+            guard screen.window == state.window, gate.returnOpensAddress(in: screen) else {
+                throw ActionFailure(
+                    text: "The text was typed, but Return was not pressed: the cursor is elsewhere now.",
+                    isPartial: true)
+            }
             return try await act(.press("return"), in: run, shown: screen)
         }
         try requireNoClick(call, run)
@@ -272,7 +278,7 @@ final class GatedToolbox: Sendable {
         switch action.call {
         case .look, .ask, .plan, .openApp, .openURL, .quitApp: return
         case .press, .type(_, into: nil):
-            guard shown.window == state.window else { throw ActionFailure.changed }
+            guard shown.window == state.window, shown.hasSameCursor(as: state) else { throw ActionFailure.changed }
         case .click(.element(let id), _), .type(_, into: .element(let id)?), .scroll(_, at: .element(let id)?):
             guard let before = shown.elements[id], let now = action.target, before.role == now.role,
                 before.isTextEntry || before.label == now.label
@@ -306,7 +312,7 @@ final class GatedToolbox: Sendable {
         }
         switch action.call {
         case .type(_, into: nil), .press:
-            guard state.focus?.ref == stateBefore.focus?.ref else { throw ActionFailure.changed }
+            guard state.hasSameCursor(as: stateBefore) else { throw ActionFailure.changed }
         default: break
         }
     }

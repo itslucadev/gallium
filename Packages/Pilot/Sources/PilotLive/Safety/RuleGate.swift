@@ -100,6 +100,11 @@ struct RuleGate: SafetyGate {
         Judge(action: action, state: state).onlyOpensPage
     }
 
+    /// Whether Return would only go to the address field.
+    func returnOpensAddress(in state: ScreenState) -> Bool {
+        Judge(action: Action(.press("return")), state: state).returnOpensAddress
+    }
+
     /// The text without its last Return, if it is one line for the address field. What Return opens depends on what the
     /// field holds by then, so both have to be judged one after the other.
     func addressLine(_ action: Action, in state: ScreenState) -> String? {

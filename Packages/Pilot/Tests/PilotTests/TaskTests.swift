@@ -557,6 +557,68 @@ extension Turn {
         #expect(mac[\.events].count == 1)
     }
 
+    /// Two files, the first one selected.
+    private func files() -> FakeMac {
+        let mac = FakeMac().add("list", AXNode(role: "AXOutline", title: "Files"))
+        mac.add("a", AXNode(role: "AXRow", title: "a.txt", isSelected: true), to: "list")
+        mac.add("b", AXNode(role: "AXRow", title: "b.txt"), to: "list")
+        mac.setFocus("list")
+        return mac
+    }
+    private static let selectOther: @Sendable (FakeMac) -> Void = { mac in
+        mac.update("a") { $0.isSelected = false }
+        mac.update("b") { $0.isSelected = true }
+    }
+
+    @Test func aYesCountsOnlyForWhatWasSelected() async {
+        for changes in [false, true] {
+            let mac = files()
+            let user = TestUser { _ in
+                if changes { Self.selectOther(mac) }
+                mac.input(.click, at: 1)
+                return true
+            }
+            let tools = LiveTaskPilot(mac, user: user).tools(.standard, trust: .trusted)
+            _ = await tools.run(.look)
+            let result = await tools.run(.press("cmd+delete"))
+            #expect(result.outcome == (changes ? .failed : .done))
+            #expect(mac[\.events].isEmpty == changes)
+        }
+    }
+
+    /// Between two direct actions nobody watches the mouse.
+    @Test func aDirectKeyHitsOnlyWhatWasSelectedInTheLastLook() async {
+        let mac = files()
+        let tools = LiveTaskPilot(mac).tools(.standard, trust: .trusted)
+        _ = await tools.run(.look)
+        Self.selectOther(mac)
+        #expect(await tools.run(.press("space")).outcome == .failed)
+        #expect(mac[\.events].isEmpty)
+    }
+
+    /// `completes`: the browser finishes the address by itself. Otherwise the user clicks elsewhere.
+    @Test(arguments: [true, false]) func returnFollowsAnAddressOnlyInItsField(completes: Bool) async {
+        let mac = FakeMac(app: "com.apple.Safari")
+            .add("address", AXNode(role: "AXTextField", title: "Address and search"))
+            .add("chat", AXNode(role: "AXTextArea", title: "Message"))
+        mac.setFocus("address")
+        mac.change { state in
+            state.onEvent = { mac, event in
+                guard case .text(let text) = event else { return }
+                mac.update("address") {
+                    $0.value += text
+                    if completes { $0.selectionLength = 3 }
+                }
+                if !completes { mac.setFocus("chat") }
+            }
+        }
+        let tools = LiveTaskPilot(mac).tools(.standard, trust: .trusted)
+        _ = await tools.run(.look)
+        let result = await tools.run(.type("a.com\n", into: nil))
+        #expect(result.outcome == (completes ? .done : .failed))
+        #expect(mac.typedText == (completes ? "a.com⏎" : "a.com"))
+    }
+
     @Test func aStepWaitsUntilTheUserHasDroppedWhatTheyDrag() async {
         let mac = FakeMac().add("note", AXNode(role: "AXTextArea", title: "Note"))
         mac.setFocus("note")
