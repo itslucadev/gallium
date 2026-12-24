@@ -626,6 +626,29 @@ extension Turn {
         }
     }
 
+    /// The sidebar always has a selected row, and the cursor is in the search field.
+    @Test func theSidebarSaysNothingAboutTheFiles() async {
+        for files: [NodeRef]? in [nil, ["far"], []] {
+            let mac = FakeMac(app: "com.apple.finder")
+                .add("sidebar", AXNode(role: "AXOutline", title: "Sidebar"))
+                .add("list", AXNode(role: "AXOutline", title: "Files"))
+                .add("search", AXNode(role: "AXTextField", title: "Search"))
+            mac.add("home", AXNode(role: "AXRow", title: "Home", file: .document, isSelected: true), to: "sidebar")
+            mac.setFocus("search")
+            mac.change { state in
+                state.nodes["far"] = AXNode(role: "AXRow", title: "far", file: .program, parent: "list")
+                state.selected = ["sidebar": ["home"]]
+                state.selected["list"] = files
+            }
+            let user = TestUser { _ in false }
+            let tools = LiveTaskPilot(mac, user: user).tools(.standard, trust: .trusted)
+            _ = await tools.run(.look)
+            let result = await tools.run(.press("cmd+o"))
+            #expect(result.outcome == (files == [] ? .done : .refused))
+            #expect(user.confirmations.count == (files == nil ? 1 : 0))
+        }
+    }
+
     @Test func aSelectionThatFinderDoesNotTellIsAskedAbout() async {
         for (cursor, isTold, asks) in [("list", false, 1), ("search", true, 0), ("search", false, 1)] {
             let mac = FakeMac(app: "com.apple.finder").add("list", AXNode(role: "AXOutline", title: "Files"))

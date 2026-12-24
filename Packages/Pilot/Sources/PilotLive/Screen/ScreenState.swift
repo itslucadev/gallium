@@ -98,6 +98,8 @@ struct ScreenState: Sendable {
     var selection: [ElementFacts] = []
     /// The same for the list with the cursor, but complete: `selection` ends where a long window is cut off.
     var selectedInFocus: Set<NodeRef> = []
+    /// Everything in the window that can have selected rows.
+    var lists: [NodeRef] = []
     /// Whether more is selected in Finder than `selection` tells.
     var mayHideSelection = false
     /// Titles of the front app's menu items by shortcut.

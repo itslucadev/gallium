@@ -93,8 +93,8 @@ protocol AccessibilityAccess: Sendable {
     func application(_ process: pid_t) -> NodeRef
     /// Nil if the element is gone.
     func node(_ ref: NodeRef) -> AXNode?
-    /// What is selected in a list, also rows that are out of view.
-    func selected(in ref: NodeRef) -> [NodeRef]
+    /// What is selected in a list, also rows that are out of view. Nil if it does not tell.
+    func selected(in ref: NodeRef) -> [NodeRef]?
     func element(at point: CGPoint) -> NodeRef?
     func process(of ref: NodeRef) -> pid_t?
     func press(_ ref: NodeRef) -> PressResult

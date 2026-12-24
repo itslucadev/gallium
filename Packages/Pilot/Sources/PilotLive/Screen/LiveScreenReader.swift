@@ -184,6 +184,7 @@ actor LiveScreenReader: ScreenReader {
                 let facts = elements.facts(of: node, ref: ref, in: place, owner: owner)
                 if node.role == "AXMenuItem" { state.selectedMenuItem = facts } else { state.selection.append(facts) }
             }
+            if ["AXOutline", "AXTable", "AXList"].contains(node.role) { state.lists.append(ref) }
             if isVisible, isControl || isTextEntry || isText {
                 let facts = elements.facts(of: node, ref: ref, in: place, owner: owner)
                 // Unnamed pictures tell a model nothing; unnamed controls can be seen in the screenshot.
@@ -236,20 +237,33 @@ actor LiveScreenReader: ScreenReader {
     private func readFocus(_ root: AXNode?, window: AXNode?, state: inout ScreenState) {
         let owner = state.app?.owner ?? Owner()
         state.focus = root?.focusedElement.flatMap { elements.facts(of: $0, owner: owner) }
-        let selected = root?.focusedElement.map(access.selected) ?? []
+        let selected = root?.focusedElement.flatMap(access.selected) ?? []
         state.selectedInFocus = Set(selected)
         // Only there keys open whatever is selected, so the gate has to know all of it.
         if KnownApps.contains([KnownApps.finder], state.app?.bundleIdentifier) {
-            let known = Set(state.selection.map(\.ref))
-            // The cursor may be in the search field while files are selected.
-            let lists = Set(known.compactMap { $0.flatMap(access.node)?.parent }).subtracting([root?.focusedElement])
-            let selected = Set(selected + lists.flatMap { $0.map(access.selected) ?? [] })
-            let hidden = selected.filter { !known.contains($0) }
-            let facts = hidden.prefix(Self.maxHiddenSelection).compactMap { elements.facts(of: $0, owner: owner) }
-            state.selection += facts
-            state.mayHideSelection = facts.count < hidden.count || selected.isEmpty
+            readFinderSelection(inFocus: selected, state: &state)
         }
         state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, owner: owner) }
+    }
+
+    /// Adds what is selected out of view. Every list has to tell: in the sidebar something is always selected, which says
+    /// nothing about the files.
+    private func readFinderSelection(inFocus: [NodeRef], state: inout ScreenState) {
+        let answers = state.lists.map(access.selected)
+        let selected = Set(inFocus + answers.flatMap { $0 ?? [] })
+        let known = Set(state.selection.compactMap(\.ref))
+        let hidden = selected.subtracting(known)
+        let owner = state.app?.owner ?? Owner()
+        let facts = hidden.prefix(Self.maxHiddenSelection).compactMap { elements.facts(of: $0, owner: owner) }
+        state.selection += facts
+        // A cell is selected with its row.
+        let isTold = known.allSatisfy { ref in
+            selected.contains(ref) || access.node(ref)?.parent.map(selected.contains) == true
+        }
+        state.mayHideSelection =
+            facts.count < hidden.count || !isTold || answers.isEmpty || answers.contains { $0 == nil }
+            // Perhaps the list of files was not even found.
+            || state.hasMoreElements && inFocus.isEmpty
     }
 
     /// Reads the whole menu bar once per app, since it can hold hundreds of items.
