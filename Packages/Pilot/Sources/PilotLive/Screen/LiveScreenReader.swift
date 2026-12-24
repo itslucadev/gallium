@@ -188,9 +188,11 @@ actor LiveScreenReader: ScreenReader {
                 // Unnamed pictures tell a model nothing; unnamed controls can be seen in the screenshot.
                 if isControl || isTextEntry || !facts.label.isEmpty { found.append(Found(ref: ref, facts: facts)) }
             }
-            if !isVisible, isText, !state.mayHideMoney {
+            if !isVisible, isText || isControl || isTextEntry, !state.mayHideMoney {
                 let facts = elements.facts(of: node, ref: ref, in: place, owner: owner)
-                state.mayHideMoney = (facts.texts + [facts.value]).contains(where: RiskWords.namesMoney)
+                // Nearly every page has a "Subscribe" or "Order" somewhere, so from controls only a price counts.
+                state.mayHideMoney = (facts.texts + [facts.value])
+                    .contains(where: isText ? RiskWords.namesMoney : RiskWords.namesCurrency)
             }
             // What is inside a control belongs to its label. Lists keep only what can be seen.
             if isTextEntry || node.role == "AXStaticText" || isControl && !hasMenu(node) { return }

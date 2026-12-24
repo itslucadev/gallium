@@ -100,6 +100,8 @@ struct RuleGate: SafetyGate {
         if kind == .send, action.target?.isWeb == false, KnownApps.contains(KnownApps.mail, app) { return false }
         // The price may be in the part that was not read or that has to be scrolled to.
         return state.hasMoreElements || state.mayHideMoney
+            || state.elements.values.contains { ($0.texts + [$0.value]).contains(where: RiskWords.namesCurrency) }
+            || RiskWords.namesCurrency(state.view.windowTitle ?? "")
             || [.buy, .pay].contains(Judge(action: action, state: state).kindOfSurroundings())
     }
 }

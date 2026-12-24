@@ -85,13 +85,15 @@ private struct Clicked {
     }
 
     /// A form in a scrolled web page, with `text` below the visible part, either plain or in a table.
-    private func asksBeside(_ text: String, inRow: Bool) async -> Bool {
-        let below = CGRect(x: 10, y: 2000, width: 200, height: 30)
+    private func asksBeside(
+        _ text: String, inRow: Bool = false, role: String = "AXStaticText", at y: CGFloat = 2000
+    ) async -> Bool {
+        let below = CGRect(x: 10, y: y, width: 200, height: 30)
         let mac = FakeMac()
             .add("page", AXNode(role: "AXWebArea", frame: CGRect(x: 0, y: 0, width: 1000, height: 3000)))
             .add("b", button("Confirm"), to: "page")
         if inRow { mac.add("row", AXNode(role: "AXRow", frame: below), to: "page") }
-        mac.add("t", AXNode(role: "AXStaticText", value: text, frame: below), to: inRow ? "row" : "page")
+        mac.add("t", AXNode(role: role, title: text, frame: below), to: inRow ? "row" : "page")
         let user = TestUser { _ in false }
         let pilot = LiveTaskPilot(
             mac, user: user, judge: { _, _ in nil }, orderJudge: { _, _, _, _ in true }, mode: { .auto })
@@ -106,6 +108,12 @@ private struct Clicked {
         #expect(await asksBeside("Total 89,00 €", inRow: inRow))
         #expect(await asksBeside("Bestellung abschließen", inRow: inRow))
         #expect(await !asksBeside("Imprint and contact", inRow: inRow), "a long page alone is no reason")
+    }
+
+    @Test(arguments: ["AXStaticText", "AXLink", "AXRadioButton"]) func aPriceAsksWhereverItIs(role: String) async {
+        #expect(await asksBeside("Total 89,00 €", role: role), "below the visible part")
+        #expect(await asksBeside("Total 89,00 €", role: role, at: 300), "visible")
+        #expect(await !asksBeside("Imprint", role: role))
     }
 
     @Test func passwordsAndCommandLinesStayOffLimits() async {
