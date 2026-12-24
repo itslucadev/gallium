@@ -19,7 +19,7 @@ struct PointerTests {
         let motion = fly(to: target)
         #expect(!motion.isMoving)
         #expect(motion.position == target)
-        #expect(PointerMotion.duration(for: 5000) <= 0.75)
+        #expect(PointerMotion.duration(for: 5000) <= 0.375)
     }
 
     @Test func swingsOnACurveWithItsTipAhead() {

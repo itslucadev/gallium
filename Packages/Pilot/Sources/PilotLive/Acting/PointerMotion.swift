@@ -60,7 +60,7 @@ struct PointerMotion {
     var glow: Double { isThinking ? 1 + 0.2 * sin(thinkingTime * 3.5) : 1 }
 
     /// Far ways take longer, but nobody has to wait for the pointer.
-    static func duration(for distance: Double) -> Double { min(0.75, 0.32 + distance / 2800) }
+    static func duration(for distance: Double) -> Double { min(0.375, 0.16 + distance / 5600) }
 
     mutating func fly(to target: CGPoint) {
         let (dx, dy) = (target.x - position.x, target.y - position.y)
@@ -121,7 +121,7 @@ struct PointerMotion {
         }
         // The short way round.
         let difference = remainder(aim - angle, 2 * .pi)
-        turning += (difference * 260 - turning * 22) * seconds
+        turning += (difference * 1040 - turning * 44) * seconds
         angle = remainder(angle + turning * seconds, 2 * .pi)
     }
 }
