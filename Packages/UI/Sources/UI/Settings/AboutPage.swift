@@ -9,42 +9,48 @@ struct AboutPage: View {
     var body: some View {
         Form {
             Section {
-                VStack(spacing: 2) {
-                    Image(nsImage: app.icon ?? NSApplication.shared.applicationIconImage)
-                        .resizable()
-                        .frame(width: 84, height: 84)
-                        .accessibilityHidden(true)
-                    Text(verbatim: "Gallium").font(.title.bold())
-                    Text(ui: "about.version \(app.version)")
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .accessibilityIdentifier("about.version")
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-            }
-            Section {
                 ForEach(ProjectLink.all) { row($0) }
             } header: {
-                Text(ui: "about.links")
+                // In the header, because a form draws a box around everything else.
+                VStack(alignment: .leading, spacing: Space.large) {
+                    identity
+                    Text(ui: "about.links")
+                }
             }
             if let updates = app.updates { UpdatesSection(updates: updates) }
             if !app.notices.isEmpty { licenses }
         }
     }
 
+    private var identity: some View {
+        VStack(spacing: 2) {
+            Image(nsImage: app.icon ?? NSApplication.shared.applicationIconImage)
+                .resizable()
+                .frame(width: 96, height: 96)
+                .accessibilityHidden(true)
+            Text(verbatim: "Gallium").font(.system(size: 22, weight: .semibold)).foregroundStyle(.primary)
+            Text(ui: "about.version \(app.version)")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .accessibilityIdentifier("about.version")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, Space.small)
+    }
+
     private func row(_ link: ProjectLink) -> some View {
         Button {
             if let address = URL(string: link.address) { openURL(address) }
         } label: {
-            LabeledContent {
-                Image(systemName: "arrow.up.right").accessibilityHidden(true)
-            } label: {
-                Label {
-                    Text(resource: link.title)
-                } icon: {
-                    link.tile
-                }
+            HStack(spacing: 10) {
+                link.icon.frame(width: 20)
+                Text(resource: link.title)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
             .contentShape(.rect)
         }
@@ -70,26 +76,34 @@ struct AboutPage: View {
 
 /// A place on the web that belongs to Gallium or its developer.
 struct ProjectLink: Identifiable {
+    enum Icon {
+        case symbol(String)
+        case mark(BrandMark)
+    }
+
     let id: String
     let title: LocalizedStringResource
-    let tile: IconTile
+    let mark: Icon
     let address: String
+
+    /// One color and no tile, so that the names stay in front.
+    @ViewBuilder var icon: some View {
+        switch mark {
+        case .symbol(let name): Image(systemName: name).font(.system(size: 14)).accessibilityHidden(true)
+        case .mark(let mark): mark
+        }
+    }
 
     static var all: [ProjectLink] {
         [
             ProjectLink(
-                id: "github", title: .ui("about.github"),
-                tile: IconTile(symbol: "chevron.left.forwardslash.chevron.right", colors: .gray, size: 20),
+                id: "github", title: .ui("about.github"), mark: .mark(.github),
                 address: "https://github.com/itslucadev/gallium"),
             ProjectLink(
-                id: "website", title: .ui("about.website"), tile: IconTile(symbol: "globe", colors: .blue, size: 20),
-                address: "https://lucabecker.dev"),
+                id: "website", title: .ui("about.website"), mark: .symbol("globe"), address: "https://lucabecker.dev"),
+            ProjectLink(id: "x", title: .ui("about.x"), mark: .mark(.x), address: "https://x.com/itslucadev"),
             ProjectLink(
-                id: "x", title: .ui("about.x"), tile: IconTile(symbol: "at", colors: .darkGray, size: 20),
-                address: "https://x.com/itslucadev"),
-            ProjectLink(
-                id: "linkedin", title: .ui("about.linkedin"),
-                tile: IconTile(symbol: "person.2.fill", colors: .lightBlue, size: 20),
+                id: "linkedin", title: .ui("about.linkedin"), mark: .mark(.linkedIn),
                 address: "https://www.linkedin.com/in/luca-becker-10a736231/"),
         ]
     }

@@ -8,12 +8,10 @@ struct IconTile: View {
         let bottom: Color
 
         static let gray = Colors(top: Color(hex: 0x8A8A8E), bottom: Color(hex: 0x5E5E62))
-        static let darkGray = Colors(top: Color(hex: 0x6A6A6E), bottom: Color(hex: 0x3E3E42))
         static let orange = Colors(top: Color(hex: 0xFFA63A), bottom: Color(hex: 0xF26A12))
         static let red = Colors(top: Color(hex: 0xF4567F), bottom: Color(hex: 0xD6234F))
         static let purple = Colors(top: Color(hex: 0x9A5CE6), bottom: Color(hex: 0x6432C4))
         static let blue = Colors(top: Color(hex: 0x2E9BFF), bottom: Color(hex: 0x0A66F5))
-        static let lightBlue = Colors(top: Color(hex: 0x3FA9E8), bottom: Color(hex: 0x1677C8))
         static let teal = Colors(top: Color(hex: 0x2DBFA5), bottom: Color(hex: 0x0E8C7A))
     }
 

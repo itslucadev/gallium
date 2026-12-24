@@ -186,6 +186,8 @@ struct SettingsTests {
 
     @Test func everyLinkHasAnAddress() {
         #expect(ProjectLink.all.map(\.id) == ["github", "website", "x", "linkedin"])
+        // A typing error in a path would leave the row without its icon.
+        for mark in [BrandMark.github, .x, .linkedIn] { #expect(mark.image?.isValid == true) }
         for link in ProjectLink.all { #expect(URL(string: link.address)?.scheme == "https", "\(link.id)") }
     }
 
