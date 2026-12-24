@@ -309,7 +309,7 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         ("https://example.com/a", .allow), ("shortcuts://run-shortcut?name=a", .command),
         ("x-apple.systempreferences:a", .command), ("file:///etc/passwd", .command), ("ssh://host", .command),
         ("data:text/html,a", .command), ("vscode://file/a", .command), ("https://example.com/logout", .ask(.other)),
-        ("http://192.168.0.1/", .allow), ("http://router/", .ask(.other)),
+        ("http://router/", .ask(.other)),
         ("https://google.com@evil.com/", .ask(.other)),
         ("https://example.com/setup.pkg", .ask(.other)),
         ("https://www.icloud.com/shortcuts/abc", .ask(.other)),

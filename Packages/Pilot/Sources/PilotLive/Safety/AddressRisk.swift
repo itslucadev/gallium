@@ -7,8 +7,9 @@ enum AddressRisk {
     static func hint(in url: URL) -> String? {
         guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url.absoluteString }
         // A page named "order" or "share" is a form at most. Only a query could fill it in.
+        let isFilledIn = url.query() != nil || url.fragment() != nil
         let path = parts.path.split(separator: "/").map(String.init).filter { part in
-            RiskWords.kind(in: part).map { ![.buy, .pay, .send].contains($0) } ?? false
+            RiskWords.kind(in: part).map { isFilledIn || ![.buy, .pay, .send].contains($0) } ?? false
         }
         let query = (parts.queryItems ?? []).filter { $0.name.count < 20 && ($0.value ?? "").count < 20 }
             .flatMap { [$0.name, $0.value ?? ""] }
@@ -43,7 +44,7 @@ enum AddressRisk {
     }
 
     /// The user's own servers and devices, plainly written. What acts by itself there is found by its words.
-    private static func isAtHome(_ host: String) -> Bool {
+    static func isAtHome(_ host: String) -> Bool {
         if host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".home.arpa") { return true }
         let numbers = host.split(separator: ".", omittingEmptySubsequences: false).compactMap { UInt8($0) }
         guard numbers.count == 4, numbers.map(String.init).joined(separator: ".") == host else { return false }

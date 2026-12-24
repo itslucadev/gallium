@@ -287,7 +287,14 @@ private struct Judge {
         guard ["http", "https"].contains(scheme), url.host()?.isEmpty == false else {
             return [.deny(.dangerousCommand)]
         }
-        guard AddressRisk.needsConsent(url) || !isLink && action.trail.needsConsent(url) else { return [] }
+        // A page could use the user's browser to reach their devices.
+        let host = url.host()?.lowercased() ?? ""
+        let reachesHome =
+            AddressRisk.isAtHome(host) && (isLink || url.query() != nil)
+            && !state.pages.contains { $0.host()?.lowercased() == host }
+        guard reachesHome || AddressRisk.needsConsent(url) || !isLink && action.trail.needsConsent(url) else {
+            return []
+        }
         // The host comes first: it says where the address really leads.
         return [confirm(.other, "\(url.host() ?? "") - \(url.absoluteString)")]
     }
@@ -331,6 +338,7 @@ private struct Judge {
 
     /// What the name says, or that it says too little.
     private func kind(of target: ElementFacts, _ texts: [String]) -> Confirmation.Kind? {
+        if texts.contains(where: FoldedText.hasForeignLetters) { return .other }
         if leadsToAnotherPage(target) { return nil }
         let isStructure = !target.isWeb && Self.structure.contains(target.role)
         // In Mail it only opens a draft.
@@ -346,7 +354,6 @@ private struct Judge {
             return kind
         }
         if isStructure || !target.isWeb && target.role == "AXStaticText" { return nil }
-        if texts.contains(where: FoldedText.hasForeignLetters) { return .other }
         // A button with a picture only, next to a price, may be the one that buys.
         if !target.isNamed { return kindOfSurroundings().flatMap { [.buy, .pay].contains($0) ? $0 : nil } }
         return RiskWords.isGenericConsent(target.label) ? kindOfSurroundings() : nil
@@ -355,10 +362,15 @@ private struct Judge {
     /// A headline may hold any word. What a link to another page does is up to its address, which has rules of its own.
     /// A short name such as "Delete" may still be a button in disguise.
     private func leadsToAnotherPage(_ target: ElementFacts) -> Bool {
-        guard target.isWeb, case .to(let url)? = target.link, ["http", "https"].contains(url.scheme?.lowercased()),
+        guard target.isWeb, target.role == "AXLink", case .to(let url)? = target.link,
+            ["http", "https"].contains(url.scheme?.lowercased()),
             url.fragment() == nil
         else { return false }
-        let count = target.label.split(separator: " ").count
+        let words = target.label.split(separator: " ").map(String.init)
+        let count = words.count
+        // "Delete my account and all data", "Konto und alle Daten löschen".
+        let orders = [words.first, count <= 6 ? words.last : nil].compactMap(\.self).compactMap(RiskWords.kind)
+        guard !orders.contains(where: { $0 != .buy && $0 != .pay }) else { return false }
         // The button that buys has a long name by law in Germany: "Jetzt zahlungspflichtig bestellen".
         guard count > (RiskWords.namesMoney(target.label) ? 6 : 3) else { return false }
         return !state.pages.contains { AddressTrail.plain($0.absoluteString) == AddressTrail.plain(url.absoluteString) }
@@ -509,7 +521,9 @@ private struct Judge {
 
     /// Whether this may weaken the protection of the Mac or of the user's data. Other settings are easily set back.
     private func changesProtection(_ target: ElementFacts) -> Bool {
-        (target.texts + target.containers + [state.view.windowTitle ?? ""]).contains(where: RiskWords.namesProtection)
+        // The page is not always named; what is unknown counts as protection.
+        (!RiskWords.isHarmlessPane(state.view.windowTitle ?? "")
+            || (target.texts + target.containers).contains(where: RiskWords.namesProtection))
             && [
                 "AXButton", "AXCheckBox", "AXSwitch", "AXToggle", "AXRadioButton", "AXPopUpButton", "AXMenuItem",
                 "AXSlider",
@@ -521,8 +535,11 @@ private struct Judge {
     func kindOfSurroundings() -> Confirmation.Kind? {
         let texts = state.elements.values.filter { ["AXStaticText", "AXHeading", "AXImage"].contains($0.role) }
             .flatMap(\.texts)
-        return Self.worst(
-            (texts + [state.view.windowTitle ?? ""]).compactMap(RiskWords.kind).filter { $0 != .close && $0 != .other })
+        let kinds = (texts + [state.view.windowTitle ?? ""]).compactMap(RiskWords.kind)
+        // A page is full of "Sign out" and "Agree" that have nothing to do with the button. A dialog is not.
+        guard action.target?.isWeb == true || state.focus?.isWeb == true else { return Self.worst(kinds) }
+        return Self.worst(kinds.filter { $0 != .close && $0 != .other })
+            ?? (texts.contains(where: RiskWords.asksForAccess) ? .other : nil)
     }
 
     private static func worst(_ kinds: [Confirmation.Kind]) -> Confirmation.Kind? {
@@ -558,6 +575,8 @@ private struct Judge {
             }
         }
         found += pressKeys(in: text, typedInto: field)
+        // Letters move to another item of an open menu, and what follows presses it.
+        if state.hasOpenMenu, text.contains(where: \.isWhitespace) { found.append(confirm(.other, text)) }
 
         let name = field.map { $0.label.isEmpty ? Words.unnamed : $0.label } ?? Words.unknownField
         // In a field for one line it takes effect with everything that is there.
@@ -799,7 +818,7 @@ private struct Judge {
     private func activate(_ key: KeyCombo.Named, name: String) -> [Verdict] {
         guard state.hasOpenMenu else { return activateWindow(key, name: name) }
         // The menu gets the key. Should it have closed, at least nothing forbidden may happen below it.
-        return (state.selectedMenuItem.map { press($0, isDouble: true) } ?? [])
+        return (state.selectedMenuItem.map { press($0, isDouble: true) } ?? [confirm(.other, name)])
             + activateWindow(key, name: name).filter(Self.isRefusal)
     }
 

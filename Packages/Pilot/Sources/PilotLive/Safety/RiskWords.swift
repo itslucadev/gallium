@@ -30,14 +30,35 @@ enum RiskWords {
     }
 
     static func acceptsCookies(_ text: String) -> Bool {
-        let fillers: Set<String> = ["all", "alle", "alles", "cookies", "und", "and", "close", "schliessen", "optional"]
-        let consent: Set<String> = [
-            "accept", "agree", "allow", "akzeptieren", "zustimmen", "erlauben", "zulassen", "annehmen",
-        ]
+        // "Accept" alone may agree to anything.
+        let all: Set<String> = ["all", "alle", "alles", "cookies"]
+        let fillers: Set<String> = ["und", "and", "close", "schliessen", "optional"]
+        let consent: Set<String> = ["accept", "akzeptieren", "zustimmen", "annehmen"]
         return FoldedText.readings(of: text).contains { reading in
-            !consent.isDisjoint(with: reading.words)
-                && reading.words.allSatisfy { (fillers.union(consent)).contains($0) }
+            !consent.isDisjoint(with: reading.words) && !all.isDisjoint(with: reading.words)
+                && reading.words.allSatisfy(all.union(fillers).union(consent).contains)
         }
+    }
+
+    /// A page that asks to be let in somewhere: "App X wants to access your mails".
+    static func asksForAccess(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains { reading in
+            reading.words.contains {
+                ["access", "permission", "permissions", "zugriff", "berechtigung", "berechtigungen"].contains($0)
+            }
+        }
+    }
+
+    /// Pages of the system settings where every change is easily seen and set back.
+    static func isHarmlessPane(_ title: String) -> Bool {
+        [
+            "appearance", "erscheinungsbild", "sound", "ton", "displays", "display", "monitore", "monitor", "wallpaper",
+            "hintergrundbild", "desktop & dock", "schreibtisch & dock", "screen saver", "bildschirmschoner", "keyboard",
+            "tastatur", "mouse", "maus", "trackpad", "notifications", "mitteilungen", "focus", "fokus", "battery",
+            "batterie", "control center", "kontrollzentrum", "menu bar", "menuleiste", "wi-fi", "wlan", "bluetooth",
+            "language & region", "sprache & region", "date & time", "datum & uhrzeit", "printers & scanners",
+            "drucker & scanner", "game center", "game controllers", "gamecontroller",
+        ].contains(FoldedText.fold(FoldedText.visible(title)))
     }
 
     /// Settings that protect the Mac, its accounts and the user's data.

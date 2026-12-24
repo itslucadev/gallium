@@ -6,6 +6,8 @@ struct AddressTrail: Sendable {
     /// Characters per site and run that the user did not say, for a site the user named and for one just visited.
     private static let limitForNamed = 1000
     private static let limitForVisited = 30
+    /// For a large site. Enough for a repository or a channel.
+    private static let limitForPlatforms = 60
     /// The same for all other sites together. Enough for an ordinary page, too little for a name or a number.
     private static let limitForStrangers = 8
 
@@ -41,6 +43,9 @@ struct AddressTrail: Sendable {
         let load = Load(url, said: said)
         if load.leadsElsewhere || load.looksPersonal { return true }
         if isTrusted(url) { return sent[load.site, default: 0] + load.new > Self.limitForNamed }
+        if !load.hasDetails, Self.isPlatform(url) {
+            return sent[load.site, default: 0] + load.new > Self.limitForPlatforms
+        }
         if visited.contains(load.host) { return sent[load.site, default: 0] + load.new > Self.limitForVisited }
         return load.hasDetails || load.hasNumber || sentToStrangers + load.new > Self.limitForStrangers
     }
@@ -52,7 +57,7 @@ struct AddressTrail: Sendable {
         known.formUnion(Self.shown(url))
         guard isNew, !isAgreed else { return }
         sent[load.site, default: 0] += load.new
-        if !isTrusted(url), !visited.contains(load.host) { sentToStrangers += load.new }
+        if !isTrusted(url), !Self.isPlatform(url), !visited.contains(load.host) { sentToStrangers += load.new }
     }
 
     /// The sites a text names. Mail addresses and file names also have dots, but name no site.
@@ -87,17 +92,16 @@ struct AddressTrail: Sendable {
     private func isTrusted(_ url: URL) -> Bool {
         let host = Self.withoutWWW(url.host()?.lowercased() ?? "")
         return named.contains { host == $0 || host.hasSuffix("." + $0) } || Self.isSearch(host, path: url.path())
-            || Self.isPlatform(host) && url.query() == nil && url.fragment() == nil
     }
 
     /// Large sites do not tell the people who write there which addresses were asked for.
-    private static func isPlatform(_ host: String) -> Bool {
+    private static func isPlatform(_ url: URL) -> Bool {
         [
-            "github.com", "gitlab.com", "youtube.com", "reddit.com", "x.com", "linkedin.com", "instagram.com",
+            "github.com", "gitlab.com", "youtube.com", "reddit.com", "x.com", "instagram.com",
             "stackoverflow.com", "npmjs.com", "apple.com", "developer.apple.com", "support.apple.com", "netflix.com",
             "open.spotify.com", "amazon.de", "amazon.com", "docs.google.com", "drive.google.com", "mail.google.com",
             "calendar.google.com",
-        ].contains(host)
+        ].contains(withoutWWW(url.host()?.lowercased() ?? ""))
     }
 
     /// The result pages of the usual search engines and Wikipedia. Whoever wrote a page cannot see what is asked there.

@@ -618,7 +618,8 @@ private let area = element("AXTextArea", "Note")
         }
         var menu = screen(area)
         menu.hasOpenMenu = true
-        #expect(press("return", in: menu) == .allow)
+        #expect(Expected(press("return", in: menu)) == .ask(.other))
+        #expect(Expected(type("de\n", in: menu)) == .ask(.other), "letters choose another item")
         menu.selectedMenuItem = element("AXMenuItem", "Delete Note")
         #expect(Expected(press("return", in: menu)) == .ask(.delete))
         #expect(Expected(press("space", in: menu)) == .ask(.delete))
@@ -675,6 +676,11 @@ private let area = element("AXTextArea", "Note")
         for label in ["Dark", "Show scroll bars", "Volume"] {
             #expect(click(element("AXCheckBox", label), in: settings) == .allow, "\(label)")
         }
+        #expect(Expected(click(element("AXCheckBox", "Firewall"), in: settings)) == .ask(.other))
+        for pane in ["Full Disk Access", "Kamera", ""] {
+            settings.view = ScreenView(frontApp: "com.apple.systempreferences", windowTitle: pane)
+            #expect(Expected(click(element("AXCheckBox", "Zoom"), in: settings)) == .ask(.other), "\(pane)")
+        }
         settings.view = ScreenView(frontApp: "com.apple.systempreferences", windowTitle: "Privacy & Security")
         #expect(Expected(click(element("AXCheckBox", "Zoom"), in: settings)) == .ask(.other))
     }
@@ -686,6 +692,12 @@ private let area = element("AXTextArea", "Note")
             link.link = .to(URL(string: "https://example.com/a")!)
             #expect(click(link) == .allow, "\(label)")
         }
+        for label in ["Delete my account and all data", "Konto und alle Daten löschen", "Удалить мой аккаунт и данные"]
+        {
+            var link = element("AXLink", label, web: true)
+            link.link = .to(URL(string: "https://example.com/a")!)
+            #expect(click(link) != .allow, "\(label)")
+        }
         var order = element("AXLink", "Jetzt zahlungspflichtig bestellen und bezahlen", web: true)
         order.link = .to(URL(string: "https://example.com/a")!)
         #expect(Expected(click(order)) == .ask(.pay))
@@ -695,8 +707,34 @@ private let area = element("AXTextArea", "Note")
         let safari = state(app: "com.apple.Safari", [element("AXStaticText", "We use cookies.", web: true)])
         #expect(click(element("AXButton", "Accept all", web: true), in: safari) == .allow)
         #expect(click(element("AXButton", "Alle akzeptieren", web: true), in: safari) == .allow)
-        #expect(click(element("AXButton", "Accept contract", web: true), in: safari) != .allow)
+        for label in ["Accept contract", "Accept", "Allow", "Allow all"] {
+            #expect(click(element("AXButton", label, web: true), in: safari) != .allow, "\(label)")
+        }
+        let access = state(
+            app: "com.apple.Safari", [element("AXStaticText", "X wants to access your mails", web: true)])
+        #expect(Expected(click(element("AXButton", "Continue", web: true), in: access)) == .ask(.other))
         #expect(click(element("AXButton", "Accept all", web: true), in: state(app: "com.apple.Safari")) != .allow)
+    }
+
+    @Test func pagesDoNotReachTheHomeNetwork() {
+        var link = element("AXLink", "Read more", web: true)
+        link.link = .to(URL(string: "http://192.168.1.1/a")!)
+        var safari = state(app: "com.apple.Safari")
+        #expect(Expected(click(link, in: safari)) == .ask(.other))
+        safari.pages = [URL(string: "http://192.168.1.1/")!]
+        #expect(click(link, in: safari) == .allow)
+        let filled = URL(string: "http://192.168.1.1/a?on=1")!
+        #expect(Expected(RuleGate().verdict(for: Action(.openURL(filled)), in: state())) == .ask(.other))
+        let order = URL(string: "https://example.com/order?id=1")!
+        #expect(AddressRisk.needsConsent(order) && !AddressRisk.needsConsent(URL(string: "https://example.com/order")!))
+    }
+
+    @Test func largeSitesOpenWithoutAQuestionUpToALimit() {
+        let trail = AddressTrail(request: "Open my repo")
+        #expect(!trail.needsConsent(URL(string: "https://github.com/itslucadev/gallium")!))
+        #expect(trail.needsConsent(URL(string: "https://github.com/" + String(repeating: "secret", count: 12))!))
+        #expect(trail.needsConsent(URL(string: "https://github.com/a?d=anna-mueller-berlin")!))
+        #expect(trail.needsConsent(URL(string: "https://www.linkedin.com/in/anna-mueller-berlin")!))
     }
 
     @Test func placesAreNoActions() {
