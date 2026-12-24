@@ -47,6 +47,61 @@ struct RealModelTests {
         }
     }
 
+    /// Reads every sentence with a system voice and asks for the words twice a second, as the enrollment does.
+    @Test func followsEverySentenceToItsEnd() async throws {
+        let recognizer = try await RealModels.toolkit().recognizer
+        for (language, voice) in [("de", "Anna"), ("en", "Samantha")] {
+            for sentence in EnrollmentSentences.all(in: Locale.Language(identifier: language)) {
+                let speech = silence(0.5) + (try Speaker.say(sentence, voice)) + silence(1.2)
+                let speechID = UUID()
+                var counts: [Int] = []
+                for end in stride(from: 19_200, to: speech.count, by: 9_600) {
+                    let text = try await recognizer.text(of: Array(speech[..<end]), speech: speechID)
+                    counts.append(max(counts.last ?? 0, SentenceFollower.wordsRead(of: sentence, in: text)))
+                }
+                print("MEASURE follow \(language), \(speech.count / 16_000) s: \(counts)")
+                #expect(counts.last == EnrollmentSentences.words(in: sentence).count)
+            }
+        }
+    }
+
+    /// Short commands alone and with the clips, and what the clips cost. The clips of the app itself.
+    @Test func understandsShortCommands() async throws {
+        let toolkit = try await RealModels.toolkit()
+        try await until(seconds: 60) { await toolkit.clips.ready().count == 2 }
+        let clips = await toolkit.clips.ready()
+        let commands = [
+            "Anna": ["Öffne Safari", "Scroll nach unten", "Neuer Tab", "Geh zurück", "Stopp", "Ja", "Nein", "Weiter"],
+            "Samantha": ["Open Safari", "Scroll down", "New tab", "Go back", "Stop", "Yes", "No", "Continue"],
+        ]
+        var (alone, helped, count) = (0, 0, 0)
+        var extra: [Duration] = []
+        let clock = ContinuousClock()
+        for (voice, all) in commands {
+            for command in all {
+                let speech = silence(0.5) + (try Speaker.say(command, voice)) + silence(0.3)
+                var (plain, best) = ("", "")
+                let once = try await clock.measure {
+                    plain = try await toolkit.recognizer.recognition(of: speech, after: nil).text
+                }
+                let thrice = try await clock.measure {
+                    best = try await ShortSpeech.text(
+                        of: speech, after: clips, with: toolkit.recognizer, patience: .seconds(60))
+                }
+                extra.append(thrice - once)
+                count += 1
+                if WordErrors.rate(plain, command) == 0 { alone += 1 }
+                if WordErrors.rate(best, command) == 0 { helped += 1 }
+            }
+        }
+        extra.sort()
+        print("MEASURE short commands: alone \(alone), with clips \(helped) of \(count)")
+        print(
+            "MEASURE clips cost: median \(extra[count / 2] / .milliseconds(1)) ms, most \(extra[count - 1] / .milliseconds(1)) ms"
+        )
+        #expect(helped >= alone)
+    }
+
     @Test func tellsVoicesApart() async throws {
         let ears = try await ears(voice: "Anna")
         // Not Samantha: she is so close to Anna that she passes, see `voiceScores`.
@@ -58,7 +113,8 @@ struct RealModelTests {
             print("MEASURE voice \(voice): \(match)")
             #expect(match == (isUser ? .confirmed : .rejected))
         }
-        #expect(ears.finals.count == 1)
+        // Passed on, all three: the voice is information (ADR 0005).
+        try await until { ears.finals.count == 3 }
     }
 
     /// The echo is the played sound, 30 ms later, half as loud and with one reflection: a room, but a simple one.
@@ -82,7 +138,7 @@ struct RealModelTests {
     }
 
     /// Every voice against every other one, as cosines at 1, 2 and 3 s and for the whole speech.
-    /// Only printed: Anna and Samantha score about 0.43, just above the threshold of 0.40 from ADR 0002.
+    /// Only printed: Anna and Samantha score about 0.40, above the threshold of 0.35 from ADR 0002.
     @Test func voiceScores() async throws {
         let embedder = try await RealModels.toolkit().embedder!
         let sentences = EnrollmentSentences.all(in: Locale.Language(identifier: "de"))

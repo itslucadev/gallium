@@ -184,14 +184,21 @@ extension LiveHearing {
             let isPerson = speech.needsProof ? voice == .confirmed : !speech.mayBeMac || voice != .rejected
             if isFinal { publish(SpeechSummary(began: began, ended: ended, voice: voice)) }
             guard isPerson else {
-                if isFinal || spoken.count >= rules.enoughForSureVoice {
+                if isFinal || spoken.count >= rules.enoughToGiveUp {
                     speech.isSilenced = true
                     discard(speech)
                 }
                 return
             }
 
-            let text = try await toolkit.recognizer.text(of: audio, speech: speech.id)
+            let isShort = spoken.count < rules.shortSpeech && audio.count <= rules.longestAfterClip
+            let clips = isFinal && isShort ? await toolkit.clips.ready() : []
+            let text =
+                try await
+                (clips.isEmpty
+                ? toolkit.recognizer.text(of: audio, speech: speech.id)
+                : ShortSpeech.text(
+                    of: audio, after: clips, with: toolkit.recognizer, patience: rules.patienceForClips))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard self.run?.id == run.id, isFinal || self.speech === speech else { return }
             guard !text.isEmpty else { return isFinal ? discard(speech) : () }

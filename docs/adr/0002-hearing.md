@@ -4,6 +4,7 @@
 - Date: 23 Dec 2026
 - Changes: "Listening and speaking" in `docs/DECISIONS.md` and the hearing chain in `docs/plans/v0.1.md` (order, a new level gate, limits of voice ID).
 - Changed by: ADR 0005 (proposed). Voice ID no longer decides what is heard, except for sound the Mac itself may have played.
+- Changed on 24 Dec 2026: voice ID thresholds, enrollment and short commands, see "Second measurement".
 
 ## Decision
 
@@ -14,7 +15,7 @@ The chain becomes: echo cancelling -> level gate -> voice detection -> voice ID 
 1. **Echo cancelling comes first**, not after voice detection. Without it, playback counts as speech almost all the time (99% of blocks for a synthetic voice). It runs only while the Mac plays sound on speakers.
 2. **A level gate follows it.** The canceller lowers echo by 55 to 63 dB, but voice detection and Parakeet ignore absolute level and still picked words out of the inaudible rest. Muting blocks below -50 dBFS removed every false detection in the simulation.
 3. **The loopback must never arrive later than the microphone.** 40 ms late and cancelling fails. Record both in one combined audio device and delay the microphone if needed.
-4. **Voice ID uses WeSpeaker**, not CAM++, and is only trusted from about 2 s of speech. Short commands need another signal (see "Short commands").
+4. **Voice ID uses WeSpeaker**, not CAM++, from 0.5 s of speech. It answers confirmed, unsure or rejected.
 5. **Interrupting lowers playback first.** With playback louder than the user, recognition is unusable. On detected speech, duck or pause Gallium's voice at once, then recognize.
 
 ## Starting thresholds
@@ -24,9 +25,10 @@ The chain becomes: echo cancelling -> level gate -> voice detection -> voice ID 
 | Voice detection on / off | 0.50 / 0.35, end after 0.75 s | no clip missed; higher values miss more and barely help with songs |
 | Audio kept before speech start | 0.5 s | 256 ms blocks cut beginnings; missed tokens fall from 4.3% to 2.4% |
 | Level gate after cancelling | -50 dBFS, loudest 16 ms in a 256 ms block | simulation; must be tuned to the real microphone level |
-| Voice ID, 3 s or more | cosine 0.40 | rejects user 4.5%, accepts others 0.2% |
-| Voice ID, 2 to 3 s | cosine 0.35 | rejects user 6.6%, accepts others 0.3% |
-| Voice ID, under 2 s | not decisive | at 1 s and 0.25: rejects user 11%, accepts others 1.3% |
+| Voice ID, 2 s or more | confirmed from cosine 0.35, rejected below 0.25, unsure in between | second measurement |
+| Voice ID, 0.5 to 2 s | confirmed from 0.35, rejected below 0.15, unsure in between | second measurement |
+| Voice ID, under 0.5 s | always unsure | the user scores too low to tell |
+| Speech heard again after the clips | under 1.5 s, at most 150 ms more | second measurement |
 | Loopback lead over microphone | 40 to 100 ms | up to 400 ms worked in simulation |
 | Echo canceller | LocalVQE v1.3, 16 ms blocks | best recognition during interruptions; v1.2 is the cheaper option |
 
@@ -130,13 +132,52 @@ Checked on 23 Dec 2026 at the publishers' own pages.
 
 The GNU project lists CC-BY-4.0 as compatible with all GPL versions. WeSpeaker was trained on VoxCeleb, whose recordings belong to their original owners; the publisher licenses the weights as CC-BY-4.0, and this ADR relies on that. This is a reading of the licenses, not legal advice.
 
-## Short commands
+## Second measurement
 
-"Open Safari" lasts about a second, where voice ID is weakest. Proposal for S7, not tested:
+24 Dec 2026, offline: about 290 dictations of the user and 70 other voices (audiobook readers, easier to reject than a relative). The first measurement set the bar for confirming too high: a noisy room pushed the user below it, and speech under 2 s was never confirmed.
 
-- Under 2 s, treat voice ID as a hint: reject below 0.15, otherwise leave it to the addressee check.
-- Accept short follow-ups while a conversation with a verified voice is running.
-- Actions behind the safety gate always need a verified voice or a click.
+### Voice ID
+
+Enrolled with three German and three English clips. Before and after, in %:
+
+| Speech | User, German: confirmed | User, English: confirmed | User with noise (5 dB): confirmed | Others: confirmed | Others: not rejected |
+| --- | --- | --- | --- | --- | --- |
+| 1 s | 0 -> 85 | 0 -> 68 | 0 -> 24 | 0 -> 0.1 | 9.9 -> 9.9 |
+| 1.5 s | 0 -> 96 | 0 -> 86 | 0 -> 45 | 0 -> 0.2 | 12.2 -> 12.2 |
+| 2 s | 98 -> 98 | 88 -> 88 | 57 -> 57 | 0.2 -> 0.2 | 0.2 -> 2.4 |
+| 3 s | 99 -> 99.5 | 89 -> 91 | 56 -> 76 | 0.0 -> 0.2 | 0.0 -> 3.4 |
+
+At 1 s one other voice was confirmed 3.7% of the time and 66 of 70 never. English rests on few clips. What this means for trust is in ADR 0005.
+
+### Enrollment
+
+Always three sentences in German and three in English, the language of the interface first. One mean print per microphone: a print per language let in more others for the same result. Whoever speaks only one language can skip the other half and keeps a print of at least three sentences. Measured on the user, confirmed in %:
+
+| Enrolled with 4 s of each | German 1 s / 2 s | English 1 s / 2 s |
+| --- | --- | --- |
+| 3 German + 3 English | 79 / 98 | 59 / 94 |
+| 3 German only | 74 / 97 | 49 / 86 |
+| 3 English only | 69 / 97 | 57 / 95 |
+
+So skipping costs up to 5 points in the language that was read, and about 10 in the one that was not. The length of a sentence between 3 and 5 s made no difference. Clips that resembled no other clip were left out, so these numbers are optimistic.
+
+A voiceprint stores the version of the sentences. Prints without one are version 1: they still work, and `outdatedMicrophones` names them.
+
+### Short commands
+
+Alone, Parakeet often takes a short German command for another language. Speech under 1.5 s is therefore recognized three times: alone, after a German clip and after an English one, whose words are taken out again. The text it is surest of wins, with two rules against made-up words: the plain text wins at equal confidence, and nothing understood plainly stays nothing.
+
+| Material | Words different | Exactly right |
+| --- | --- | --- |
+| System voices, 73 German commands | 77% -> 35% | 23% -> 63% |
+| System voices, 45 English commands | 8% -> 10% | 89% -> 89% |
+| The user, 21 German clips, against the dictation app | 28% -> 21% | 57% -> 57% |
+
+English gets slightly worse (2 commands better, 4 worse). No word of a clip ended up in any of the 176 texts. Of 110 noises and pieces of music none got words that had none before. One piece of a song got more words than without the clips.
+
+It takes 120 ms more in the median and at most 130 ms on a quiet M2 Pro. With other builds running it was 196 and 332 ms. So the clips are left out when they would take more than 150 ms together: a busy Mac understands short commands as badly as before, but not later.
+
+**The clips are made on the user's Mac**, by its system voices after every start, silently and in memory only. The license of macOS (section 2 F) allows the voices only on the Mac itself and forbids redistributing recordings of them, so none are shipped. Without a German and an English voice there are no clips and the plain text counts.
 
 ## Open until the live test
 

@@ -8,7 +8,7 @@
 
 "If Gallium is on, it should listen without a break. Whatever is said, Gallium should listen to it, as long as the microphone is on." (Lucas, translated)
 
-Voice ID was a gate: speech in a voice it rejected was dropped without a word, and so were short answers. ADR 0002 measured 4.5% to 6.6% wrong rejections of the enrolled user on good recordings, and speech under 2 s cannot be told at all. So the user was ignored and could not see why.
+Voice ID was a gate: speech in a voice it rejected was dropped without a word, and so were short answers. ADR 0002 measured 4.5% to 6.6% wrong rejections of the enrolled user on good recordings, and speech under 2 s could not be told at all. So the user was ignored and could not see why.
 
 ## Decision
 
@@ -21,6 +21,24 @@ Voice ID was a gate: speech in a voice it rejected was dropped without a word, a
 
 Without an enrolled voice nothing changes.
 
+`VoiceMatch.tooShort` means unsure: too short, or neither close to the enrolled voice nor far from it. It is as untrusted as a rejected voice.
+
+## Who is confirmed
+
+A confirmed voice is trusted with risky steps and may say yes, so a stranger who is confirmed by mistake can do both. Since 24 Dec 2026 speech of 0.5 to 2 s can be confirmed too, and from 3 s on the threshold is 0.35 instead of 0.40 (ADR 0002, "Second measurement"):
+
+| Speech | Others confirmed before | Others confirmed now |
+| --- | --- | --- |
+| under 0.5 s | never | never |
+| 1 s | never | 0.1% |
+| 1.5 s | never | 0.2% |
+| 2 s | 0.2% | 0.2% |
+| 3 s | 0.04% | 0.2% |
+
+That is about 1 in 500 utterances, and 1 in 27 for the most similar of 70 voices at 1 s. These were audiobook readers on other microphones; a relative at the same Mac was not measured and will be confirmed more often. In return a short command of the user is trusted 7 to 9 times in 10 in a quiet room. "Yes" alone is often under 0.5 s and still needs the talk key or a longer answer.
+
+**Several unsure utterances are not added up.** Their mean would confirm the user more often, but it would also carry the voice of the user over to a stranger who speaks right after, and the reverse. A rule against that has to know that both utterances are of the same voice, which is exactly what cannot be told from a second of speech. Every utterance stands alone.
+
 ## What the Mac plays
 
 A video must not command the Mac. It is told from a person by where the sound comes from, not by what is said:
@@ -29,7 +47,7 @@ A video must not command the Mac. It is told from a person by where the sound co
 | --- | --- |
 | The recording of system audio works | Echo cancelling and the level gate take the sound of the Mac out before voice detection. What is left is a person. |
 | Speech begins while the Mac plays on speakers without a recording | Only a confirmed voice counts, as before. |
-| The Mac becomes audible during speech, has just stopped, or its recording was never audible (macOS delivers silence without the permission) | A rejected voice is dropped, as before. One that is too short to tell still counts, untrusted. |
+| The Mac becomes audible during speech, has just stopped, or its recording was never audible (macOS delivers silence without the permission) | A rejected voice is dropped, as before. An unsure one still counts, untrusted. Since the new thresholds that includes 2% to 3% of other voices over 2 s. |
 | Gallium's own voice | The same, and text that repeats what Gallium just said is dropped. For a rejected voice half of the words in the same order are enough. |
 
 In the second and third case a real person whom voice ID does not confirm is not heard either. That is the price for keeping videos out.
@@ -44,4 +62,4 @@ In the second and third case a real person whom voice ID does not confirm is not
 
 ## What stays protected
 
-Sending, deleting, buying and paying for an unknown voice, always with a yes that only the user can give. Passwords and command lines stay off limits. Thresholds and enrollment are unchanged.
+Sending, deleting, buying and paying for an unknown voice, always with a yes that only the user can give. Passwords and command lines stay off limits. What the thresholds let through is under "Who is confirmed".

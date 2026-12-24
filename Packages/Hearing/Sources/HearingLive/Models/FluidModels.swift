@@ -10,6 +10,7 @@ actor FluidModels: HearingModelSource {
     private var recognizer: ParakeetRecognizer?
     private var canceller: LocalVQECanceller?
     private var embedder: WeSpeakerEmbedder?
+    private var clips: SystemVoiceClips?
 
     init(store: ModelStore) {
         self.store = store
@@ -34,7 +35,10 @@ actor FluidModels: HearingModelSource {
             }
         }
         guard let detector, let recognizer else { throw Problem.unavailable(service: ModelStore.service) }
-        return HearingToolkit(detector: detector, recognizer: recognizer, canceller: canceller, embedder: embedder)
+        let clips = clips ?? SystemVoiceClips()
+        self.clips = clips
+        return HearingToolkit(
+            detector: detector, recognizer: recognizer, canceller: canceller, embedder: embedder, clips: clips)
     }
 
     private func load(_ part: ModelPart) async throws {
@@ -86,6 +90,8 @@ private actor SileroDetector: SpeechDetector {
 /// Parakeet TDT 0.6B v3.
 private actor ParakeetRecognizer: SpeechRecognizer {
     private static let shortest = HearingRules.sampleRate
+    /// Silence between a clip and what follows.
+    private static let afterClip = 4_800
 
     private let manager: AsrManager
     /// Keeps what was already decoded of speech longer than 15 s.
@@ -107,6 +113,24 @@ private actor ParakeetRecognizer: SpeechRecognizer {
         let padding = [Float](repeating: 0, count: max(0, Self.shortest - audio.count))
         return try await manager.transcribe(audio + padding, decoderState: &state, reuse: reuse?.context).text
     }
+
+    func recognition(of audio: [Float], after clip: [Float]?) async throws -> Recognition {
+        let before = clip.map { $0 + [Float](repeating: 0, count: Self.afterClip) } ?? []
+        let padding = [Float](repeating: 0, count: max(0, Self.shortest - audio.count))
+        var state = TdtDecoderState.make()
+        let result = try await manager.transcribe(before + audio + padding, decoderState: &state)
+        var tokens = result.tokenTimings ?? []
+        if clip != nil {
+            // The time of a word is not exact, and the end of the clip may still come late: a full stop, half a word.
+            let end = Double(before.count) / Double(HearingRules.sampleRate) - 0.1
+            tokens = Array(tokens.drop { $0.startTime < end || !Self.beginsWord($0.token) })
+        }
+        let text = tokens.map(\.token).joined().replacing("▁", with: " ")
+        let confidence = tokens.map(\.confidence).reduce(0, +) / Float(max(tokens.count, 1))
+        return Recognition(text: text.trimmingCharacters(in: .whitespaces), confidence: confidence)
+    }
+
+    private static func beginsWord(_ token: String) -> Bool { token.hasPrefix("▁") || token.hasPrefix(" ") }
 }
 
 /// LocalVQE 1.3 in steps of 16 ms.

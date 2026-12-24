@@ -374,7 +374,9 @@ import Testing
         // The same voice can be told once there is enough of it.
         ears.audio.hear(tone(.unclear, 4) + silence(1.5))
         try await until { ears.finals.count == 3 }
-        #expect(ears.finals.map(\.voice) == [.rejected, .tooShort, .rejected])
+        ears.audio.hear(tone(.user, 1) + silence(1.5))
+        try await until { ears.finals.count == 4 }
+        #expect(ears.finals.map(\.voice) == [.rejected, .tooShort, .rejected, .confirmed])
     }
 
     @Test func withoutAVoiceprintEveryoneIsAccepted() async throws {

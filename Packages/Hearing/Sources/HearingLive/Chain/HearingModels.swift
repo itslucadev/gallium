@@ -27,6 +27,26 @@ protocol VoiceEmbedder: Sendable {
 protocol SpeechRecognizer: Sendable {
     /// - Parameter speech: Identifies the utterance, whose audio only grows from call to call.
     func text(of audio: [Float], speech: UUID) async throws -> String
+    /// Understands a few seconds of audio as if they followed the clip. The words of the clip are left out.
+    func recognition(of audio: [Float], after clip: [Float]?) async throws -> Recognition
+}
+
+struct Recognition: Sendable, Equatable {
+    let text: String
+    /// How sure the recognizer is of the words on average, 0 to 1.
+    let confidence: Float
+
+    var hasWords: Bool { text.contains { $0.isLetter || $0.isNumber } }
+}
+
+/// A short sentence in each language, so that the recognizer expects that language.
+protocol LanguageClips: Sendable {
+    /// Empty until all of them are there. Never waits for them.
+    func ready() async -> [[Float]]
+}
+
+struct NoClips: LanguageClips {
+    func ready() async -> [[Float]] { [] }
 }
 
 enum ModelPart: CaseIterable, Sendable {
@@ -39,6 +59,7 @@ struct HearingToolkit: Sendable {
     var recognizer: any SpeechRecognizer
     var canceller: (any EchoCanceller)?
     var embedder: (any VoiceEmbedder)?
+    var clips: any LanguageClips = NoClips()
 }
 
 protocol HearingModelSource: Sendable {

@@ -138,6 +138,8 @@ final class FakeAudioSystem: AudioSystem {
 /// What the fake models were asked, to see that silence costs nothing.
 final class ModelCalls: Sendable {
     let recognized = Mutex<[Double]>([])
+    /// How often something was recognized after a clip.
+    let afterClip = Mutex(0)
     let embedded = Mutex(0)
     let loaded = Mutex<[Set<ModelPart>]>([])
 }
@@ -163,6 +165,16 @@ struct FakeRecognizer: SpeechRecognizer {
         calls.recognized.withLock { $0.append(seconds) }
         return text ?? "heard \(String(format: "%.1f", seconds))"
     }
+
+    func recognition(of audio: [Float], after clip: [Float]?) async throws -> Recognition {
+        guard clip != nil else { return Recognition(text: try await text(of: audio, speech: UUID()), confidence: 0.5) }
+        calls.afterClip.withLock { $0 += 1 }
+        return Recognition(text: "after a clip", confidence: 0.9)
+    }
+}
+
+struct FakeClips: LanguageClips {
+    func ready() async -> [[Float]] { [[1], [2]] }
 }
 
 struct FakeEmbedder: VoiceEmbedder {
@@ -213,6 +225,7 @@ struct FakeModels: HearingModelSource {
     var problem: (any Error)?
     var progress: [Double] = []
     var delay = Duration.zero
+    var clips: any LanguageClips = NoClips()
 
     func load(
         _ parts: Set<ModelPart>, progress report: @escaping @Sendable (Double) -> Void
@@ -223,7 +236,7 @@ struct FakeModels: HearingModelSource {
         return HearingToolkit(
             detector: FakeDetector(delay: delay), recognizer: FakeRecognizer(calls: calls, text: text),
             canceller: parts.contains(.canceller) ? FakeCanceller() : nil,
-            embedder: parts.contains(.embedder) ? FakeEmbedder(calls: calls) : nil)
+            embedder: parts.contains(.embedder) ? FakeEmbedder(calls: calls) : nil, clips: clips)
     }
 }
 

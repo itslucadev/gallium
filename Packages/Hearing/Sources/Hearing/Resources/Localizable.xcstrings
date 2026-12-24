@@ -126,13 +126,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In the morning I like to open the window and listen to the birds for a while."
+            "value" : "Open my calendar and move the meeting with Tom to Thursday afternoon."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Morgens öffne ich gern das Fenster und höre eine Weile den Vögeln zu."
+            "value" : "Öffne Safari und such mir für Freitag einen Zug nach Hamburg."
           }
         }
       }
@@ -143,13 +143,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Please write a short note about the shopping: bread, milk, cheese and two bottles of water."
+            "value" : "Scroll down a little, then read me the last message in Slack."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schreib bitte eine kurze Notiz für den Einkauf: Brot, Milch, Käse und zwei Flaschen Wasser."
+            "value" : "Schreib Anna in WhatsApp, dass ich heute etwas später komme."
           }
         }
       }
@@ -160,47 +160,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What will the weather be like tomorrow, and do I need an umbrella on the way to work?"
+            "value" : "Close this window and remind me to call the dentist tomorrow morning."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie wird das Wetter morgen, und brauche ich auf dem Weg zur Arbeit einen Regenschirm?"
-          }
-        }
-      }
-    },
-    "enrollment.sentence.4" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Move the meeting on Thursday to the afternoon and tell everyone about the change."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verschiebe das Treffen am Donnerstag auf den Nachmittag und sag allen Bescheid."
-          }
-        }
-      }
-    },
-    "enrollment.sentence.5" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last summer we drove through the mountains for hours and stopped at a quiet lake."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letzten Sommer fuhren wir stundenlang durch die Berge und hielten an einem ruhigen See."
+            "value" : "Mach die Musik in Spotify leiser und zeig mir meine Termine für morgen."
           }
         }
       }

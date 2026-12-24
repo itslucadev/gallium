@@ -6,12 +6,23 @@ import Hearing
 struct Voiceprint: Sendable, Codable, Equatable {
     let microphone: Microphone
     let direction: [Float]
+    /// The `EnrollmentSentences.version` it was made with.
+    let sentences: Int
 
     /// The mean of several sentences.
     init?(microphone: Microphone, embeddings: [[Float]]) {
         guard let direction = Self.mean(embeddings) else { return nil }
         self.microphone = microphone
         self.direction = direction
+        sentences = EnrollmentSentences.version
+    }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        microphone = try values.decode(Microphone.self, forKey: .microphone)
+        direction = try values.decode([Float].self, forKey: .direction)
+        // The first ones were saved without it.
+        sentences = try values.decodeIfPresent(Int.self, forKey: .sentences) ?? 1
     }
 
     static func mean(_ embeddings: [[Float]]) -> [Float]? {
@@ -54,10 +65,8 @@ struct VoiceCheck: Sendable {
         guard speech.count >= rules.leastForVoice else { return .tooShort }
         let embedding = try await embedder.embedding(of: Array(speech.suffix(rules.mostForVoice)))
         let score = prints.map { Voiceprint.similarity($0.direction, embedding) }.max() ?? 0
-        if speech.count >= rules.enoughForSureVoice {
-            return score >= rules.sureVoiceThreshold ? .confirmed : .rejected
-        }
-        if speech.count >= rules.enoughForVoice { return score >= rules.voiceThreshold ? .confirmed : .rejected }
-        return score < rules.hintThreshold ? .rejected : .tooShort
+        if score >= rules.voiceThreshold { return .confirmed }
+        let isShort = speech.count < rules.enoughForVoice
+        return score < (isShort ? rules.shortStrangerThreshold : rules.strangerThreshold) ? .rejected : .tooShort
     }
 }

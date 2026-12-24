@@ -27,14 +27,27 @@ struct HearingRules: Sendable {
     var keptAfterKey = 2_400
     var partialEvery = 16_000
 
+    // Short commands
+    /// With less speech than this the recognizer often takes one language for another, so it also hears it after a clip.
+    var shortSpeech = 24_000
+    /// Together with a clip it has to fit into the 15 s that the recognizer hears at once.
+    var longestAfterClip = 160_000
+    /// What that may cost at the end of a command.
+    var patienceForClips = Duration.milliseconds(150)
+
     // Voice ID
-    var enoughForVoice = 32_000
-    var enoughForSureVoice = 48_000
+    /// Under this nobody can tell a voice.
     var leastForVoice = 8_000
     var mostForVoice = 160_000
+    /// From here on it is the user, whatever the length.
     var voiceThreshold: Float = 0.35
-    var sureVoiceThreshold: Float = 0.40
-    var hintThreshold: Float = 0.15
+    /// Below this it is someone else. In between nobody can tell.
+    var strangerThreshold: Float = 0.25
+    /// The same for speech under `enoughForVoice`, where the user often scores low.
+    var shortStrangerThreshold: Float = 0.15
+    var enoughForVoice = 32_000
+    /// Speech that may come from the Mac is given up on after this much of it, before it is over.
+    var enoughToGiveUp = 48_000
 
     // Enrollment
     /// How often the words read so far are looked for.

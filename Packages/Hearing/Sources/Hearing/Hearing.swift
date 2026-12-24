@@ -38,7 +38,8 @@ public enum VoiceMatch: String, Sendable, CaseIterable {
     case confirmed
     /// Someone else, or the user when voice ID is wrong.
     case rejected
-    /// Under two seconds a voice can not be told for sure.
+    /// Nobody can tell: under half a second of speech, or longer speech that is neither close to the enrolled voice nor
+    /// far from it. The name is from when only the length decided.
     case tooShort
 }
 

@@ -68,6 +68,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     var hasHeardMac = false
     var enrollment: (any AudioCapture)?
     var isEnrolling = false
+    /// A language that the user does not speak.
+    var languageToSkip: Locale.Language?
 
     // Speech
     var chain: ListeningChain?

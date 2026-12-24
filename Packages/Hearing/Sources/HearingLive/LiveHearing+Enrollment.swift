@@ -9,7 +9,7 @@ extension LiveHearing {
         let (stream, events) = AsyncThrowingStream<EnrollmentEvent, any Error>.makeStream()
         let task = Task {
             do {
-                try await enroll(EnrollmentSentences.all(in: language), events)
+                try await enroll(EnrollmentPlan(first: language), events)
                 events.finish()
             } catch {
                 events.finish(throwing: error is Problem ? error : Problem.unexpected(detail: "enrollment"))
@@ -19,7 +19,15 @@ extension LiveHearing {
         return stream
     }
 
+    public func skipSentences(in language: Locale.Language) {
+        if isEnrolling { languageToSkip = language }
+    }
+
     public func enrolledMicrophones() throws -> [Microphone] { try voiceprints.load().map(\.microphone) }
+
+    public func outdatedMicrophones() throws -> [Microphone] {
+        try voiceprints.load().filter { $0.sentences < EnrollmentSentences.version }.map(\.microphone)
+    }
 
     public func forgetVoice(for microphone: Microphone?) throws {
         let kept = try microphone.map { prints(try voiceprints.load(), without: $0) } ?? []
@@ -39,10 +47,11 @@ extension LiveHearing {
     }
 
     private func enroll(
-        _ sentences: [String], _ events: AsyncThrowingStream<EnrollmentEvent, any Error>.Continuation
+        _ plan: EnrollmentPlan, _ events: AsyncThrowingStream<EnrollmentEvent, any Error>.Continuation
     ) async throws {
         guard !isEnrolling else { throw Problem.unexpected(detail: "enrollment is already running") }
         isEnrolling = true
+        languageToSkip = nil
         updateMicrophone()
         defer {
             enrollment?.close()
@@ -60,7 +69,7 @@ extension LiveHearing {
         enrollment = capture
         publish()
         let embeddings = try await withTaskCancellationHandler {
-            try await read(sentences, from: capture, toolkit, embedder, events)
+            try await read(plan, from: capture, toolkit, embedder, events)
         } onCancel: {
             capture.close()
         }
@@ -81,11 +90,13 @@ extension LiveHearing {
 
     /// Nil if the microphone was closed before the end.
     private func read(
-        _ sentences: [String], from capture: any AudioCapture, _ toolkit: HearingToolkit,
+        _ plan: EnrollmentPlan, from capture: any AudioCapture, _ toolkit: HearingToolkit,
         _ embedder: any VoiceEmbedder, _ events: AsyncThrowingStream<EnrollmentEvent, any Error>.Continuation
     ) async throws -> [[Float]]? {
         let chain = ListeningChain(rules: rules, toolkit: toolkit) { [level] in level.send($0) }
         defer { level.send(0) }
+        var plan = plan
+        var language: Locale.Language?
         var embeddings: [[Float]] = []
         var strangers = 0
         var check = SentenceCheck(rules: rules)
@@ -94,13 +105,24 @@ extension LiveHearing {
         func ask() {
             check = SentenceCheck(rules: rules)
             follower?.stop()
-            follower = SentenceFollower(
-                sentences[embeddings.count], recognizer: toolkit.recognizer, rules: rules, events)
-            events.yield(
-                .read(sentence: sentences[embeddings.count], number: embeddings.count + 1, of: sentences.count))
+            let sentence = plan.sentences[embeddings.count]
+            follower = SentenceFollower(sentence.text, recognizer: toolkit.recognizer, rules: rules, events)
+            if language != sentence.language {
+                language = sentence.language
+                events.yield(.language(sentence.language, canSkip: plan.canSkip))
+            }
+            events.yield(.read(sentence: sentence.text, number: embeddings.count + 1, of: plan.sentences.count))
         }
         ask()
         for await piece in capture.audio {
+            if let unspoken = languageToSkip {
+                languageToSkip = nil
+                if plan.skip(unspoken, read: embeddings.count) {
+                    if embeddings.count == plan.sentences.count { return embeddings }
+                    strangers = 0
+                    ask()
+                }
+            }
             for block in try await chain.take(piece) {
                 await follower?.add(block)
                 guard let outcome = check.add(block) else { continue }
@@ -118,7 +140,7 @@ extension LiveHearing {
                     } else {
                         embeddings.append(embedding)
                         strangers = 0
-                        if embeddings.count == sentences.count { return embeddings }
+                        if embeddings.count == plan.sentences.count { return embeddings }
                     }
                 }
                 ask()

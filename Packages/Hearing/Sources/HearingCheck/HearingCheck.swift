@@ -41,13 +41,13 @@ final class HearingCheck: Sendable {
     private let events = Mutex<[HearingEvent]>([])
 
     private func enroll() async throws {
-        wait("Enrollment", "Read five sentences aloud, one after the other.")
+        wait("Enrollment", "Read six sentences aloud, one after the other: three in German, three in English.")
         let began = ContinuousClock.now
         for try await event in hearing.enroll(in: Locale.Language(identifier: "de")) {
             switch event {
             case .preparing(let progress): print("\rDownloading models: \(Int(progress * 100)) %", terminator: "")
             case .read(let sentence, let number, let count): print("\n\(number)/\(count)  \(sentence)")
-            case .hearing: break
+            case .language, .hearing: break
             case .tryAgain(let hint): print("  Again: \(String(localized: hint.text))")
             case .finished: print("Enrolled in \(ContinuousClock.now - began). Goal: under a minute.")
             }
