@@ -596,6 +596,28 @@ extension Turn {
         #expect(mac[\.events].isEmpty)
     }
 
+    /// The window is cut off before the selected row.
+    @Test func aSelectionOutOfViewCountsToo() async {
+        let mac = files()
+        mac.change { $0.selected = ["list": ["far1"]] }
+        let tools = LiveTaskPilot(mac).tools(.standard, trust: .trusted)
+        _ = await tools.run(.look)
+        mac.change { $0.selected = ["list": ["far2"]] }
+        #expect(await tools.run(.press("space")).outcome == .failed)
+        #expect(mac[\.events].isEmpty)
+    }
+
+    /// The cursor is in the search field, but the shortcut deletes the selected file.
+    @Test func aFieldForOneLineDoesNotHideTheSelection() async {
+        let mac = files().add("search", AXNode(role: "AXTextField", title: "Search"))
+        mac.setFocus("search")
+        let tools = LiveTaskPilot(mac).tools(.standard, trust: .trusted)
+        _ = await tools.run(.look)
+        Self.selectOther(mac)
+        #expect(await tools.run(.press("cmd+delete")).outcome == .failed)
+        #expect(mac[\.events].isEmpty)
+    }
+
     /// `completes`: the browser finishes the address by itself. Otherwise the user clicks elsewhere.
     @Test(arguments: [true, false]) func returnFollowsAnAddressOnlyInItsField(completes: Bool) async {
         let mac = FakeMac(app: "com.apple.Safari")

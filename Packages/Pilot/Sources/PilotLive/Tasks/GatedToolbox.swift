@@ -278,7 +278,9 @@ final class GatedToolbox: Sendable {
         switch action.call {
         case .look, .ask, .plan, .openApp, .openURL, .quitApp: return
         case .press, .type(_, into: nil):
-            guard shown.window == state.window, shown.hasSameCursor(as: state) else { throw ActionFailure.changed }
+            guard shown.window == state.window, hasSameCursor(shown, state, for: action) else {
+                throw ActionFailure.changed
+            }
         case .click(.element(let id), _), .type(_, into: .element(let id)?), .scroll(_, at: .element(let id)?):
             guard let before = shown.elements[id], let now = action.target, before.role == now.role,
                 before.isTextEntry || before.label == now.label
@@ -312,9 +314,19 @@ final class GatedToolbox: Sendable {
         }
         switch action.call {
         case .type(_, into: nil), .press:
-            guard state.hasSameCursor(as: stateBefore) else { throw ActionFailure.changed }
+            guard hasSameCursor(stateBefore, state, for: action) else { throw ActionFailure.changed }
         default: break
         }
+    }
+
+    private func hasSameCursor(_ before: ScreenState, _ now: ScreenState, for action: Action) -> Bool {
+        let isLine =
+            switch action.call {
+            case .type: true
+            case .press: action.keys == KeyCombo([], .named(.return))
+            default: false
+            }
+        return now.hasSameCursor(as: before, opensAddress: isLine && gate.returnOpensAddress(in: now))
     }
 
     /// Keys go to whatever has the cursor or is selected. After a click of the user the model must decide again.

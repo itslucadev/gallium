@@ -96,6 +96,8 @@ struct ScreenState: Sendable {
     var hasOpenMenu = false
     /// Selected rows or icons, for example files in Finder.
     var selection: [ElementFacts] = []
+    /// The same for the list with the cursor, but complete: `selection` ends where a long window is cut off.
+    var selectedInFocus: Set<NodeRef> = []
     /// Titles of the front app's menu items by shortcut.
     var shortcuts: [KeyCombo: String] = [:]
     var isSecureInputActive = false
@@ -129,14 +131,15 @@ struct ScreenState: Sendable {
     }
 
     /// Whether keys would hit the same: the cursor, the chosen menu item and everything selected.
-    func hasSameCursor(as other: ScreenState) -> Bool {
+    /// - Parameter opensAddress: The key only goes to a browser's address field. That completes what was typed and
+    ///   offers a list, both a moment later and by itself.
+    func hasSameCursor(as other: ScreenState, opensAddress: Bool) -> Bool {
         guard focus?.ref == other.focus?.ref, hasOpenMenu == other.hasOpenMenu,
             selectedMenuItem?.ref == other.selectedMenuItem?.ref
         else { return false }
-        // An address field completes what was typed and offers a list, both a moment later and by itself.
-        if focus?.isLine == true { return true }
-        return focus?.selectionLength == other.focus?.selectionLength
-            && Set(selection.map(\.ref)) == Set(other.selection.map(\.ref))
+        return opensAddress
+            || focus?.selectionLength == other.focus?.selectionLength && selectedInFocus == other.selectedInFocus
+                && Set(selection.map(\.ref)) == Set(other.selection.map(\.ref))
     }
 
     /// Whether both states look the same to a model.

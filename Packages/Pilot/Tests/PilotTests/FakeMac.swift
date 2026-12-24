@@ -24,6 +24,8 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var events: [InputEvent] = []
         var pressed: [NodeRef] = []
         var openedURLs: [URL] = []
+        /// By list, also rows that no look reaches.
+        var selected: [NodeRef: [NodeRef]] = [:]
         /// By bundle identifier.
         var running: Set<String> = []
         /// Apps that stay open, because they ask something first.
@@ -117,6 +119,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
     var isSecureInputActive: Bool { self[\.isSecure] }
     func application(_ process: pid_t) -> NodeRef { Self.root(process) }
     func node(_ ref: NodeRef) -> AXNode? { state.withLock { $0.nodes[ref] } }
+    func selected(in ref: NodeRef) -> [NodeRef] { self[\.selected][ref] ?? [] }
     func element(at point: CGPoint) -> NodeRef? {
         state.withLock { state in state.stack.last { state.nodes[$0]?.frame.contains(point) == true } ?? "window" }
     }

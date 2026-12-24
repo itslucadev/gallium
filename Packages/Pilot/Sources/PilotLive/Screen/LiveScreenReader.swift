@@ -235,6 +235,7 @@ actor LiveScreenReader: ScreenReader {
     private func readFocus(_ root: AXNode?, window: AXNode?, state: inout ScreenState) {
         let owner = state.app?.owner ?? Owner()
         state.focus = root?.focusedElement.flatMap { elements.facts(of: $0, owner: owner) }
+        state.selectedInFocus = Set(root?.focusedElement.map(access.selected) ?? [])
         state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, owner: owner) }
     }
 

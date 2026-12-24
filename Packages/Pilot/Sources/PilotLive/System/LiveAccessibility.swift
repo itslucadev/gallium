@@ -87,6 +87,16 @@ struct LiveAccessibility: AccessibilityAccess {
         return node
     }
 
+    func selected(in ref: NodeRef) -> [NodeRef] {
+        // See `node`.
+        guard let element = element(ref), process(of: ref) != getpid() else { return [] }
+        return [kAXSelectedRowsAttribute, kAXSelectedChildrenAttribute].flatMap { attribute -> [NodeRef] in
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return [] }
+            return (value as? [AnyObject] ?? []).compactMap(Self.reference)
+        }
+    }
+
     func element(at point: CGPoint) -> NodeRef? {
         // See `node`. Only there, since the main thread should not wait for other apps.
         if Self.ownWindowCovers(point), !Thread.isMainThread {
