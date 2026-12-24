@@ -48,7 +48,58 @@ struct RenderTests {
         InterfaceLanguage.override.withLock { $0 = nil }
     }
 
+    /// Every card about speech that was not taken, one picture each.
+    @Test func speechCards() throws {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let kinds: [(String, SpeechNotice.Kind)] = [
+            ("meant", .wasGalliumMeant), ("no-key", .noKey), ("unreachable", .unreachable),
+            ("teach-voice", .teachVoice),
+        ]
+        for look in Self.looks {
+            InterfaceLanguage.override.withLock { $0 = Locale(identifier: look.language) }
+            let isGerman = look.language == "de"
+            var cards = kinds.map { name, kind in
+                (name, SessionSnapshot(hearing: .ready, isMicrophoneOpen: true, speechNotice: SpeechNotice(kind)))
+            }
+            for (name, doubt) in [("short", VoiceDoubt.tooShort), ("voice", .unknown)] {
+                let confirmation = Core.Confirmation(
+                    kind: .send, target: isGerman ? "Nachricht senden" : "Send message", app: "com.apple.mail")
+                cards.append(
+                    (
+                        "yes-\(name)",
+                        SessionSnapshot(
+                            state: .working, confirmation: confirmation, answerBy: Date() + 19, wasYesIgnored: true,
+                            hearing: .ready, voiceDoubt: doubt)
+                    ))
+                cards.append(
+                    (
+                        "answer-\(name)",
+                        SessionSnapshot(
+                            state: .working, question: isGerman ? "Welche Anna meinst du?" : "Which Anna do you mean?",
+                            wasAnswerIgnored: true, hearing: .ready, voiceDoubt: doubt)
+                    ))
+            }
+            for (name, snapshot) in cards {
+                try save(
+                    stack(SessionModel(picture: snapshot, confirmationShown: Date() - 11)), as: name, look, width: 440)
+            }
+            try flush()
+        }
+        InterfaceLanguage.override.withLock { $0 = nil }
+    }
+
     // MARK: Views
+
+    private func stack(_ model: SessionModel) -> some View {
+        VStack(spacing: Space.small) {
+            PillView(model: model)
+            CardStack(
+                model: model, permissions: nil, confirmationKeys: HotkeyCenter.agree.displayName,
+                talkKeys: AppSettings().talkHotkey.displayName, needsTalkKey: false, actions: InterfaceActions())
+        }
+        .padding(20)
+    }
 
     private var pills: some View {
         let states = AppState.allCases.map { state in
@@ -175,7 +226,8 @@ struct RenderTests {
                     state: .working,
                     question: isGerman
                         ? "Meinst du die Notiz von gestern oder die von heute?"
-                        : "Do you mean yesterday's note or today's?", wasAnswerIgnored: true, hearing: .ready),
+                        : "Do you mean yesterday's note or today's?", wasAnswerIgnored: true, hearing: .ready,
+                    voiceDoubt: .unknown),
             ],
         ]
         return HStack(alignment: .top, spacing: 16) {

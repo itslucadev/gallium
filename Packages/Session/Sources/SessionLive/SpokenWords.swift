@@ -41,6 +41,38 @@ enum SpokenWords {
         return !words.isEmpty && common[words.count] * 2 >= words.count
     }
 
+    /// Whether this is only one of the fixed words, which mean nothing without what came before.
+    static func isFixed(_ text: String) -> Bool {
+        let words = normalized(text)
+        return ([yes, no, goOn, again, stop] + yesTo.values).contains { $0.contains(words) }
+    }
+
+    /// Whether the first or last word is Gallium's name, as when calling someone.
+    static func callsGallium(_ text: String) -> Bool {
+        let words = normalized(text).split(separator: " ").map(String.init)
+        guard let first = words.first(where: { !greetings.contains($0) }), let last = words.last else { return false }
+        return isName(first) || isName(last)
+    }
+
+    /// Whether both say nearly the same, as when someone was not heard. One word is not enough: people say "right" all
+    /// the time.
+    static func isNearlySame(_ text: String, _ other: String) -> Bool {
+        let words = Set(normalized(text).split(separator: " "))
+        let others = Set(normalized(other).split(separator: " "))
+        guard min(words.count, others.count) >= 2 else { return false }
+        return words.intersection(others).count * 4 >= words.union(others).count * 3
+    }
+
+    /// One wrong letter is allowed, since recognition does not know the name.
+    private static func isName(_ word: String) -> Bool {
+        let name = Array("gallium")
+        let word = Array(word)
+        guard abs(word.count - name.count) <= 1 else { return false }
+        let start = zip(word, name).prefix { $0 == $1 }.count
+        let end = zip(word.reversed(), name.reversed()).prefix { $0 == $1 }.count
+        return start + end >= max(word.count, name.count) - 1
+    }
+
     /// Lower case words without punctuation and accents.
     static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en"))
@@ -50,6 +82,7 @@ enum SpokenWords {
 
     private static func set(_ phrases: String...) -> Set<String> { Set(phrases.map(normalized)) }
 
+    private static let greetings = set("hey", "hi", "hallo", "hello", "ok", "okay", "du", "so")
     private static let yes = set(
         "yes", "yes please", "yeah", "yep", "yes do it", "do it", "yes go ahead", "go ahead", "yes confirm", "confirm",
         "ja", "ja bitte", "ja gerne", "ja mach das", "ja mach es", "mach das", "mach es", "ja bestätigen", "bestätigen")

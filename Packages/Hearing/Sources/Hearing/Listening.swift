@@ -66,14 +66,18 @@ public struct ListeningSnapshot: Sendable, Equatable {
     public var microphone: Microphone?
     public var isMicrophoneOpen: Bool
     public var pause: ListeningPause?
+    /// A call is running, also while the user chose to listen anyway.
+    public var isInCall: Bool
     public var echo: EchoHandling
     public var voiceID: VoiceIDState
+    /// The voiceprint in use was made with older sentences. It still works, but a new one is better.
+    public var isVoiceprintOld: Bool
     public var lastSpeech: SpeechSummary?
 
     public init(
         mode: ListeningMode = .whileKeyHeld, microphone: Microphone? = nil, isMicrophoneOpen: Bool = false,
         pause: ListeningPause? = nil, echo: EchoHandling = .notNeeded, voiceID: VoiceIDState = .everyVoice,
-        lastSpeech: SpeechSummary? = nil
+        lastSpeech: SpeechSummary? = nil, isInCall: Bool = false, isVoiceprintOld: Bool = false
     ) {
         self.mode = mode
         self.microphone = microphone
@@ -82,6 +86,8 @@ public struct ListeningSnapshot: Sendable, Equatable {
         self.echo = echo
         self.voiceID = voiceID
         self.lastSpeech = lastSpeech
+        self.isInCall = isInCall
+        self.isVoiceprintOld = isVoiceprintOld
     }
 }
 

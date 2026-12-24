@@ -1,5 +1,6 @@
 import Core
 import Foundation
+import Session
 
 /// A confirmation or question of the pilot. The first one in the list is on the screen.
 struct Inquiry {
@@ -22,6 +23,8 @@ struct Inquiry {
     var answerBy: Date?
     var wasYesIgnored = false
     var wasAnswerIgnored = false
+    /// Why, if it was the voice.
+    var voiceDoubt: VoiceDoubt?
     var timer: Task<Void, Never>?
 
     var confirmation: Confirmation? { if case .confirmation(let it) = subject { it } else { nil } }
@@ -145,6 +148,7 @@ extension LiveSession {
         case .yes:
             // Any program can fill in a text field. A yes comes from the button, or from a voice.
             inquiries[0].wasYesIgnored = true
+            inquiries[0].voiceDoubt = nil
             publish()
             return true
         case .no:

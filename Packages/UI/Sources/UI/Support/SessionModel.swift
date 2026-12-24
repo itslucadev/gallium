@@ -20,6 +20,8 @@ public final class SessionModel {
     private(set) var agreeFrom: Date?
     /// The user typed a yes to the current confirmation, which does not count.
     private var wasYesTyped = false
+    /// From when on a yes to the card about speech counts. Nil without such a card.
+    private(set) var claimFrom: Date?
     /// Set while the pointer is over the answer, which then stays.
     var isReading = false { didSet { scheduleHiding() } }
 
@@ -93,10 +95,10 @@ public final class SessionModel {
         hinting?.cancel()
     }
 
-    /// A yes to a confirmation is not sent from here, see `agree`.
+    /// A yes to a card is not sent from here, see `agree` and `claim`.
     public func send(_ command: SessionCommand) {
         switch command {
-        case .confirm(_, true): break
+        case .confirm(_, true), .claimSpeech: break
         case .submit(let text): submit(text)
         case .talk:
             prepareHint(for: command)
@@ -150,6 +152,8 @@ public final class SessionModel {
     static let settlingTime: TimeInterval = 0.6
 
     var wasYesIgnored: Bool { snapshot.wasYesIgnored || wasYesTyped }
+    /// What was wrong with the voice of the yes. A typed one has none.
+    var yesDoubt: VoiceDoubt? { wasYesTyped ? nil : snapshot.voiceDoubt }
 
     /// The whole target of this confirmation was on the screen.
     func sawTarget(of id: UUID) {
@@ -162,6 +166,14 @@ public final class SessionModel {
         guard snapshot.confirmation?.id == id, let agreeFrom, Date() >= agreeFrom else { return }
         self.agreeFrom = .distantFuture
         deliver([.confirm(id, true)])
+    }
+
+    /// Takes the speech that the card asks about as a request. As with `agree`, the caller has made sure that it was the
+    /// user's own hand.
+    func claim(_ id: UUID) {
+        guard snapshot.speechNotice?.id == id, let claimFrom, Date() >= claimFrom else { return }
+        self.claimFrom = .distantFuture
+        deliver([.claimSpeech(id)])
     }
 
     /// The card changes its height, so its buttons move.
@@ -255,8 +267,12 @@ public final class SessionModel {
             confirmationShown = new.confirmation == nil ? nil : Date()
             agreeFrom = nil
             wasYesTyped = false
-        } else if new.wasYesIgnored != snapshot.wasYesIgnored {
+        } else if new.wasYesIgnored != snapshot.wasYesIgnored || new.voiceDoubt != snapshot.voiceDoubt {
+            wasYesTyped = false
             settleAgain()
+        }
+        if new.speechNotice != snapshot.speechNotice {
+            claimFrom = new.speechNotice.map { _ in Date() + Self.settlingTime }
         }
         if new.state != snapshot.state, !isTeaching {
             level.value = new.state == .speaking ? levelOfUnmeasuredVoice : 0

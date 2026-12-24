@@ -30,6 +30,7 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 - Order after the hearing prototype (ADR 0002): echo cancellation, a level gate, voice detection, voice ID, recognition, addressee check. Always-on is the default (Lucas, 24 Dec 2026), ahead of the live test; holding the talk key alone is a choice in the settings.
 - The mic pauses automatically during calls.
 - While the user dictates into another app, Gallium is quiet (Lucas, 24 Dec 2026, ADR 0006): nothing said counts, nothing is said aloud, a running task goes on. It is told from the other app opening the microphone, never from what is said. The held talk key still means Gallium. Apps that hold the mic permanently must not break listening, and a browser never counts as dictating.
+- When Gallium heard something and did not take it, a card says so only where there is a reason and something helps: it was called by name or the sentence came twice, no key, no connection, a voiceprint that often fails. "Yes, I meant you" runs exactly those words once, always untrusted. Words are kept for 20 s at most, in memory only. The voiceprint never learns by itself (ADR 0007).
 - Speech recognition: Parakeet, on device. Speech under 1.5 s is also recognized after a short German and English clip, and the surest text counts. The system voices of the Mac make the clips in memory; none are shipped (ADR 0002).
 - Speech output: ElevenLabs by default, system voice as fallback; Fish Audio and OpenRouter voices follow in v0.2.
 

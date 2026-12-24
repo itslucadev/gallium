@@ -3,7 +3,7 @@
 - Status: proposed
 - Date: 24 Dec 2026
 - Changes: "Listening and speaking" and the safety gate in `docs/DECISIONS.md`, and the role of voice ID in ADR 0002.
-- Changed by: ADR 0006. During a dictation into another app only the held talk key is heard.
+- Changed by: ADR 0006. During a dictation into another app only the held talk key is heard. ADR 0007: ignored speech is kept in memory for up to 20 s, and a claimed request is untrusted.
 
 ## Reason
 
@@ -55,7 +55,7 @@ In the second and third case a real person whom voice ID does not confirm is not
 
 ## Risk
 
-- **Speech of others leaves the Mac.** The decision model in the cloud gets it as text, with window titles and control names, to decide whether Gallium is meant. Settings and onboarding say so. Text that was not taken as a request is dropped after the decision: not logged, not kept, not shown.
+- **Speech of others leaves the Mac.** The decision model in the cloud gets it as text, with window titles and control names, to decide whether Gallium is meant. Settings and onboarding say so. Text that was not taken as a request is not logged and not shown. It is dropped after at most 20 s (ADR 0007).
 - **Others can use Gallium** for everything that is not risky: open apps, scroll, ask about what is on the screen and hear the answer.
 - **The addressee check is weak** (ADR 0003). More speech reaches it now, so it will be wrong more often and cost more.
 - **One barrier less against videos.** If the canceller fails on real speakers, voice ID used to catch the rest. ADR 0002 measured this only in a simulation; the live test has to repeat it without that barrier.

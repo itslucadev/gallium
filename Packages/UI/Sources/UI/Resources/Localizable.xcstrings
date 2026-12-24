@@ -681,6 +681,40 @@
         }
       }
     },
+    "confirm.yesIgnored.short %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu kurz, um deine Stimme zu erkennen. Klicke, oder halte die Sprechtaste (%@) und sag Ja."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too short to recognize your voice. Click, or hold the talk key (%@) and say yes."
+          }
+        }
+      }
+    },
+    "confirm.yesIgnored.voice %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich habe die Stimme nicht sicher erkannt. Klicke, oder halte die Sprechtaste (%@) und sag Ja."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I did not recognize that voice for sure. Click, or hold the talk key (%@) and say yes."
+          }
+        }
+      }
+    },
     "confirmation.ask" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4030,19 +4064,36 @@
         }
       }
     },
-    "question.ignored %@" : {
+    "question.ignored.short %@" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Antwort hat nicht gezählt, weil die Stimme nicht sicher war. Halte die Sprechtaste (%@), oder klick auf den Orb und tippe sie."
+            "value" : "Zu kurz, um deine Stimme zu erkennen. Halte die Sprechtaste (%@) und sag es noch einmal, oder klick auf den Orb und tippe es."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "That answer did not count, because the voice was not certain. Hold the talk key (%@), or click the orb and type it."
+            "value" : "Too short to recognize your voice. Hold the talk key (%@) and say it again, or click the orb and type it."
+          }
+        }
+      }
+    },
+    "question.ignored.voice %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich habe die Stimme nicht sicher erkannt. Halte die Sprechtaste (%@) und sag es noch einmal, oder klick auf den Orb und tippe es."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I did not recognize that voice for sure. Hold the talk key (%@) and say it again, or click the orb and type it."
           }
         }
       }
@@ -4689,6 +4740,210 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your voice"
+          }
+        }
+      }
+    },
+    "speech.key.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dafür brauche ich einen OpenRouter-Schlüssel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I need an OpenRouter key for that."
+          }
+        }
+      }
+    },
+    "speech.key.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Möchtest du frei mit mir sprechen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Want to just speak to me?"
+          }
+        }
+      }
+    },
+    "speech.meant.hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Führt genau das aus, was du eben gesagt hast. Nur ein Klick mit deiner eigenen Maus oder deinem Trackpad zählt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs exactly what you just said. Only a click with your own mouse or trackpad counts."
+          }
+        }
+      }
+    },
+    "speech.meant.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich dachte, das galt jemand anderem."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I thought that was for someone else."
+          }
+        }
+      }
+    },
+    "speech.meant.no" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No"
+          }
+        }
+      }
+    },
+    "speech.meant.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hast du mich gemeint?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Did you mean me?"
+          }
+        }
+      }
+    },
+    "speech.meant.yes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ja, dich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, I meant you"
+          }
+        }
+      }
+    },
+    "speech.teach.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich erkenne dich gerade oft nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I often don’t recognize you right now."
+          }
+        }
+      }
+    },
+    "speech.teach.step" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stimme anlernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teach my voice"
+          }
+        }
+      }
+    },
+    "speech.teach.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Stimme neu anlernen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teach me your voice again?"
+          }
+        }
+      }
+    },
+    "speech.unreachable.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darum weiß ich nicht, wann du mich meinst. Ich versuche es weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So I can’t tell when you mean me. I’ll keep trying."
+          }
+        }
+      }
+    },
+    "speech.unreachable.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich erreiche OpenRouter gerade nicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I can’t reach OpenRouter right now"
           }
         }
       }

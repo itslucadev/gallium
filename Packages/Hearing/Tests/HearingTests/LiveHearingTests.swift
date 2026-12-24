@@ -579,13 +579,14 @@ import Testing
         await ears.hearing.stop()
         #expect(ears.snapshot.pause == .call)
         await ears.hearing.listenDuringCall()
-        #expect(ears.snapshot.pause == nil)
+        #expect(ears.snapshot.pause == nil && ears.snapshot.isInCall)
         ears.audio.change(after: 1)
         try await ears.listen()
 
         // The next call pauses again.
         ears.audio.change { $0.processes = [] }
         ears.audio.change(after: 3)
+        try await until { !ears.snapshot.isInCall }
         ears.audio.change { $0.processes = call }
         ears.audio.change(after: 4)
         try await until { ears.snapshot.pause == .call && ears.audio.open.isEmpty }

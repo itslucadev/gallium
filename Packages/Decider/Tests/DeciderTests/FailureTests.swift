@@ -38,12 +38,21 @@ private let unusableReplies: [String] = [
             let model = makeModel(transport, key: key)
             await model.prepare()
             let decision = try await model.decide(openSafari)
-            #expect(decision == Decision(.act(.openApp("com.apple.Safari")), source: .phrases))
+            #expect(decision == Decision(.act(.openApp("com.apple.Safari")), source: .phrases, gap: .noKey))
             await #expect(throws: Problem.notSignedIn(service: "OpenRouter")) {
                 try await model.risk(of: archive, on: mailWindow)
             }
             #expect(transport.requests.isEmpty)
         }
+    }
+
+    /// Free speech is ignored then, and only the gap says why.
+    @Test func ignoredSpeechSaysWhyNobodyJudgedIt() async throws {
+        let speech = DecisionRequest("open Safari", origin: .speech)
+        let withoutKey = makeModel(StubTransport(Answers()), key: { nil })
+        #expect(try await withoutKey.decide(speech) == .undecided(.speech, gap: .noKey))
+        let offline = makeModel(StubTransport { _ in throw URLError(.notConnectedToInternet) })
+        #expect(try await offline.decide(speech) == .undecided(.speech, gap: .unreachable))
     }
 
     @Test func anUnreadableKeyIsNotAMissingOne() async throws {
@@ -111,7 +120,10 @@ private let unusableReplies: [String] = [
         let first = try await model.decide(openSafari)
         #expect(first.source == .phrases)
         #expect(first.notice == nil)
-        #expect(try await model.decide(openSafari).source == .model)
+        #expect(first.gap == .unreachable)
+        let second = try await model.decide(openSafari)
+        #expect(second.source == .model)
+        #expect(second.gap == nil)
     }
 
     @Test(arguments: [
@@ -125,6 +137,7 @@ private let unusableReplies: [String] = [
         let first = try await model.decide(openSafari)
         #expect(first.route == .act(.openApp("com.apple.Safari")))
         #expect(first.notice == problem)
+        #expect(first.gap == nil, "the notice says it")
         #expect(try await model.decide(openSafari).notice == nil)
         await #expect(throws: problem) { try await model.risk(of: archive, on: mailWindow) }
         await model.prepare()
@@ -136,7 +149,9 @@ private let unusableReplies: [String] = [
 
     @Test func offlineIsReportedAsSuch() async throws {
         let model = makeModel(StubTransport { _ in throw URLError(.notConnectedToInternet) })
-        #expect(try await model.decide(openSafari).source == .phrases)
+        let decision = try await model.decide(openSafari)
+        #expect(decision.source == .phrases)
+        #expect(decision.gap == .unreachable)
         await #expect(throws: Problem.offline) { try await model.kind(of: "hello", context: []) }
     }
 

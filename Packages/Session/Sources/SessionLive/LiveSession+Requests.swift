@@ -105,6 +105,7 @@ extension LiveSession {
             // Nobody else's request becomes the user's by being corrected or repeated, nor the other way round.
             if continuesLast || SpokenWords.isRepeat(request.text) { exchange.trust = request.trust.and(last.trust) }
         }
+        if request.origin != .typed { feedback.wasTaken(at: clock.now()) }
         silence()
         prepareForRequest()
         output.isMuted = false
@@ -230,13 +231,14 @@ extension LiveSession {
             text, origin: origin, lastAnswer: inquiries.first?.question ?? (isRecent ? lastAnswer?.text : nil),
             screen: screen)
         let decision = await clock.limit(rules.decisionLimit) { [parts] in try? await parts.decider.decide(request) }
-        return Decided(decision: decision ?? .undecided(origin), screen: screen)
+        return Decided(decision: decision ?? .undecided(origin, gap: .unreachable), screen: screen)
     }
 
     /// Books the cost and shows the notice, which the decision model gives only once.
     func take(_ decision: Decision) {
         if let used = decision.usage { add(used) }
         if let problem = decision.notice { notice = problem }
+        if decision.isJudged { feedback.wasJudged() }
     }
 
     /// Whether a control still is what it was when the decision was made.

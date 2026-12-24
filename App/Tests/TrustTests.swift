@@ -91,6 +91,23 @@ struct TrustTests {
         #expect(bench.pilot.resumes == 2)
     }
 
+    /// Yes to "Did you mean me?" is a click, and a click proves no voice.
+    @Test func claimedSpeechStillAsksBeforeEveryRisk() async throws {
+        let bench = Bench(
+            FakeInstalledAgent(calls: [sending], answer: "Finished."), decision: Decision(.ignore, source: .model))
+        bench.composition.setup.update { $0.confirmation = .full }
+        bench.settings.update { $0.switches.voiceOff = true }
+        await bench.start()
+        await until("listening") { bench.hearing.isListening }
+        bench.say("Gallium, send the draft", .confirmed)
+        await until("card") { bench.snapshot.speechNotice != nil }
+        await bench.send(.claimSpeech(try #require(bench.snapshot.speechNotice).id))
+        await until("question") { bench.snapshot.confirmation != nil }
+        #expect(bench.pilot.trusts == [.untrusted])
+        #expect(bench.pilot.actions.isEmpty)
+        await bench.composition.stop()
+    }
+
     @Test func theStricterRequestCountsUntilATaskIsDone() async {
         for (first, second) in [(VoiceMatch.rejected, VoiceMatch.confirmed), (.confirmed, .rejected)] {
             let bench = await bench()

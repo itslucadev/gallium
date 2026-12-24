@@ -80,7 +80,7 @@ public final class JevDecisionModel: DecisionModel {
                 usage: usage)
         } catch {
             guard !Task.isCancelled else { throw CancellationError() }
-            return await decideWithoutModel(request)
+            return await decideWithoutModel(request, DecisionGap(error))
         }
     }
 
@@ -100,16 +100,16 @@ public final class JevDecisionModel: DecisionModel {
     }
 
     /// Fixed phrases act only on requests made on purpose, and click only after a yes, since nobody judged the risk.
-    private func decideWithoutModel(_ request: DecisionRequest) async -> Decision {
+    private func decideWithoutModel(_ request: DecisionRequest, _ gap: DecisionGap?) async -> Decision {
         let notice = takeNotice()
-        guard request.origin != .speech else { return .undecided(request.origin, notice: notice) }
+        guard request.origin != .speech else { return .undecided(request.origin, notice: notice, gap: gap) }
         let apps = await catalogue.apps()
         let start = clock.now
         let call = phrases.call(for: request.text, on: request.screen, apps: apps)
         timed(.phrases, .decide, since: start, call == nil ? .failed : .answered, attempts: 0)
-        guard let call else { return .undecided(request.origin, notice: notice) }
-        if case .click = call { return Decision(.askFirst(call), source: .phrases, notice: notice) }
-        return Decision(.act(call), source: .phrases, notice: notice)
+        guard let call else { return .undecided(request.origin, notice: notice, gap: gap) }
+        if case .click = call { return Decision(.askFirst(call), source: .phrases, notice: notice, gap: gap) }
+        return Decision(.act(call), source: .phrases, notice: notice, gap: gap)
     }
 
     private func judge(
@@ -314,6 +314,16 @@ public final class JevDecisionModel: DecisionModel {
         report(
             StepTiming(
                 step: step, purpose: purpose, duration: clock.now - start, outcome: outcome, attempts: attempts))
+    }
+}
+
+extension DecisionGap {
+    fileprivate init?(_ error: any Error) {
+        switch error as? Problem {
+        case .notSignedIn: self = .noKey
+        case .invalidKey, .usageLimit: return nil
+        default: self = .unreachable
+        }
     }
 }
 

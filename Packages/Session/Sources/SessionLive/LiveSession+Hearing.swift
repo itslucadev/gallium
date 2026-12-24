@@ -20,6 +20,10 @@ struct Speech: Sendable {
     let beganInPause: Bool
     var isHotkey: Bool
     var voice = VoiceMatch.notChecked
+    /// From the first to the last word. Nil if hearing did not measure it.
+    var length: Duration?
+    /// When the last word ended.
+    var endedAt: ContinuousClock.Instant?
 
     /// The voice is not checked while the talk key is held or nobody is enrolled. Everybody else has to be recognized.
     var trust: Trust { voice == .confirmed || voice == .notChecked ? .trusted : .untrusted }
@@ -103,6 +107,7 @@ extension LiveSession {
 
     func follow(_ listening: ListeningSnapshot) {
         isMicrophoneOpen = listening.isMicrophoneOpen
+        noteListening(listening)
         setCall(listening.pause == .call)
         setDictation(listening.pause == .dictation)
         if listening.pause == .noMicrophone, hearingStatus == .ready { hearingStatus = .noMicrophone }
@@ -177,6 +182,8 @@ extension LiveSession {
         guard utterance.isFinal, var speech = ears.speech else { return }
         ears.speech = nil
         speech.voice = utterance.voice
+        speech.endedAt = utterance.ended ?? clock.now()
+        if let began = utterance.began, let ended = utterance.ended { speech.length = ended - began }
         let text = utterance.text.trimmingCharacters(in: .whitespacesAndNewlines)
         // Hearing notices speech a little after it began, so its own measurement is the stricter one.
         let mayBeEcho =
@@ -194,6 +201,8 @@ extension LiveSession {
                     answer(inquiry.id, .yes)
                 } else {
                     inquiries[0].wasYesIgnored = true
+                    inquiries[0].voiceDoubt = doubt(about: speech)
+                    noteVoice(of: speech)
                 }
                 return ignoreSpeech(speech.id)
             case .no:
@@ -277,15 +286,21 @@ extension LiveSession {
         // Without a judgement nobody knows whether Gallium was meant. Only the user gets the benefit of the doubt.
         let isDoubtful = speech.trust == .untrusted && !decided.decision.isJudged
         if !origin.isExplicit, isDoubtful || decided.decision.route == .ignore {
-            if isDoubtful, isReply, inquiries.first?.id == speech.inquiry { inquiries[0].wasAnswerIgnored = true }
+            if isDoubtful, isReply, inquiries.first?.id == speech.inquiry {
+                inquiries[0].wasAnswerIgnored = true
+                inquiries[0].voiceDoubt = doubt(about: speech)
+            }
+            wasNotTaken(text, spokenIn, speech, decided.decision)
             ignoreSpeech(speech.id)
         } else if needsTrust(speech) {
             // The pause may have begun meanwhile.
             ignoreSpeech(speech.id)
         } else if isReply, let inquiry = inquiries.first, inquiry.id == speech.inquiry {
+            noteVoice(of: speech)
             answer(inquiry.id, .text(text, speech.trust))
             ignoreSpeech(speech.id)
         } else {
+            noteVoice(of: speech)
             language = spokenIn ?? Phrases.language(of: text, otherwise: language)
             begin(Request(text: text, origin: origin, trust: speech.trust, language: language), decided)
         }
@@ -302,5 +317,5 @@ extension LiveSession {
 
 extension Decision {
     /// Whether the decision model answered. Fixed phrases alone do not tell who was meant.
-    fileprivate var isJudged: Bool { source == .model || judgements != nil }
+    var isJudged: Bool { source == .model || judgements != nil }
 }

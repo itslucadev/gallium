@@ -50,6 +50,13 @@ public struct Judgements: Sendable, Equatable {
     }
 }
 
+/// Why the decision model could not judge anything, where the user can do something about it or has to wait.
+public enum DecisionGap: Sendable, Equatable {
+    case noKey
+    /// No network, or the service is down or too slow.
+    case unreachable
+}
+
 /// What to do with a request. There is always one, also without the decision model.
 public struct Decision: Sendable, Equatable {
     public enum Route: Sendable, Equatable {
@@ -81,20 +88,26 @@ public struct Decision: Sendable, Equatable {
     /// To be told to the user, set only once per session: the key is rejected or its credit used up.
     public let notice: Problem?
     public let usage: Usage?
+    /// Set in every decision without the model, except when its key is rejected or used up: `notice` tells that.
+    public let gap: DecisionGap?
 
     public init(
-        _ route: Route, source: Source, judgements: Judgements? = nil, notice: Problem? = nil, usage: Usage? = nil
+        _ route: Route, source: Source, judgements: Judgements? = nil, notice: Problem? = nil, usage: Usage? = nil,
+        gap: DecisionGap? = nil
     ) {
         self.route = route
         self.source = source
         self.judgements = judgements
         self.notice = notice
         self.usage = usage
+        self.gap = gap
     }
 
     /// The decision when nobody can judge: requests made on purpose go to the main model, other speech is ignored.
-    public static func undecided(_ origin: RequestOrigin, notice: Problem? = nil) -> Decision {
-        Decision(origin == .speech ? .ignore : .mainModel, source: .none, notice: notice)
+    public static func undecided(
+        _ origin: RequestOrigin, notice: Problem? = nil, gap: DecisionGap? = nil
+    ) -> Decision {
+        Decision(origin == .speech ? .ignore : .mainModel, source: .none, notice: notice, gap: gap)
     }
 }
 

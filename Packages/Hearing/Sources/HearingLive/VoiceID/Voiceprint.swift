@@ -46,6 +46,8 @@ struct Voiceprint: Sendable, Codable, Equatable {
 /// The voiceprints that count for the current microphone, and how to compare with them.
 struct VoiceCheck: Sendable {
     let state: VoiceIDState
+    /// One made with older sentences is among those that count.
+    let isOld: Bool
     private let prints: [Voiceprint]
     private let rules: HearingRules
 
@@ -54,6 +56,7 @@ struct VoiceCheck: Sendable {
         let own = all.filter { $0.microphone.id == microphone?.id }
         prints = own.isEmpty ? all : own
         state = all.isEmpty ? .everyVoice : own.isEmpty && microphone != nil ? .enrolledElsewhere : .enrolled
+        isOld = prints.contains { $0.sentences < EnrollmentSentences.version }
         self.rules = rules
     }
 

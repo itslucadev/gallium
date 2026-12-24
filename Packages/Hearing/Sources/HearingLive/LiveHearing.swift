@@ -322,11 +322,12 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     }
 
     func publish(_ last: SpeechSummary? = nil) {
+        let voices = VoiceCheck(prints, microphone: situation?.microphone, rules: rules)
         snapshot.send(
             ListeningSnapshot(
                 mode: mode, microphone: situation?.microphone, isMicrophoneOpen: microphone != nil || enrollment != nil,
                 pause: pause, echo: echo,
-                voiceID: VoiceCheck(prints, microphone: situation?.microphone, rules: rules).state,
-                lastSpeech: last ?? snapshot.value.lastSpeech))
+                voiceID: voices.state, lastSpeech: last ?? snapshot.value.lastSpeech,
+                isInCall: mode == .always && calls.isInCall, isVoiceprintOld: voices.isOld))
     }
 }

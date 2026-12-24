@@ -79,6 +79,8 @@ public struct SessionSnapshot: Sendable, Equatable {
     /// Someone spoke while the question was open, but the voice is not confirmed and the decision model could not say
     /// whether Gallium was meant. Typing counts, or an answer with the talk key held.
     public var wasAnswerIgnored: Bool
+    /// What was wrong with the voice, if that is why the yes or answer did not count.
+    public var voiceDoubt: VoiceDoubt?
     /// Sum over the session.
     public var usage: Usage
     public var hearing: HearingStatus
@@ -94,6 +96,8 @@ public struct SessionSnapshot: Sendable, Equatable {
     public var outcome: RequestOutcome?
     /// Something the user should know although the request goes on, for example a rejected key. Shown until dismissed.
     public var notice: Problem?
+    /// A card about speech that was not taken. Only while nothing else is going on.
+    public var speechNotice: SpeechNotice?
 
     public init(
         state: AppState = .idle, switches: Switches = Switches(), problem: Problem? = nil, entries: [Entry] = [],
@@ -102,7 +106,8 @@ public struct SessionSnapshot: Sendable, Equatable {
         wasYesIgnored: Bool = false, wasAnswerIgnored: Bool = false, usage: Usage = Usage(),
         hearing: HearingStatus = .off,
         isMicrophoneOpen: Bool = false, heard: String? = nil, step: ToolCall? = nil, pauses: Set<PauseReason> = [],
-        outcome: RequestOutcome? = nil, notice: Problem? = nil
+        outcome: RequestOutcome? = nil, notice: Problem? = nil, speechNotice: SpeechNotice? = nil,
+        voiceDoubt: VoiceDoubt? = nil
     ) {
         self.state = state
         self.switches = switches
@@ -122,6 +127,8 @@ public struct SessionSnapshot: Sendable, Equatable {
         self.pauses = pauses
         self.outcome = outcome
         self.notice = notice
+        self.speechNotice = speechNotice
+        self.voiceDoubt = voiceDoubt
     }
 }
 
@@ -147,6 +154,10 @@ public enum SessionCommand: Sendable, Equatable {
     case retry
     /// Close the notice and the finished or failed request.
     case dismiss
+    /// Take the speech that the card with this id asks about as a request. Send it only for the user's own click.
+    case claimSpeech(UUID)
+    /// Close the card about speech with this id. What was said is forgotten at once.
+    case closeSpeechNotice(UUID)
 }
 
 /// Owns the conversation and the single app state.

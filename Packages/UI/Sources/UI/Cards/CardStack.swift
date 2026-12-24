@@ -20,8 +20,9 @@ struct CardStack: View {
             if let confirmation = snapshot.confirmation {
                 ConfirmationCard(
                     confirmation: confirmation, shown: model.confirmationShown ?? Date(), answerBy: snapshot.answerBy,
-                    wasYesIgnored: model.wasYesIgnored, agreeFrom: model.agreeFrom, agreeKeys: confirmationKeys,
-                    talkKeys: talkKeys, sawTarget: { model.sawTarget(of: confirmation.id) },
+                    wasYesIgnored: model.wasYesIgnored, voiceDoubt: model.yesDoubt, agreeFrom: model.agreeFrom,
+                    agreeKeys: confirmationKeys, talkKeys: talkKeys,
+                    sawTarget: { model.sawTarget(of: confirmation.id) },
                     agree: { model.agree(to: confirmation.id) },
                     decline: { model.send(.confirm(confirmation.id, false)) }
                 )
@@ -29,11 +30,20 @@ struct CardStack: View {
                 .transition(entrance)
             } else if let question = snapshot.question {
                 QuestionCard(
-                    question: question, wasAnswerIgnored: snapshot.wasAnswerIgnored, talkKeys: talkKeys,
-                    needsTalkKey: needsTalkKey
+                    question: question, wasAnswerIgnored: snapshot.wasAnswerIgnored, voiceDoubt: snapshot.voiceDoubt,
+                    talkKeys: talkKeys, needsTalkKey: needsTalkKey
                 )
                 .transition(entrance)
             } else {
+                // First, so that no other card that comes or goes moves its yes under the pointer.
+                if let notice = snapshot.speechNotice {
+                    SpeechNoticeCard(
+                        notice: notice, claimFrom: model.claimFrom, claim: { model.claim(notice.id) },
+                        close: { model.send(.closeSpeechNotice(notice.id)) }, openSettings: actions.openSettings
+                    )
+                    .id(notice.id)
+                    .transition(entrance)
+                }
                 if snapshot.pauses.contains(.takeover) {
                     PausedCard(
                         talkKeys: needsTalkKey ? talkKeys : nil, stop: { model.send(.stop) },
@@ -70,6 +80,7 @@ struct CardStack: View {
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.state)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.pauses)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.notice)
+        .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: snapshot.speechNotice)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: model.plan)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: model.showsAnswer)
     }
@@ -156,6 +167,7 @@ struct AnswerCard: View {
 struct QuestionCard: View {
     let question: String
     let wasAnswerIgnored: Bool
+    let voiceDoubt: VoiceDoubt?
     let talkKeys: String
     let needsTalkKey: Bool
 
@@ -163,7 +175,7 @@ struct QuestionCard: View {
         VStack(alignment: .leading, spacing: 6) {
             MarkdownText(question)
             if wasAnswerIgnored {
-                Text(ui: "question.ignored \(talkKeys)")
+                Text(resource: voiceDoubt.aboutAnswer(talkKeys: talkKeys))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.amberInk)
                     .fixedSize(horizontal: false, vertical: true)

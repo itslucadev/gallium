@@ -40,6 +40,13 @@ public actor LiveSession: SessionController {
     var inquiries: [Inquiry] = []
     var output = VoiceState()
     var ears = HearingState()
+    var feedback: SpeechFeedback
+    /// Drops the words of ignored speech in time.
+    var forgetting: Task<Void, Never>?
+    /// Hearing pauses by itself, or a call is running.
+    var isListeningPaused = false
+    /// The voice was taught with another microphone only.
+    var isVoiceprintElsewhere = false
     /// The last reading of the screen; there is never more than one at a time.
     var lastLook: Task<ScreenView?, Never>?
     /// Whether nothing has worked with the screen since `lastLook` began.
@@ -69,6 +76,7 @@ public actor LiveSession: SessionController {
         let switches = parts.settings.current.switches
         machine = StateMachine(switches: switches)
         conversation = Conversation(rules: rules)
+        feedback = SpeechFeedback(rules: rules)
         language = Locale.current.language
         broadcast = Broadcast(SessionSnapshot(switches: switches))
         parts.contact.connect(self)
@@ -129,6 +137,8 @@ public actor LiveSession: SessionController {
         case .listenDuringCall: await parts.hearing.listenDuringCall()
         case .retry: retry()
         case .dismiss: dismiss()
+        case .claimSpeech(let id): claimSpeech(id)
+        case .closeSpeechNotice(let id): feedback.close(id)
         }
         publish()
     }
@@ -198,6 +208,7 @@ public actor LiveSession: SessionController {
         silence()
         failed = nil
         heard = nil
+        feedback.forgetWords()
         dismissal?.cancel()
         machine.handle(.stopped)
     }
@@ -290,7 +301,7 @@ public actor LiveSession: SessionController {
                 wasYesIgnored: inquiry?.wasYesIgnored ?? false,
                 wasAnswerIgnored: inquiry?.wasAnswerIgnored ?? false, usage: usage, hearing: hearingStatus,
                 isMicrophoneOpen: isMicrophoneOpen, heard: heard, step: run?.step, pauses: pauses, outcome: outcome,
-                notice: notice))
+                notice: notice, speechNotice: currentSpeechNotice(), voiceDoubt: inquiry?.voiceDoubt))
     }
 
     @discardableResult

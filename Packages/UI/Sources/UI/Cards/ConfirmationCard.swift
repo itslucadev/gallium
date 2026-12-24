@@ -1,4 +1,5 @@
 import Core
+import Session
 import SwiftUI
 
 /// Asks before something that cannot be undone. No is the prominent, safe answer and also what happens by itself.
@@ -7,6 +8,8 @@ struct ConfirmationCard: View {
     let shown: Date
     let answerBy: Date?
     let wasYesIgnored: Bool
+    /// Why, if it was the voice.
+    let voiceDoubt: VoiceDoubt?
     /// From when on yes counts; nil until the whole target was visible.
     let agreeFrom: Date?
     /// The key combination for yes; nil while it is off.
@@ -42,7 +45,7 @@ struct ConfirmationCard: View {
                 .accessibilityIdentifier("confirmation.more")
             }
             if wasYesIgnored {
-                Text(ui: "confirm.yesIgnored \(talkKeys)")
+                Text(resource: voiceDoubt.aboutYes(talkKeys: talkKeys))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color.amberInk)
                     .fixedSize(horizontal: false, vertical: true)

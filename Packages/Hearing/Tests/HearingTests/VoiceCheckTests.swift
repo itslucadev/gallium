@@ -61,8 +61,15 @@ import Testing
         #expect(try await ears.hearing.enrolledMicrophones() == [builtIn, headset])
         #expect(try await ears.hearing.outdatedMicrophones() == [builtIn])
         try await ears.listen()
+        #expect(ears.snapshot.voiceID == .enrolled && ears.snapshot.isVoiceprintOld)
         ears.audio.hear(tone(.user, 3) + silence(1.5))
         try await until { ears.finals.count == 1 }
         #expect(ears.finals[0].voice == .confirmed)
+
+        // Only the voiceprint that is used counts.
+        let other = Ears(
+            .always, audio: FakeAudioSystem(microphone: headset), voiceprints: FakeVoiceprintStore(prints + [new]))
+        try await other.listen()
+        #expect(other.snapshot.voiceID == .enrolled && !other.snapshot.isVoiceprintOld)
     }
 }
