@@ -48,17 +48,6 @@ struct RenderTests {
         InterfaceLanguage.override.withLock { $0 = nil }
     }
 
-    /// The drop of the app icon, `App/AppIcon.icon/Assets/orb.png`.
-    @Test func iconDrop() throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var motion = OrbMotion(state: .idle)
-        // A moment in which the drop looks liquid and not just round.
-        motion.advance(by: 6.9 / OrbLook.of(.idle).flow, level: 0, isStill: false)
-        var orb = motion.uniforms(isStill: true, hasHalo: false)
-        orb.lobes = 1.25
-        try write(try #require(OrbRenderer.shared?.image(orb, pixels: 1764)), to: folder.appending(path: "orb.png"))
-    }
-
     // MARK: Views
 
     private var pills: some View {

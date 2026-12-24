@@ -8,7 +8,7 @@ npm run dev        # pages only, without the waitlist API
 npm run check      # types, lint, format
 npm test           # waitlist logic against fakes
 npm run test:e2e   # builds, runs in Cloudflare's local runtime against fakes, sends no mail
-npm run assets     # renders orb.webp, icon.png and share images again after a shader or headline change (Mac)
+npm run assets     # renders orb.webp and share images again after a shader or headline change (Mac)
 ```
 
 ## Orb

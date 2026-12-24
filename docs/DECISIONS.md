@@ -6,7 +6,8 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 
 - **Gallium** is a Mac agent you talk to. It sees the screen, clicks and types for you, answers out loud and holds a flowing conversation: you can interrupt it, ask follow-ups or just ask a question without any action.
 - macOS 26 or later on Apple silicon only. Works in every country, with no US account and no subscription to us.
-- Mascot, logo and the symbol in the top pill: the liquid-metal orb (`design/orb/liquid-orb.wgsl` is the original shader, to be ported to Metal).
+- Mascot and the symbol in the top pill: the liquid-metal orb (`design/orb/liquid-orb.wgsl` is the original shader, to be ported to Metal).
+- Logo and app icon: three see-through amber drops that overlap, drawn with the light of the orb (`design/icon/main.swift`). They are glass layers in `App/AppIcon.icon`, so macOS can show the icon light, dark, clear and tinted (Lucas, 24 Dec 2026).
 - UI is native SwiftUI with Liquid Glass. Interaction details are studied from recorded real-app patterns before building.
 - UI languages: English and German. Speech in any language the recognizer supports; Gallium answers in the language you spoke.
 

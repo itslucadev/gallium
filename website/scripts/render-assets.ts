@@ -1,6 +1,7 @@
 /**
- * Renders the pictures in public/ from the live shader: the still orb, the icon and the share
- * images. Run `npm run assets` after changing the shader or the headline, and commit the result.
+ * Renders the pictures in public/ from the live shader: the still orb and the share images.
+ * Run `npm run assets` after changing the shader or the headline, and commit the result. The icon
+ * comes from design/icon/main.swift.
  */
 import { readFile, writeFile } from "node:fs/promises";
 
@@ -14,7 +15,6 @@ const ROOT = new URL("..", import.meta.url);
 /** The moment the live orb starts from, see START_TIME in src/scripts/orb.ts. */
 const STILL_TIME = 4;
 const STILL_SIZE = 960;
-const ICON_SIZE = 96;
 const WEBP_QUALITY = 0.86;
 
 const shader = await readFile(
@@ -37,8 +37,8 @@ const browser = await chromium.launch({
 
 const page = await browser.newPage({ viewport: { height: 630, width: 1200 } });
 
-const [still = "", icon = ""] = await page.evaluate(
-  ({ iconSize, quality, size, source, time }) => {
+const still = await page.evaluate(
+  ({ quality, size, source, time }) => {
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl2", { preserveDrawingBuffer: true });
     const program = gl?.createProgram();
@@ -93,24 +93,9 @@ void main() {
     ]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // The icon crops the empty margin around the droplet.
-    const small = document.createElement("canvas");
-    const crop = size * 0.7;
-    const margin = (size - crop) / 2;
-
-    small.width = iconSize;
-    small.height = iconSize;
-    small
-      .getContext("2d")
-      ?.drawImage(canvas, margin, margin, crop, crop, 0, 0, iconSize, iconSize);
-
-    return [
-      canvas.toDataURL("image/webp", quality),
-      small.toDataURL("image/png"),
-    ];
+    return canvas.toDataURL("image/webp", quality);
   },
   {
-    iconSize: ICON_SIZE,
     quality: WEBP_QUALITY,
     size: STILL_SIZE,
     source: shader,
@@ -118,15 +103,9 @@ void main() {
   }
 );
 
-const save = async (name: string, dataUrl: string): Promise<void> => {
-  const [, data = ""] = dataUrl.split(",");
+const [, orb = ""] = still.split(",");
 
-  await writeFile(new URL(`public/${name}`, ROOT), Buffer.from(data, "base64"));
-};
-
-await save("orb.webp", still);
-
-await save("icon.png", icon);
+await writeFile(new URL("public/orb.webp", ROOT), Buffer.from(orb, "base64"));
 
 /* oxlint-disable no-await-in-loop -- one browser page, used in turn */
 for (const lang of LANGS) {
