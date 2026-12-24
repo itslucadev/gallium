@@ -23,10 +23,21 @@ public final class SessionModel {
     /// Set while the pointer is over the answer, which then stays.
     var isReading = false { didSet { scheduleHiding() } }
 
+    /// Why nothing happens although the user expects it. Goes away by itself.
+    private(set) var hint: PillHint?
+
     private var hiddenAnswer: UUID?
     @ObservationIgnored private let session: any SessionController
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored private var hiding: Task<Void, Never>?
+    @ObservationIgnored private var hinting: Task<Void, Never>?
+    @ObservationIgnored private var hasSnapshot = false
+    /// The user switched the microphone on, and Gallium is still getting ready to hear.
+    @ObservationIgnored private var isMicrophoneNew = false
+    /// Whether speech was noticed since the talk key went down.
+    @ObservationIgnored private var hasHeard = false
+    /// How long a hint stays, and how long speech may take to be noticed after the talk key went up.
+    @ObservationIgnored private let hintTimes: (stays: Duration, waits: Duration)
     /// How long a spoken answer can still be read afterwards. With the voice off it stays until it is closed.
     @ObservationIgnored private let readingTime: Duration
     /// Keeps the orb moving while Gallium speaks and nobody measures how loud.
@@ -35,12 +46,23 @@ public final class SessionModel {
     /// - Parameters:
     ///   - microphoneLevels: `ListeningControl.levels()`
     ///   - voiceLevels: Loudness of Gallium's voice. Without it the orb moves by itself while speaking.
-    public init(
+    public convenience init(
         session: any SessionController, microphoneLevels: AsyncStream<Float>? = nil,
         voiceLevels: AsyncStream<Float>? = nil, readingTime: Duration = .seconds(20)
     ) {
+        self.init(
+            session: session, microphoneLevels: microphoneLevels, voiceLevels: voiceLevels, readingTime: readingTime,
+            hintTimes: Self.usualHintTimes)
+    }
+
+    init(
+        session: any SessionController, microphoneLevels: AsyncStream<Float>? = nil,
+        voiceLevels: AsyncStream<Float>? = nil, readingTime: Duration = .seconds(20),
+        hintTimes: (stays: Duration, waits: Duration)
+    ) {
         self.session = session
         self.readingTime = readingTime
+        self.hintTimes = hintTimes
         levelOfUnmeasuredVoice = voiceLevels == nil ? 0.45 : 0
         snapshot = SessionSnapshot()
         tasks.append(
@@ -55,6 +77,7 @@ public final class SessionModel {
     init(picture snapshot: SessionSnapshot, level: Float = 0.5, confirmationShown: Date? = nil) {
         session = FakeSessionController(snapshot: snapshot)
         readingTime = .seconds(20)
+        hintTimes = Self.usualHintTimes
         levelOfUnmeasuredVoice = 0
         self.snapshot = snapshot
         self.confirmationShown = confirmationShown
@@ -64,6 +87,7 @@ public final class SessionModel {
     isolated deinit {
         for task in tasks { task.cancel() }
         hiding?.cancel()
+        hinting?.cancel()
     }
 
     /// A yes to a confirmation is not sent from here, see `agree`.
@@ -71,7 +95,9 @@ public final class SessionModel {
         switch command {
         case .confirm(_, true): break
         case .submit(let text): submit(text)
-        default: deliver([command])
+        default:
+            prepareHint(for: command)
+            deliver([command])
         }
     }
 
@@ -156,6 +182,53 @@ public final class SessionModel {
         if snapshot.outcome != nil { send(.dismiss) }
     }
 
+    // MARK: Hints
+
+    private static let usualHintTimes = (stays: Duration.seconds(6), waits: Duration.seconds(1))
+
+    private func prepareHint(for command: SessionCommand) {
+        switch command {
+        case .micOff(let isOff):
+            isMicrophoneNew = !isOff
+            show(hint: nil)
+        case .talk(true):
+            hasHeard = false
+            show(hint: snapshot.switches.micOff ? .microphoneOff : nil)
+        case .talk(false):
+            guard !snapshot.switches.micOff else { return }
+            show(hint: .nothingHeard, after: hintTimes.waits)
+        default: break
+        }
+    }
+
+    private func show(hint new: PillHint?, after wait: Duration = .zero) {
+        hinting?.cancel()
+        hint = nil
+        guard let new else { return }
+        hinting = Task { [weak self, hintTimes] in
+            // Cancelled may also mean: after the sleep, but before this goes on.
+            guard (try? await Task.sleep(for: wait)) != nil, !Task.isCancelled else { return }
+            guard let self, new != .nothingHeard || !hasHeard && snapshot.state == .idle else { return }
+            hint = new
+            guard (try? await Task.sleep(for: hintTimes.stays)) != nil, !Task.isCancelled else { return }
+            hint = nil
+        }
+    }
+
+    private func updateHint() {
+        if snapshot.state != .idle || snapshot.heard != nil {
+            hasHeard = true
+            if hint != nil { show(hint: nil) }
+        }
+        // Nobody remembers for days that they switched it off.
+        if !hasSnapshot, snapshot.switches.micOff { show(hint: .microphoneOff) }
+        hasSnapshot = true
+        if isMicrophoneNew, !snapshot.switches.micOff, snapshot.hearing == .ready {
+            isMicrophoneNew = false
+            show(hint: .microphoneOn)
+        }
+    }
+
     // MARK: Following
 
     private func show(_ new: SessionSnapshot) {
@@ -170,6 +243,7 @@ public final class SessionModel {
             level.value = new.state == .speaking ? levelOfUnmeasuredVoice : 0
         }
         snapshot = new
+        updateHint()
         scheduleHiding()
     }
 

@@ -109,3 +109,22 @@ struct PillStatus: Equatable {
         }
     }
 }
+
+/// Tells the user why Gallium does not react, for a few seconds.
+enum PillHint: Equatable {
+    case microphoneOff, microphoneOn, nothingHeard
+
+    /// - Parameters:
+    ///   - talkKeys: The name of the talk key.
+    ///   - needsKey: Gallium listens only while that key is held.
+    func text(talkKeys: String, needsKey: Bool) -> String {
+        switch self {
+        case .microphoneOff: LocalizedStringResource.ui("status.micOff").string
+        case .microphoneOn:
+            needsKey
+                ? LocalizedStringResource.ui("hint.hold \(talkKeys)").string
+                : LocalizedStringResource.ui("hint.justSpeak").string
+        case .nothingHeard: LocalizedStringResource.ui("hint.nothingHeard \(talkKeys)").string
+        }
+    }
+}

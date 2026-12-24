@@ -6,6 +6,7 @@ import Synchronization
 final class PatientHearing: ListeningControl {
     private struct State {
         var isWanted = false
+        var mode: ListeningMode?
         /// The start that is waiting. `stop` ends it, or the microphone would open after it was switched off.
         var waiting: Task<Void, Never>?
     }
@@ -57,7 +58,11 @@ final class PatientHearing: ListeningControl {
     }
 
     func setMode(_ mode: ListeningMode) async {
-        if mode == .always { want() }
+        // The mode at the start is no wish of the user, a change to always-on is.
+        state.withLock { state in
+            if mode == .always, state.mode == .whileKeyHeld { state.isWanted = true }
+            state.mode = mode
+        }
         await hearing.setMode(mode)
     }
 

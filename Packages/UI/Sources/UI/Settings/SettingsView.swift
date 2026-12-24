@@ -159,8 +159,8 @@ struct SettingsView: View {
         case .listening:
             SettingsBlock(title: .ui("settings.mode"), text: nil) {
                 VStack(spacing: 2) {
-                    mode(.whileKeyHeld, .ui("mode.key \(hotkeys.name(of: .talk))"))
                     mode(.always, .ui("mode.always"), note: .ui("mode.always.note"))
+                    mode(.whileKeyHeld, .ui("mode.key \(hotkeys.name(of: .talk))"))
                 }
                 .padding(Space.small)
                 .group()

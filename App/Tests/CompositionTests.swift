@@ -111,9 +111,9 @@ struct CompositionTests {
     @Test func theListeningModeCountsAtOnce() async {
         let bench = Bench(FakeInstalledAgent(answer: ""))
         await bench.start()
-        #expect(bench.hearing.commands.first == .setMode(.whileKeyHeld))
-        bench.composition.setup.update { $0.listening = .always }
-        await until("new mode") { bench.hearing.commands.last == .setMode(.always) }
+        #expect(bench.hearing.commands.first == .setMode(.always))
+        bench.composition.setup.update { $0.listening = .whileKeyHeld }
+        await until("new mode") { bench.hearing.commands.last == .setMode(.whileKeyHeld) }
     }
 
     /// The set for UI tests with its real pilot, connected but not started: that would show windows.

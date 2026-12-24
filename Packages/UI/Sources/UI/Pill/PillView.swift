@@ -8,6 +8,9 @@ import SwiftUI
 struct PillView: View {
     @Bindable var model: SessionModel
     var keyboard = PillKeyboard()
+    private let talkKeys: String
+    /// Gallium listens only while the talk key is held.
+    private let needsTalkKey: Bool
     @State private var isOpen: Bool
     @State private var isHovered = false
     /// The field is there, whether or not it has the keyboard.
@@ -22,10 +25,13 @@ struct PillView: View {
     private static let leaving = Duration.milliseconds(350)
 
     init(
-        model: SessionModel, keyboard: PillKeyboard = PillKeyboard(), isOpen: Bool = false, isTyping: Bool = false
+        model: SessionModel, keyboard: PillKeyboard = PillKeyboard(), talkKeys: String = "", needsTalkKey: Bool = true,
+        isOpen: Bool = false, isTyping: Bool = false
     ) {
         self.model = model
         self.keyboard = keyboard
+        self.talkKeys = talkKeys
+        self.needsTalkKey = needsTalkKey
         _isOpen = State(initialValue: isOpen)
         _isTyping = State(initialValue: isTyping)
     }
@@ -36,14 +42,16 @@ struct PillView: View {
         // Without a pointer nobody could find what appears only under it.
         let showsSwitches = isOpen || hasVoiceOver || hasSwitchControl
         let showsStatus = PillStatus.isShown(for: snapshot, isOpen: showsSwitches, wasRead: wasRead)
-        PillLayout(showsLine: showsStatus || isTyping, showsSwitches: showsSwitches) {
+        let hint = showsStatus ? nil : model.hint?.text(talkKeys: talkKeys, needsKey: needsTalkKey)
+        let text = hint ?? status.text
+        PillLayout(showsLine: showsStatus || hint != nil || isTyping, showsSwitches: showsSwitches) {
             orb(snapshot.state, status)
         } line: {
             HStack(spacing: 0) {
                 Group {
-                    if isTyping { field(prompt: showsStatus ? status.text : nil) } else { line(status) }
+                    if isTyping { field(prompt: showsStatus ? status.text : hint) } else { line(text, status.tone) }
                 }
-                .frame(width: isTyping ? PillMetrics.typingWidth : PillMetrics.lineWidth(for: status.text))
+                .frame(width: isTyping ? PillMetrics.typingWidth : PillMetrics.lineWidth(for: text))
                 .padding(.leading, 14)
                 let action = PillAction(snapshot, hasDraft: isTyping && !model.draft.isEmpty)
                 if let action { button(action).padding(.horizontal, 4) } else { Color.clear.frame(width: 14) }
@@ -77,6 +85,7 @@ struct PillView: View {
         }
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: status)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: showsStatus)
+        .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: hint)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: showsSwitches)
         .animation(reducesMotion ? .easeOut(duration: 0.15) : .move, value: isTyping)
         .accessibilityElement(children: .contain)
@@ -102,13 +111,13 @@ struct PillView: View {
         .accessibilityIdentifier("pill.orb")
     }
 
-    private func line(_ status: PillStatus) -> some View {
-        Text(verbatim: status.text)
-            .truncationMode(status.tone == .transcript ? .head : .tail)
-            .id(status.tone == .transcript ? "transcript" : status.text)
+    private func line(_ text: String, _ tone: PillStatus.Tone) -> some View {
+        Text(verbatim: text)
+            .truncationMode(tone == .transcript ? .head : .tail)
+            .id(tone == .transcript ? "transcript" : text)
             .transition(reducesMotion ? .opacity : AnyTransition(.blurReplace))
             .accessibilityLabel(Text(ui: "pill.status"))
-            .accessibilityValue(Text(verbatim: status.text))
+            .accessibilityValue(Text(verbatim: text))
             .accessibilityAddTraits(.updatesFrequently)
             .accessibilityIdentifier("pill.status")
             .font(.system(size: PillMetrics.fontSize, weight: .medium))

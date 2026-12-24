@@ -10,6 +10,7 @@ struct FirstRequestView: View {
     @FocusState private var isFocused: Bool
 
     private var snapshot: SessionSnapshot { model.session.snapshot }
+    private var needsKey: Bool { model.setup.choices.listening == .whileKeyHeld }
     private var mayListen: Bool { model.permissions.statuses[.microphone] == .granted }
 
     var body: some View {
@@ -39,7 +40,7 @@ struct FirstRequestView: View {
     private var speaking: some View {
         VStack(alignment: .leading, spacing: Space.large) {
             HStack(spacing: Space.small) {
-                KeyCaps(name: talkKeys, isDown: snapshot.state == .listening)
+                if needsKey { KeyCaps(name: talkKeys, isDown: snapshot.state == .listening) }
                 Text(resource: instruction)
                     .font(.system(size: 13)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -71,13 +72,13 @@ struct FirstRequestView: View {
     private var heard: String? { snapshot.heard.flatMap { $0.isEmpty ? nil : $0 } }
 
     private var instruction: LocalizedStringResource {
-        if snapshot.state == .listening { return .ui("first.letGo") }
+        if snapshot.state == .listening { return needsKey ? .ui("first.letGo") : .ui("status.listening") }
         return switch snapshot.hearing {
         case .off where snapshot.switches.micOff: .ui("first.micOff")
         case .starting, .off: .ui("first.starting")
         case .preparing(let progress): .ui("status.preparing \(Int((progress * 100).rounded()))")
         case .noMicrophone, .failed: .ui("status.cannotHear")
-        case .ready: .ui("first.hold")
+        case .ready: needsKey ? .ui("first.hold") : .ui("first.say")
         }
     }
 

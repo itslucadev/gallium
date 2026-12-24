@@ -6,7 +6,7 @@
 
 ## Decision
 
-**Go for building it, with a changed design. Always-on stays off by default until the live test passes.** Push-to-talk does not depend on that test.
+**Go for building it, with a changed design. Always-on is the default.** Lucas decided that on 24 Dec 2026, before the live test: it is the point of Gallium. Until then it was off by default. The live test now decides whether playback needs a pause, not whether Gallium listens.
 
 The chain becomes: echo cancelling -> level gate -> voice detection -> voice ID -> recognition -> addressee check.
 
@@ -145,7 +145,7 @@ The GNU project lists CC-BY-4.0 as compatible with all GPL versions. WeSpeaker w
 - A real second person in the room, distance, and keyboard noise.
 - True word error rate for the user, and processor load with live capture.
 
-**Go for always-on by default** if, on live audio after cancelling and gate:
+**Always-on stays as it is** if, on live audio after cancelling and gate:
 
 - Gallium's voice, podcast and song: no window passes voice ID, and at most one detection per 25 s step.
 - Second person: at most 1 window in 10 accepted.

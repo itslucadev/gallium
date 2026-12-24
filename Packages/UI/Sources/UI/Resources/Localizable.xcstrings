@@ -1293,6 +1293,23 @@
         }
       }
     },
+    "first.say" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sag einfach:"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Just say:"
+          }
+        }
+      }
+    },
     "first.starting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1323,6 +1340,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lieber tippen"
+          }
+        }
+      }
+    },
+    "hint.hold %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte %@ und sprich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold %@ and speak"
+          }
+        }
+      }
+    },
+    "hint.justSpeak" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ich höre zu. Sprich einfach"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I’m listening. Just speak"
+          }
+        }
+      }
+    },
+    "hint.nothingHeard %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts gehört. Halte %@ und sprich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing heard. Hold %@ and speak"
           }
         }
       }
@@ -1809,13 +1877,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mit Lautsprechern noch nicht erprobt. Am besten mit Kopfhörern."
+            "value" : "Reagiert nur, wenn du Gallium meinst. Pausiert bei Anrufen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not yet proven with speakers. Works best with headphones."
+            "value" : "Reacts only when you mean Gallium. Pauses during calls."
           }
         }
       }

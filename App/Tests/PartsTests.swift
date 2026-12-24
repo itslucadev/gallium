@@ -66,7 +66,7 @@ struct SettingsSetupStoreTests {
             $0.customAddress = URL(string: "http://localhost:1234/v1")
             $0.model = ModelChoice(provider: "custom", model: "m", address: $0.customAddress)
             $0.voice = .system(id: "anna")
-            $0.listening = .always
+            $0.listening = .whileKeyHeld
             $0.isOnboardingFinished = true
             $0.onboardingStep = "voice"
             $0.grantedPermissions = [.microphone]
@@ -75,7 +75,7 @@ struct SettingsSetupStoreTests {
         #expect(current.model?.address == URL(string: "http://localhost:1234/v1"))
         #expect(current.model?.model == "m")
         #expect(current.voice == .system(id: "anna"))
-        #expect(current.listening == .always)
+        #expect(current.listening == .whileKeyHeld)
         #expect(current.isOnboardingFinished)
         #expect(current.onboardingStep == "voice")
         #expect(current.grantedPermissions == [.microphone])
@@ -84,7 +84,7 @@ struct SettingsSetupStoreTests {
     @Test func withoutAChoiceTheDefaultsCount() {
         let store = SettingsSetupStore(FakeSettingsStore())
         #expect(store.current == SetupChoices())
-        #expect(store.current.listening == .whileKeyHeld)
+        #expect(store.current.listening == .always)
         #expect(store.model == ModelChoice())
     }
 
@@ -95,12 +95,12 @@ struct SettingsSetupStoreTests {
         let store = FakeSettingsStore(settings)
         let setup = SettingsSetupStore(store)
         #expect(setup.current.voice == .preselected)
-        #expect(setup.current.listening == .whileKeyHeld)
+        #expect(setup.current.listening == .always)
         setup.update { $0.isOnboardingFinished = true }
         #expect(store.current.voice == "telepathy:1")
         #expect(store.current.listening == "sometimes")
-        setup.update { $0.listening = .always }
-        #expect(store.current.listening == "always")
+        setup.update { $0.listening = .whileKeyHeld }
+        #expect(store.current.listening == "whileKeyHeld")
     }
 
     @Test(.timeLimit(.minutes(1))) func otherSettingsAreNoChange() async {
@@ -109,8 +109,8 @@ struct SettingsSetupStoreTests {
         var changes = store.changes().makeAsyncIterator()
         _ = await changes.next()
         settings.update { $0.switches.micOff = true }
-        store.update { $0.listening = .always }
-        #expect(await changes.next()?.listening == .always)
+        store.update { $0.listening = .whileKeyHeld }
+        #expect(await changes.next()?.listening == .whileKeyHeld)
     }
 }
 
@@ -151,6 +151,17 @@ struct PatientHearingTests {
         await hearing.talk(true)
         await until("listening") { fake.isListening }
         #expect(fake.commands == [.talk(true)])
+        withExtendedLifetime(events) {}
+    }
+
+    @Test func onlyAChangeToAlwaysOnEndsTheWait() async {
+        let events = hearing.start()
+        await hearing.setMode(.always)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(!fake.isListening)
+        await hearing.setMode(.whileKeyHeld)
+        await hearing.setMode(.always)
+        await until("listening") { fake.isListening }
         withExtendedLifetime(events) {}
     }
 

@@ -182,7 +182,9 @@ private struct Overlay: View {
 
     var body: some View {
         VStack(spacing: Space.small) {
-            PillView(model: interface.session, keyboard: keyboard)
+            PillView(
+                model: interface.session, keyboard: keyboard, talkKeys: interface.hotkeys.name(of: .talk),
+                needsTalkKey: interface.setup.choices.listening == .whileKeyHeld)
             CardStack(
                 model: interface.session, permissions: interface.permissions,
                 confirmationKeys: interface.hotkeys.canAgree ? HotkeyCenter.agree.displayName : nil,

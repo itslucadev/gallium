@@ -36,7 +36,7 @@ struct SetupTests {
     @Test func unknownValuesFallBackAndTheRestIsKept() throws {
         let old = Data(#"{"listening":"telepathy","isOnboardingFinished":true,"voice":42}"#.utf8)
         let choices = try JSONDecoder().decode(SetupChoices.self, from: old)
-        #expect(choices.listening == .whileKeyHeld)
+        #expect(choices.listening == .always)
         #expect(choices.voice == .preselected)
         #expect(choices.isOnboardingFinished)
     }

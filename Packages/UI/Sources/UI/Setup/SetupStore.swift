@@ -12,8 +12,7 @@ public struct SetupChoices: Sendable, Codable, Equatable {
     /// The own address, also while another provider is chosen: the saved key for it belongs to this address only.
     public var customAddress: URL?
     public var voice = VoiceChoice.preselected
-    /// Always-on listening stays off until its live test has passed (ADR 0002).
-    public var listening = ListeningMode.whileKeyHeld
+    public var listening = ListeningMode.always
     public var isOnboardingFinished = false
     /// The step to go on with after a restart.
     public var onboardingStep: String?

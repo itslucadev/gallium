@@ -29,7 +29,7 @@ The window leads through everything; what is skipped can be done later in the se
 
 ## 3. Try it
 
-Hold Control-Option-Space, speak and let go, or click the orb and type, in this order:
+Just speak, or click the orb and type, in this order. Holding Control-Option-Space while speaking makes sure that Gallium feels meant:
 
 1. "What can you see on my screen?" - an answer, nothing is clicked.
 2. "Open Safari" - done at once, without the main model.
@@ -37,7 +37,7 @@ Hold Control-Option-Space, speak and let go, or click the orb and type, in this 
 4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count.
 5. Any longer task, then Esc twice: everything stops.
 
-Always-on listening is off by default (Settings > Listening).
+Gallium always listens, unless the microphone switch is off. Settings > Listening limits it to the talk key.
 
 How long each step takes, without any content:
 
