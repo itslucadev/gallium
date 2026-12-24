@@ -131,6 +131,7 @@ extension LiveSession {
         // An answered request that nobody judged leaves nothing open: it ran without caution itself, the next one is
         // judged with the answer, and the pilot judges every action.
         run.exchange.isTalk = run.kind == .chat || ending == .finished(.answered)
+        run.exchange.isLookingOnly = run.kind == .chat
         if run.mustConfirm {
             run.exchange.risk = .found
         } else if !run.exchange.isTalk {

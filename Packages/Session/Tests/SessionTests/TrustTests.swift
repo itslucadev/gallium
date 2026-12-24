@@ -102,6 +102,20 @@ struct TrustTests {
         #expect(await say("write a mail to Anna", .confirmed, in: world, run: 3).trust == .trusted)
     }
 
+    /// The model may have asked back in its answer. A question that was only about looking leaves nothing open.
+    @Test(arguments: [Decision.Route.mainModel, .chat])
+    func anAnsweredUntrustedTaskStaysOpen(route: Decision.Route) async {
+        let world = await World()
+        world.decider.answer(route)
+        await world.say("send it to everyone", began: world.clock.now, voice: .rejected)
+        let first = await world.run(1)
+        first.send(.text("Which mail?"))
+        first.finish(as: .answered)
+        await world.shows { $0.outcome == .answered }
+        let second = await say("the one to Anna", .confirmed, in: world, run: 2)
+        #expect(second.trust == (route == .chat ? .trusted : .untrusted))
+    }
+
     @Test(arguments: ["go on", "weiter", "try again", "noch mal"])
     func continuingOrRepeatingKeepsTheTrust(words: String) async {
         let world = await World()

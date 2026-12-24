@@ -24,6 +24,8 @@ struct Exchange: Sendable, Equatable {
     var risk = Risk.none
     /// Only asked and answered. It leaves nothing half done.
     var isTalk = false
+    /// The main model could only look, not act.
+    var isLookingOnly = false
     /// Earlier requests that this one continues, so that finishing it finishes them.
     var continues: Set<UUID> = []
     /// Whether the main model saw the request. It knows nothing of the others.
@@ -73,7 +75,9 @@ struct Conversation: Sendable {
             openRisks[exchange.id] = (exchange.risk, exchange.isTalk)
         }
         switch exchange.ending {
-        case .finished(.done), .finished(.answered): break
+        case .finished(.done): break
+        case .finished(.answered) where exchange.isLookingOnly: break
+        // Also an answered task: the model may have asked back in its answer.
         default: if exchange.trust == .untrusted { hasOpenUntrusted = true }
         }
         exchanges.append(exchange)
