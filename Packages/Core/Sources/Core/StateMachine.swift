@@ -2,6 +2,8 @@
 public enum StateEvent: Sendable, Equatable {
     /// Speech began. Interrupts a spoken answer.
     case speechStarted
+    /// Speech began with the talk key held. Counts with the microphone switched off and during a call too.
+    case heldSpeechStarted
     /// Speech ended without a request for Gallium.
     case speechIgnored
     /// A spoken or typed request was accepted. Replaces a running one.
@@ -62,18 +64,16 @@ public struct StateMachine: Sendable, Equatable {
         if case .failed(let problem) = activity { problem } else { nil }
     }
 
-    /// Whether the microphone may be open.
+    /// Whether the microphone may be open without the talk key.
     public var mayHear: Bool { !switches.micOff && !pauses.contains(.call) }
 
     /// Applies one event.
     public mutating func handle(_ event: StateEvent) {
         switch event {
         case .speechStarted:
-            guard mayHear else { return }
-            // An interrupted answer is over; a running task goes on until the new request replaces it.
-            if activity != .working, isSpeaking || !isBusy { activity = .none }
-            isSpeaking = false
-            hearsSpeech = true
+            if mayHear { beginSpeech() }
+        case .heldSpeechStarted:
+            beginSpeech()
         case .speechIgnored:
             hearsSpeech = false
         case .requestAccepted:
@@ -115,6 +115,13 @@ public struct StateMachine: Sendable, Equatable {
     }
 
     private var isBusy: Bool { activity == .thinking || activity == .working }
+
+    private mutating func beginSpeech() {
+        // An interrupted answer is over; a running task goes on until the new request replaces it.
+        if activity != .working, isSpeaking || !isBusy { activity = .none }
+        isSpeaking = false
+        hearsSpeech = true
+    }
 
     private mutating func clearTurn() {
         activity = .none

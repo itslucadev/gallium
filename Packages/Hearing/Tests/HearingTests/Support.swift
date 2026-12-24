@@ -227,6 +227,23 @@ struct FakeModels: HearingModelSource {
     }
 }
 
+/// Models that are loaded only when the test says so.
+actor SlowModels: HearingModelSource {
+    private let models = FakeModels()
+    private var isReady = false
+    private(set) var isAsked = false
+
+    func finish() { isReady = true }
+
+    func load(
+        _ parts: Set<ModelPart>, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> HearingToolkit {
+        isAsked = true
+        while !isReady { try await Task.sleep(for: .milliseconds(1)) }
+        return try await models.load(parts, progress: progress)
+    }
+}
+
 final class FakeVoiceprintStore: VoiceprintStore {
     private let prints: Mutex<[Voiceprint]>
 

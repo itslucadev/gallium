@@ -31,7 +31,7 @@ public struct TaskPlan: Sendable, Equatable, Identifiable {
 
 /// Whether Gallium can hear, beside the state.
 public enum HearingStatus: Sendable, Equatable {
-    /// The microphone is released.
+    /// Hearing has not begun.
     case off
     case starting
     /// Speech models are downloading, from 0 to 1.
@@ -39,7 +39,8 @@ public enum HearingStatus: Sendable, Equatable {
     /// Gallium can hear: the microphone is open, or opens with the talk key.
     case ready
     case noMicrophone
-    /// Hearing does not work; typed requests do. `micOff(false)` tries again.
+    /// Hearing does not work; typed requests do. `micOff(false)` tries again, and so does the talk key while the
+    /// microphone is switched off.
     case failed(Problem)
 }
 
@@ -126,6 +127,7 @@ public struct SessionSnapshot: Sendable, Equatable {
 public enum SessionCommand: Sendable, Equatable {
     /// A typed request; works with the mic off too.
     case submit(String)
+    /// Off releases the microphone; then only the held talk key opens it.
     case micOff(Bool)
     case voiceOff(Bool)
     /// Yes or no to the confirmation with this id.

@@ -236,7 +236,8 @@ struct SwitchButton: View {
         }
         .buttonStyle(RoundButtonStyle(size: PillMetrics.button, isSolid: !isOn))
         .overlay(alignment: .topTrailing) {
-            if isActive, isOn {
+            // Also while it is switched off and the talk key opens it.
+            if isActive {
                 Circle().fill(Color.amber).frame(width: 6, height: 6).offset(x: -4, y: 4).allowsHitTesting(false)
             }
         }

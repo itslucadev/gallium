@@ -7,13 +7,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gallium cannot tell the sound of your Mac from your voice. While something plays on the speakers, it only reacts to your enrolled voice or the talk key. Allow Gallium under Privacy & Security, Screen & System Audio Recording."
+            "value" : "Gallium cannot tell the sound of your Mac from your voice. While something plays on the speakers, it only reacts to your enrolled voice. Allow Gallium under Privacy & Security, Screen & System Audio Recording."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gallium kann den Ton deines Macs nicht von deiner Stimme unterscheiden. Solange etwas über die Lautsprecher läuft, reagiert es nur auf deine angelernte Stimme oder die Sprechtaste. Erlaube Gallium unter Datenschutz & Sicherheit die Bildschirm- und Systemaudioaufnahme."
+            "value" : "Gallium kann den Ton deines Macs nicht von deiner Stimme unterscheiden. Solange etwas über die Lautsprecher läuft, reagiert es nur auf deine angelernte Stimme. Erlaube Gallium unter Datenschutz & Sicherheit die Bildschirm- und Systemaudioaufnahme."
           }
         }
       }

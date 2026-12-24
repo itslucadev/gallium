@@ -113,6 +113,17 @@ struct PillStatus: Equatable {
 /// Tells the user why Gallium does not react, for a few seconds.
 enum PillHint: Equatable {
     case microphoneOff, microphoneOn, nothingHeard
+    /// The talk key is held with the microphone switched off, but Gallium cannot hear yet, or not at all.
+    case gettingReady, cannotHear
+
+    /// What keeps Gallium from hearing. Nil if nothing does.
+    init?(missing hearing: HearingStatus) {
+        switch hearing {
+        case .ready: return nil
+        case .off, .starting, .preparing: self = .gettingReady
+        case .noMicrophone, .failed: self = .cannotHear
+        }
+    }
 
     /// - Parameters:
     ///   - talkKeys: The name of the talk key.
@@ -124,6 +135,8 @@ enum PillHint: Equatable {
             needsKey
                 ? LocalizedStringResource.ui("hint.hold \(talkKeys)").string
                 : LocalizedStringResource.ui("hint.justSpeak").string
+        case .gettingReady: LocalizedStringResource.ui("first.starting").string
+        case .cannotHear: LocalizedStringResource.ui("status.cannotHear").string
         case .nothingHeard: LocalizedStringResource.ui("hint.nothingHeard \(talkKeys)").string
         }
     }

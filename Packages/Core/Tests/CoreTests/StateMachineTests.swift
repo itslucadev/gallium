@@ -64,6 +64,15 @@ private func machine(after events: StateEvent...) -> StateMachine {
         #expect(machine.state == .thinking)
     }
 
+    @Test(arguments: [StateEvent.micOff(true), .paused(.call)])
+    func speechWithTheTalkKeyAlwaysCounts(_ silence: StateEvent) {
+        var machine = machine(after: silence, .heldSpeechStarted)
+        #expect(machine.state == .listening)
+        #expect(!machine.mayHear)
+        machine.handle(.speechIgnored)
+        #expect(machine.state != .listening)
+    }
+
     @Test func voiceOffNeverSpeaks() {
         #expect(machine(after: .voiceOff(true), .requestAccepted, .answerStarted).state == .thinking)
         #expect(machine(after: .requestAccepted, .answerStarted, .voiceOff(true)).state == .thinking)

@@ -159,6 +159,15 @@ struct PatientHearingTests {
         withExtendedLifetime(events) {}
     }
 
+    @Test func theMicrophoneSwitchArrivesWithoutEndingTheWait() async {
+        let events = hearing.start()
+        await hearing.setMicrophone(isOff: true)
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(!fake.isListening)
+        #expect(fake.commands == [.setMicrophone(isOff: true)])
+        withExtendedLifetime(events) {}
+    }
+
     @Test func onlyAChangeToAlwaysOnEndsTheWait() async {
         let events = hearing.start()
         await hearing.setMode(.always)

@@ -10,7 +10,7 @@ struct FirstRequestView: View {
     @FocusState private var isFocused: Bool
 
     private var snapshot: SessionSnapshot { model.session.snapshot }
-    private var needsKey: Bool { model.setup.choices.listening == .whileKeyHeld }
+    private var needsKey: Bool { model.setup.choices.listening == .whileKeyHeld || snapshot.switches.micOff }
     private var mayListen: Bool { model.permissions.statuses[.microphone] == .granted }
 
     var body: some View {
@@ -74,7 +74,6 @@ struct FirstRequestView: View {
     private var instruction: LocalizedStringResource {
         if snapshot.state == .listening { return needsKey ? .ui("first.letGo") : .ui("status.listening") }
         return switch snapshot.hearing {
-        case .off where snapshot.switches.micOff: .ui("first.micOff")
         case .starting, .off: .ui("first.starting")
         case .preparing(let progress): .ui("status.preparing \(Int((progress * 100).rounded()))")
         case .noMicrophone, .failed: .ui("status.cannotHear")

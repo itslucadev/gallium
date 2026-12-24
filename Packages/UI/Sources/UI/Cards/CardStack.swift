@@ -9,6 +9,8 @@ struct CardStack: View {
     /// Nil while the shortcut for yes is off.
     let confirmationKeys: String?
     let talkKeys: String
+    /// Gallium hears only while the talk key is held. Otherwise the key is active only while Gallium asks.
+    let needsTalkKey: Bool
     let actions: InterfaceActions
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
@@ -27,13 +29,14 @@ struct CardStack: View {
                 .transition(entrance)
             } else if let question = snapshot.question {
                 QuestionCard(
-                    question: question, wasAnswerIgnored: snapshot.wasAnswerIgnored, talkKeys: talkKeys
+                    question: question, wasAnswerIgnored: snapshot.wasAnswerIgnored, talkKeys: talkKeys,
+                    needsTalkKey: needsTalkKey
                 )
                 .transition(entrance)
             } else {
                 if snapshot.pauses.contains(.takeover) {
                     PausedCard(
-                        talkKeys: snapshot.switches.micOff ? nil : talkKeys, stop: { model.send(.stop) },
+                        talkKeys: needsTalkKey ? talkKeys : nil, stop: { model.send(.stop) },
                         goOn: { model.send(.resume) }
                     )
                     .transition(entrance)
@@ -154,6 +157,7 @@ struct QuestionCard: View {
     let question: String
     let wasAnswerIgnored: Bool
     let talkKeys: String
+    let needsTalkKey: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -164,7 +168,9 @@ struct QuestionCard: View {
                     .foregroundStyle(Color.amberInk)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(ui: "question.hint").font(.system(size: 12))
+                Text(resource: needsTalkKey ? .ui("question.hint.hold \(talkKeys)") : .ui("question.hint"))
+                    .font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.secondary)
             }
         }
@@ -176,7 +182,7 @@ struct QuestionCard: View {
 
 /// The user took the mouse. Says why nothing happens any more and how it goes on.
 struct PausedCard: View {
-    /// Nil while the microphone is off.
+    /// Nil while the key is not active.
     let talkKeys: String?
     let stop: () -> Void
     let goOn: () -> Void

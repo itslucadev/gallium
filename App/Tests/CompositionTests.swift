@@ -116,6 +116,20 @@ struct CompositionTests {
         await until("new mode") { bench.hearing.commands.last == .setMode(.whileKeyHeld) }
     }
 
+    /// The switch and the key go through every layer around hearing.
+    @Test func theTalkKeyReachesHearingWithTheMicrophoneOff() async {
+        let bench = Bench(FakeInstalledAgent(answer: ""))
+        await bench.start()
+        await bench.send(.micOff(true))
+        await bench.send(.talk(true))
+        await bench.send(.talk(false))
+        // The mode comes from elsewhere, at any time.
+        let commands = bench.hearing.commands.filter { $0 != .setMode(.always) }
+        #expect(
+            commands == [.setMicrophone(isOff: false), .setMicrophone(isOff: true), .talk(true), .talk(false)])
+        #expect(bench.settings.current.switches.micOff)
+    }
+
     /// The set for UI tests with its real pilot, connected but not started: that would show windows.
     @Test func theTestRunOfTheAppFitsTogether() async throws {
         let script = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")

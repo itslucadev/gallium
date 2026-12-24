@@ -43,6 +43,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     private let latestRun = Mutex<Run?>(nil)
 
     var mode: ListeningMode
+    private var isMicrophoneOff = false
     var run: Run?
     /// Nil until the models for the current mode are loaded.
     var toolkit: HearingToolkit?
@@ -194,6 +195,20 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         publish()
     }
 
+    /// The models stay as the mode needs them, so that switching on again takes no time.
+    public func setMicrophone(isOff: Bool) {
+        guard isMicrophoneOff != isOff else { return }
+        isMicrophoneOff = isOff
+        if isOff {
+            isKeyDown = false
+            closeMicrophones()
+        }
+        updateMicrophone()
+    }
+
+    /// Whether the microphone may be open without the key.
+    var isAlwaysOn: Bool { mode == .always && !isMicrophoneOff }
+
     public func talk(_ isDown: Bool) { inbox.yield(.key(isDown: isDown)) }
 
     public func ownVoice(isAudible: Bool) {
@@ -268,6 +283,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         situation = new
         calls.update(new)
         if !calls.isInCall { listensDuringCall = false }
+        // Nobody sees the key go up during sleep.
+        if new.isAsleep { isKeyDown = false }
         if new.playsOnSpeakers { lastPlayed = new.time }
         if !new.playsOnSpeakers { canTap = true }
         endWatchIfIdle()
@@ -282,7 +299,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     }
 
     var echo: EchoHandling {
-        guard mode == .always, microphone != nil, situation?.playsOnSpeakers == true else { return .notNeeded }
+        guard isAlwaysOn, microphone != nil, situation?.playsOnSpeakers == true else { return .notNeeded }
         return !canTap || isReferenceMissing || toolkit?.canceller == nil ? .noSystemAudio : .cancelling
     }
 

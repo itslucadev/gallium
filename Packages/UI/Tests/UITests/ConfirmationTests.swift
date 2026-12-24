@@ -140,7 +140,8 @@ struct ConfirmationCardTests {
         let confirmation = Core.Confirmation(kind: .send, target: target)
         let (_, model) = await session(showing: SessionSnapshot(state: .working, confirmation: confirmation))
         let stack = CardStack(
-            model: model, permissions: nil, confirmationKeys: nil, talkKeys: "", actions: InterfaceActions())
+            model: model, permissions: nil, confirmationKeys: nil, talkKeys: "", needsTalkKey: false,
+            actions: InterfaceActions())
         let window = NSWindow(
             contentRect: CGRect(x: -20_000, y: -20_000, width: 420, height: 420), styleMask: .borderless,
             backing: .buffered, defer: false)

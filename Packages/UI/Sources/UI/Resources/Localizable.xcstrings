@@ -1293,23 +1293,6 @@
         }
       }
     },
-    "first.micOff" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The microphone is switched off at the top of the screen."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Mikrofon ist oben am Bildschirm ausgeschaltet."
-          }
-        }
-      }
-    },
     "first.noMicrophone" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1629,6 +1612,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hold to talk"
+          }
+        }
+      }
+    },
+    "hotkey.talk.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv, wenn Gallium nur beim Halten zuhört, wenn das Mikrofon aus ist und solange Gallium dich etwas fragt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active when Gallium listens only while you hold it, when the microphone is off, and while Gallium asks you something."
           }
         }
       }
@@ -3605,6 +3605,23 @@
         }
       }
     },
+    "question.hint.hold %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte %@ und sprich deine Antwort, oder klick auf den Orb und tippe sie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold %@ and say your answer, or click the orb and type it."
+          }
+        }
+      }
+    },
     "question.ignored %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3815,13 +3832,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus gibt das Mikrofon vollständig frei."
+            "value" : "Aus gibt das Mikrofon frei. Dann öffnet es sich nur, solange du die Sprechtaste hältst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off releases the microphone completely."
+            "value" : "Off releases the microphone. Then it opens only while you hold the talk key."
           }
         }
       }

@@ -18,10 +18,11 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
   3. Voice ID: a local voiceprint, so only the enrolled user's voice counts.
   4. An addressee check by the fast decision model: is this utterance meant for Gallium?
 - Default hotkeys, all configurable: talk Control-Option-Space, Mic off Control-Option-M, Voice off Control-Option-V.
+- The talk key is active only while it has a use; the rest of the time other apps get the keys (Lucas, 24 Dec 2026): when Gallium listens only while it is held, when the microphone is switched off, and while a confirmation or question is open. The last one because a short "yes" is too short for voice ID, so with an enrolled voice the key is the only way to say it.
 - At rest only the orb is on the screen. The switches appear while the pointer is over it, a field for typing after a click, status text only while there is something to say. Everything beside the orb turns light or dark with what lies behind it, not with the setting of the Mac.
 - Gallium's own pointer is an amber arrowhead in a soft glow. It comes out of the orb, swings to its target on a curve with the tip ahead and rocks while the model thinks. With Reduce Motion it only jumps.
 - Two independent switches beside the orb, in the menu bar and as hotkeys:
-  - **Mic off**: Gallium hears nothing and releases the microphone.
+  - **Mic off**: Gallium hears nothing and releases the microphone. Holding the talk key opens it for just that long, and the switch stays off.
   - **Voice off**: Gallium answers only as a text overlay (a café, a meeting room).
 - Order after the hearing prototype (ADR 0002): echo cancellation, a level gate, voice detection, voice ID, recognition, addressee check. Always-on is the default (Lucas, 24 Dec 2026), ahead of the live test; holding the talk key alone is a choice in the settings.
 - The mic pauses automatically during calls. Other apps holding the mic permanently (dictation tools) must not break listening.

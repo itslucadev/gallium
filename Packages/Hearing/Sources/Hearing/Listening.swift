@@ -90,6 +90,9 @@ public protocol ListeningControl: UtteranceSource {
     /// Loudness of what the microphone hears for the orb, 0 to 1, about 30 times a second while it is open.
     func levels() -> AsyncStream<Float>
     func setMode(_ mode: ListeningMode) async
+    /// The microphone switch. While it is off, the microphone opens only for the talk key, whatever the mode, and is
+    /// released before this returns. A key that is down at that moment has to be pressed again.
+    func setMicrophone(isOff: Bool) async
     /// The talk key went down or up. What is said meanwhile is one utterance, however long the pauses in it are.
     func talk(_ isDown: Bool) async
     /// Gallium's own voice became audible or silent.

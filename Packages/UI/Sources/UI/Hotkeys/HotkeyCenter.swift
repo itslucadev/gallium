@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Core
+import Hearing
 import Observation
 import Session
 import Store
@@ -32,6 +33,9 @@ enum HotkeyAction: UInt32, CaseIterable, Sendable {
         case .agree: .ui("hotkey.agree")
         }
     }
+
+    /// When it is active, if not always.
+    var note: LocalizedStringResource? { self == .talk ? .ui("hotkey.talk.note") : nil }
 }
 
 /// Why a shortcut does not work, or may do something else as well.
@@ -63,6 +67,10 @@ protocol HotkeyRegistrar: AnyObject {
 }
 
 /// Registers the shortcuts from the settings and turns them into commands.
+///
+/// The talk key is registered only while it has a use: Gallium listens only while it is held, the microphone is switched
+/// off, or Gallium asks something. A short answer is too short for voice ID, so the key must be there for it. The rest
+/// of the time other apps get the keys.
 @MainActor
 @Observable
 final class HotkeyCenter {
@@ -74,29 +82,48 @@ final class HotkeyCenter {
     var isRecording = false { didSet { if isRecording != oldValue { apply() } } }
 
     private(set) var hotkeys: [HotkeyAction: Hotkey] = [:]
+    private var listening = SetupChoices().listening
+    /// What the system knows right now.
+    @ObservationIgnored private var registered: [HotkeyAction: Hotkey] = [:]
+    @ObservationIgnored private var isTalkActive = false
     @ObservationIgnored private let settings: any SettingsStore
     @ObservationIgnored private let registrar: any HotkeyRegistrar
     @ObservationIgnored private let model: SessionModel
     @ObservationIgnored private var following: Task<Void, Never>?
     @ObservationIgnored private let confirmationKeys: any ConfirmationKeys
     @ObservationIgnored private let isKeyDown: (UInt16) -> Bool
+    @ObservationIgnored private let isKeyDownInSession: (UInt16) -> Bool
+    @ObservationIgnored private let interval: Duration
+    @ObservationIgnored private let workspace: NotificationCenter
+    @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private var asked: UUID?
     @ObservationIgnored private var isTalking = false
+    @ObservationIgnored private var holding: Task<Void, Never>?
     /// The user's own hand pressed the talk keys during the current confirmation.
     @ObservationIgnored private var wasTalkSeen = false
     /// Whether the shortcut for yes works right now.
     private(set) var canAgree = false
 
+    /// - Parameters:
+    ///   - isKeyDown: Whether a real key is down.
+    ///   - isKeyDownInSession: The same with keys that other apps press.
+    ///   - interval: How often a held talk key is looked at, in case nobody tells that it went up.
     init(
         settings: any SettingsStore, registrar: any HotkeyRegistrar, model: SessionModel,
         confirmationKeys: any ConfirmationKeys,
-        isKeyDown: @escaping (UInt16) -> Bool = { CGEventSource.keyState(.hidSystemState, key: $0) }
+        isKeyDown: @escaping (UInt16) -> Bool = { CGEventSource.keyState(.hidSystemState, key: $0) },
+        isKeyDownInSession: @escaping (UInt16) -> Bool = { CGEventSource.keyState(.combinedSessionState, key: $0) },
+        checkingEvery interval: Duration = .milliseconds(250),
+        workspace: NotificationCenter = NSWorkspace.shared.notificationCenter
     ) {
         self.settings = settings
         self.registrar = registrar
         self.model = model
         self.confirmationKeys = confirmationKeys
         self.isKeyDown = isKeyDown
+        self.isKeyDownInSession = isKeyDownInSession
+        self.interval = interval
+        self.workspace = workspace
         read(settings.current)
         registrar.pressed = { [weak self] in self?.pressed($0, isDown: $1) }
         confirmationKeys.agreed = { [weak self] in self?.agree() }
@@ -111,11 +138,19 @@ final class HotkeyCenter {
                 if read(settings) { apply() }
             }
         }
-        followConfirmation()
+        followSession()
+        // The key goes up unseen then.
+        observers = [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification].map {
+            workspace.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.letGo() }
+            }
+        }
     }
 
     isolated deinit {
         following?.cancel()
+        holding?.cancel()
+        for observer in observers { workspace.removeObserver(observer) }
         confirmationKeys.stop()
         for action in HotkeyAction.configurable { registrar.unregister(action) }
     }
@@ -127,6 +162,9 @@ final class HotkeyCenter {
         if read(settings.current) { apply() }
     }
 
+    /// Gallium hears only while the talk key is held.
+    var needsTalkKey: Bool { listening == .whileKeyHeld || model.snapshot.switches.micOff }
+
     func name(of action: HotkeyAction) -> String {
         (hotkeys[action] ?? Self.agree).displayName
     }
@@ -137,23 +175,38 @@ final class HotkeyCenter {
             uniqueKeysWithValues: HotkeyAction.configurable.compactMap { action in
                 action.setting.map { (action, settings[keyPath: $0]) }
             })
-        defer { hotkeys = new }
-        return new != hotkeys
+        let mode = settings.listening.flatMap(ListeningMode.init) ?? SetupChoices().listening
+        defer { (hotkeys, listening) = (new, mode) }
+        return new != hotkeys || mode != listening
     }
 
     private func apply() {
+        // Once it is not registered, nobody tells that it goes up.
+        if isTalking, isRecording || registered[.talk] != hotkeys[.talk] { endTalk() }
+        // A held one stays until it goes up.
+        if !isTalking { isTalkActive = isTalkUseful }
+
         var conflicts: [HotkeyAction: HotkeyConflict] = [:]
-        for action in HotkeyAction.configurable { registrar.unregister(action) }
-        guard !isRecording else { return }
+        var wanted: [HotkeyAction: Hotkey] = [:]
         var used: [(Hotkey, HotkeyAction)] = [(Self.agree, .agree)]
-        for action in HotkeyAction.configurable {
+        for action in HotkeyAction.configurable where !isRecording && (action != .talk || isTalkActive) {
             guard let hotkey = hotkeys[action] else { continue }
             if let other = used.first(where: { $0.0 == hotkey })?.1 {
                 conflicts[action] = .gallium(other)
                 continue
             }
             used.append((hotkey, action))
-            if !registrar.register(hotkey, for: action) {
+            wanted[action] = hotkey
+        }
+        // Only what changed: a key that is down right now would fire again.
+        for (action, hotkey) in registered where wanted[action] != hotkey {
+            registrar.unregister(action)
+            registered[action] = nil
+        }
+        guard !isRecording else { return }
+        for (action, hotkey) in wanted {
+            if registered[action] == nil, registrar.register(hotkey, for: action) { registered[action] = hotkey }
+            if registered[action] == nil {
                 conflicts[action] = .otherApp
             } else if registrar.isUsedBySystem(hotkey) {
                 conflicts[action] = .system
@@ -163,13 +216,27 @@ final class HotkeyCenter {
         if asked != nil { canAgree = confirmationKeys.start(talk: hotkeys[.talk]) }
     }
 
-    /// The keys are watched only as long as the question is there.
-    private func followConfirmation() {
+    private var isTalkUseful: Bool {
+        needsTalkKey || model.snapshot.confirmation != nil || model.snapshot.question != nil
+    }
+
+    private func updateTalkKey() {
+        if !isTalking, isTalkActive != isTalkUseful { apply() }
+    }
+
+    private func followSession() {
         let id = withObservationTracking {
-            model.snapshot.confirmation?.id
+            _ = isTalkUseful
+            return model.snapshot.confirmation?.id
         } onChange: { [weak self] in
-            Task { @MainActor in self?.followConfirmation() }
+            Task { @MainActor in self?.followSession() }
         }
+        updateTalkKey()
+        followConfirmation(id)
+    }
+
+    /// The keys are watched only as long as the question is there.
+    private func followConfirmation(_ id: UUID?) {
         guard id != asked else { return }
         asked = id
         wasTalkSeen = false
@@ -179,7 +246,7 @@ final class HotkeyCenter {
         }
         canAgree = confirmationKeys.start(talk: hotkeys[.talk])
         // Held talk keys make a spoken yes count, so a program must not hold them for the user.
-        if isTalking, !isTalkKeyDown { talk(false) }
+        if isTalking, !isTalkKeyDown { letGo() }
     }
 
     /// The key itself too: a shortcut such as F5 has no modifiers.
@@ -193,18 +260,49 @@ final class HotkeyCenter {
         model.agree(to: confirmation.id)
     }
 
-    private func talk(_ isDown: Bool) {
-        if isDown, model.snapshot.confirmation != nil {
+    private func beginTalk() {
+        guard isTalkActive else { return }
+        if model.snapshot.confirmation != nil {
             defer { wasTalkSeen = false }
             guard wasTalkSeen else { return }
         }
-        isTalking = isDown
-        model.send(.talk(isDown))
+        isTalking = true
+        model.send(.talk(true))
+        watchHeldKey()
+    }
+
+    private func endTalk() {
+        holding?.cancel()
+        guard isTalking else { return }
+        isTalking = false
+        model.send(.talk(false))
+    }
+
+    private func letGo() {
+        endTalk()
+        updateTalkKey()
+    }
+
+    /// A key-up can get lost, and then the microphone would stay open.
+    private func watchHeldKey() {
+        holding?.cancel()
+        guard let key = hotkeys[.talk]?.keyCode else { return }
+        // Pressed by the user or by another app. If neither shows, only the key-up can end it.
+        let isDown = isKeyDown(key) ? isKeyDown : isKeyDownInSession
+        guard isDown(key) else { return }
+        holding = Task { [weak self, interval] in
+            while (try? await Task.sleep(for: interval)) != nil, !Task.isCancelled {
+                if !isDown(key) {
+                    self?.letGo()
+                    return
+                }
+            }
+        }
     }
 
     private func pressed(_ action: HotkeyAction, isDown: Bool) {
         switch action {
-        case .talk: talk(isDown)
+        case .talk: if isDown { beginTalk() } else { letGo() }
         case .micOff: if isDown { model.send(.micOff(!model.snapshot.switches.micOff)) }
         case .voiceOff: if isDown { model.send(.voiceOff(!model.snapshot.switches.voiceOff)) }
         case .agree: break

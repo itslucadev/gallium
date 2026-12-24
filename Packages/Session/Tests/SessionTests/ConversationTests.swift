@@ -273,9 +273,7 @@ import Testing
     @Test func micOffHearsNothingAndTypingWorks() async {
         let world = await World(micOff: true)
         #expect(!world.hearing.isListening)
-        #expect(world.now.hearing == .off)
         world.decider.answer(.act(openNotes))
-        await world.session.send(.talk(true))
         await world.type("open Notes")
         await world.shows(.done)
 
@@ -285,7 +283,6 @@ import Testing
         await world.shows { $0.hearing == .ready }
         await world.session.send(.micOff(true))
         #expect(!world.hearing.isListening, "released before the command returns")
-        await world.shows { $0.hearing == .off }
         #expect(world.settings.current.switches.micOff)
     }
 
@@ -344,9 +341,6 @@ import Testing
         await until { world.hearing.told.count == 4 }
         #expect(world.hearing.told.filter { $0.hasPrefix("talk") } == ["talk", "talk ended"])
         #expect(world.hearing.told.contains("silent"))
-        await world.session.send(.micOff(true))
-        await world.session.send(.talk(true))
-        #expect(world.hearing.told.count == 4)
     }
 
     @Test func stopWithTheTalkKeyOnlyEndsTheAnswer() async {

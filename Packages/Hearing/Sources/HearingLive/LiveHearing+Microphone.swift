@@ -5,11 +5,11 @@ extension LiveHearing {
     private var wantsMicrophone: Bool {
         guard run != nil, toolkit != nil, !isEnrolling, let situation, !situation.isAsleep, situation.microphone != nil
         else { return false }
-        return isKeyDown || speech?.isHeld == true || (mode == .always && pause == nil)
+        return isKeyDown || speech?.isHeld == true || (isAlwaysOn && pause == nil)
     }
 
     private var wantsReference: Bool {
-        guard mode == .always, canTap, toolkit?.canceller != nil, let situation, let lastPlayed,
+        guard isAlwaysOn, canTap, toolkit?.canceller != nil, let situation, let lastPlayed,
             situation.output?.isHeadphones == false
         else { return false }
         return situation.playsOnSpeakers || lastPlayed.duration(to: situation.time) < rules.referenceStaysFor
@@ -22,6 +22,8 @@ extension LiveHearing {
         guard wantsMicrophone, let situation else { return closeMicrophones() }
         if let current = microphone {
             if current.microphone != situation.microphone || isStuck(current, at: situation) { changeMicrophone() }
+            // It was open only for the end of the last word.
+            guard wantsMicrophone else { return }
         }
         // The next one is taking over.
         if nextMicrophone?.waiting.isEmpty == false { return }

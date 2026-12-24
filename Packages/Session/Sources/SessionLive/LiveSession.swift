@@ -47,7 +47,7 @@ public actor LiveSession: SessionController {
     /// When Gallium last said or finished something.
     var lastAnswer: (text: String, at: ContinuousClock.Instant)?
 
-    private var isStarted = false
+    var isStarted = false
     private var dismissal: Task<Void, Never>?
     /// Set while a voice still reads out the end of a request that must not be shown as done.
     private var endsQuietly = false
@@ -74,7 +74,7 @@ public actor LiveSession: SessionController {
         parts.contact.connect(self)
     }
 
-    /// Begins to listen, unless the microphone is off, and follows the settings. Call it once.
+    /// Begins to listen, with the microphone off only while the talk key is held, and follows the settings. Call it once.
     public func start() async {
         guard !isStarted else { return }
         isStarted = true
@@ -123,6 +123,8 @@ public actor LiveSession: SessionController {
         case .talk(let isDown):
             talk(isDown)
             publish()
+            // With the switch off nothing else would try again.
+            if isDown, machine.switches.micOff, ears.mayTryAgain { await updateHearing() }
             if ears.talkKeyIsDown == isDown { await parts.hearing.talk(isDown) }
         case .listenDuringCall: await parts.hearing.listenDuringCall()
         case .retry: retry()
@@ -172,7 +174,6 @@ public actor LiveSession: SessionController {
         }
     }
 
-    var mayHear: Bool { isStarted && !machine.switches.micOff }
     var maySpeak: Bool { !machine.switches.voiceOff && !pauses.contains(.call) }
 
     // MARK: End of a request

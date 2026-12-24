@@ -85,6 +85,7 @@ struct MeasuredHearing: ListeningControl {
     func snapshots() -> AsyncStream<ListeningSnapshot> { hearing.snapshots() }
     func levels() -> AsyncStream<Float> { hearing.levels() }
     func setMode(_ mode: ListeningMode) async { await hearing.setMode(mode) }
+    func setMicrophone(isOff: Bool) async { await hearing.setMicrophone(isOff: isOff) }
     func talk(_ isDown: Bool) async { await hearing.talk(isDown) }
     func ownVoice(isAudible: Bool) async { await hearing.ownVoice(isAudible: isAudible) }
     func listenDuringCall() async { await hearing.listenDuringCall() }

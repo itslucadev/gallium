@@ -184,11 +184,11 @@ private struct Overlay: View {
         VStack(spacing: Space.small) {
             PillView(
                 model: interface.session, keyboard: keyboard, talkKeys: interface.hotkeys.name(of: .talk),
-                needsTalkKey: interface.setup.choices.listening == .whileKeyHeld)
+                needsTalkKey: interface.hotkeys.needsTalkKey)
             CardStack(
                 model: interface.session, permissions: interface.permissions,
                 confirmationKeys: interface.hotkeys.canAgree ? HotkeyCenter.agree.displayName : nil,
-                talkKeys: interface.hotkeys.name(of: .talk),
+                talkKeys: interface.hotkeys.name(of: .talk), needsTalkKey: interface.hotkeys.needsTalkKey,
                 actions: interface.actions)
         }
         .environment(\.colorScheme, backdrop ?? system)

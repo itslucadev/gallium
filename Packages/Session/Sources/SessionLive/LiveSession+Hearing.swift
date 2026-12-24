@@ -28,8 +28,10 @@ struct Speech: Sendable {
 struct HearingState {
     /// Events of any other stream are dropped.
     var stream: UUID?
-    /// Whether the microphone is or may be open.
+    /// Whether hearing was started. With the microphone switched off it opens the microphone only for the talk key.
     var isOpen = false
+    /// Hearing failed. If it was ended from outside instead, Gallium is quitting.
+    var mayTryAgain = false
     /// The last opening or closing; the next one waits for it.
     var work: Task<Void, Never>?
     var speech: Speech?
@@ -47,7 +49,8 @@ struct HearingState {
 extension LiveSession {
     // MARK: The microphone
 
-    /// Opens or closes the microphone as needed and returns when it is done.
+    /// Starts hearing and applies the microphone switch. Returns when it is done, with a microphone that was switched
+    /// off released.
     func updateHearing() async {
         let previous = ears.work
         let work = Task {
@@ -64,24 +67,25 @@ extension LiveSession {
             ears.isOpen = false
             hearingStatus = .off
         }
-        if mayHear, !ears.isOpen {
-            let id = UUID()
-            ears.stream = id
-            ears.isOpen = true
-            hearingStatus = .starting
-            let events = parts.hearing.start()
-            Task { [weak self] in
-                do {
-                    for try await event in events { await self?.handle(event, from: id) }
-                    await self?.hearingEnded(id, nil)
-                } catch {
-                    await self?.hearingEnded(id, error)
-                }
+        let isOff = machine.switches.micOff
+        await parts.hearing.setMicrophone(isOff: isOff)
+        defer { publish() }
+        // Switched again meanwhile: the next round already waits.
+        guard isStarted, !ears.isOpen, machine.switches.micOff == isOff else { return }
+        let id = UUID()
+        ears.stream = id
+        ears.isOpen = true
+        ears.mayTryAgain = false
+        hearingStatus = .starting
+        let events = parts.hearing.start()
+        Task { [weak self] in
+            do {
+                for try await event in events { await self?.handle(event, from: id) }
+                await self?.hearingEnded(id, nil)
+            } catch {
+                await self?.hearingEnded(id, error)
             }
-        } else if !mayHear {
-            hearingStatus = .off
         }
-        publish()
     }
 
     /// From now on nothing is heard, even before the microphone is closed.
@@ -110,9 +114,10 @@ extension LiveSession {
         machine.handle(.speechIgnored)
         goDeaf()
         await parts.hearing.stop()
-        // Opened again or switched off meanwhile.
-        guard ears.stream == nil, mayHear else { return }
+        // Started again meanwhile.
+        guard ears.stream == nil else { return }
         ears.isOpen = false
+        ears.mayTryAgain = error != nil
         hearingStatus = .failed(error as? Problem ?? .unavailable(service: "microphone"))
         publish()
     }
@@ -130,7 +135,7 @@ extension LiveSession {
     }
 
     func talk(_ isDown: Bool) {
-        ears.talkKeyIsDown = isDown && mayHear
+        ears.talkKeyIsDown = isDown && isStarted
         guard ears.talkKeyIsDown else { return }
         ears.speech?.isHotkey = true
         ears.keyInterruptedVoice = output.isBusy
@@ -141,15 +146,17 @@ extension LiveSession {
     // MARK: Speech
 
     private func speechStarted(canAnswer: Bool = true) {
+        // With the microphone switched off only the key opens it, even if a short word is noticed after it went up.
+        let isHeld = ears.talkKeyIsDown || machine.switches.micOff
         let inquiry = inquiries.first.flatMap { canAnswer && !mayBeEcho && isAnswerable($0) ? $0.id : nil }
         ears.speech = Speech(
             inquiry: inquiry, mayBeEcho: mayBeEcho, quietSince: output.endedAt,
             interruptedVoice: output.isBusy || (ears.talkKeyIsDown && ears.keyInterruptedVoice),
-            beganInPause: canAnswer && pauses.contains(.takeover), isHotkey: ears.talkKeyIsDown)
+            beganInPause: canAnswer && pauses.contains(.takeover), isHotkey: isHeld)
         ears.keyInterruptedVoice = false
         interruptVoice()
         heard = nil
-        machine.handle(.speechStarted)
+        machine.handle(isHeld ? .heldSpeechStarted : .speechStarted)
         prepareToDecide()
     }
 

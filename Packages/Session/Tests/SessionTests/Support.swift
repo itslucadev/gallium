@@ -427,9 +427,16 @@ enum FakeSettings {
 final class TestHearing: ListeningControl {
     private let source = FakeUtteranceSource()
     private let state = Mutex(
-        (listening: ListeningSnapshot(), observers: [AsyncStream<ListeningSnapshot>.Continuation](), told: [String]()))
+        (
+            listening: ListeningSnapshot(), observers: [AsyncStream<ListeningSnapshot>.Continuation](),
+            told: [String](),
+            isOff: false, isKeyDown: false
+        ))
 
-    var isListening: Bool { source.isListening }
+    /// Whether the microphone may be open.
+    var isListening: Bool { source.isListening && state.withLock { !$0.isOff || $0.isKeyDown } }
+    /// Whether it could be opened with the key.
+    var isReady: Bool { source.isListening }
     var told: [String] { state.withLock { $0.told } }
     func send(_ event: HearingEvent) { source.send(event) }
     func change(_ change: (inout ListeningSnapshot) -> Void) {
@@ -441,7 +448,10 @@ final class TestHearing: ListeningControl {
     }
 
     func start() -> AsyncThrowingStream<HearingEvent, any Error> { source.start() }
-    func stop() async { await source.stop() }
+    func stop() async {
+        await source.stop()
+        state.withLock { $0.isKeyDown = false }
+    }
     func snapshots() -> AsyncStream<ListeningSnapshot> {
         let (stream, continuation) = AsyncStream<ListeningSnapshot>.makeStream()
         state.withLock { state in
@@ -452,7 +462,18 @@ final class TestHearing: ListeningControl {
     }
     func levels() -> AsyncStream<Float> { AsyncStream { $0.finish() } }
     func setMode(_ mode: ListeningMode) async {}
-    func talk(_ isDown: Bool) async { state.withLock { $0.told.append(isDown ? "talk" : "talk ended") } }
+    func setMicrophone(isOff: Bool) async {
+        state.withLock { state in
+            state.isOff = isOff
+            if isOff { state.isKeyDown = false }
+        }
+    }
+    func talk(_ isDown: Bool) async {
+        state.withLock { state in
+            state.isKeyDown = isDown
+            state.told.append(isDown ? "talk" : "talk ended")
+        }
+    }
     func ownVoice(isAudible: Bool) async { state.withLock { $0.told.append(isAudible ? "audible" : "silent") } }
     func listenDuringCall() async { change { $0.pause = nil } }
 }
@@ -470,6 +491,7 @@ final class BrokenHearing: ListeningControl {
     func snapshots() -> AsyncStream<ListeningSnapshot> { AsyncStream { $0.finish() } }
     func levels() -> AsyncStream<Float> { AsyncStream { $0.finish() } }
     func setMode(_ mode: ListeningMode) async {}
+    func setMicrophone(isOff: Bool) async {}
     func talk(_ isDown: Bool) async {}
     func ownVoice(isAudible: Bool) async {}
     func listenDuringCall() async {}

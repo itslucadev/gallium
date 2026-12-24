@@ -17,13 +17,29 @@ struct HintTests {
         return (controller, model)
     }
 
-    @Test func aMicrophoneThatIsOffIsNamedAtTheStartAndWithTheTalkKey() async {
+    @Test func aMicrophoneThatIsOffIsNamedAtTheStart() async {
         let (_, model) = await model(
             showing: SessionSnapshot(switches: Switches(micOff: true)), stays: .milliseconds(50))
         #expect(await eventually { model.hint == .microphoneOff })
         #expect(await eventually { model.hint == nil })
+    }
+
+    /// The key works with the microphone off, so only what keeps Gallium from hearing is worth a word.
+    @Test(
+        arguments: [
+            (.ready, nil), (.starting, .gettingReady), (.preparing(progress: 0.5), .gettingReady),
+            (.noMicrophone, .cannotHear), (.failed(.offline), .cannotHear),
+        ] as [(HearingStatus, PillHint?)])
+    func theTalkKeyWithTheMicrophoneOffSaysWhatIsMissing(_ hearing: HearingStatus, _ hint: PillHint?) async throws {
+        let snapshot = SessionSnapshot(switches: Switches(micOff: true), hearing: hearing)
+        let (_, model) = await model(showing: snapshot, stays: .milliseconds(500))
         model.send(.talk(true))
-        #expect(await eventually { model.hint == .microphoneOff })
+        #expect(await eventually { model.hint == hint })
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(model.hint == hint)
+        // Nothing heard is only true if Gallium could have heard something.
+        model.send(.talk(false))
+        #expect(await eventually { model.hint == hint ?? .nothingHeard })
     }
 
     @Test func switchingTheMicrophoneOnSaysHowToTalkOnceItCanHear() async {

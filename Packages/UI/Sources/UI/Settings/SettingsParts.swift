@@ -96,6 +96,12 @@ struct HotkeyRow: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(resource: action.title).font(.system(size: 13))
+                if let note = action.note {
+                    Text(resource: note)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let conflict = center.conflicts[action] {
                     Text(resource: conflict.text)
                         .font(.system(size: 12, weight: .medium))

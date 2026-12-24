@@ -197,7 +197,8 @@ struct RenderTests {
                             PillView(model: model)
                             CardStack(
                                 model: model, permissions: nil, confirmationKeys: HotkeyCenter.agree.displayName,
-                                talkKeys: AppSettings().talkHotkey.displayName, actions: InterfaceActions())
+                                talkKeys: AppSettings().talkHotkey.displayName,
+                                needsTalkKey: model.snapshot.switches.micOff, actions: InterfaceActions())
                         }
                     }
                 }
@@ -265,6 +266,11 @@ struct RenderTests {
         let hotkeys = HotkeyCenter(
             settings: settings, registrar: FakeRegistrar(), model: session, confirmationKeys: FakeConfirmationKeys())
         hotkeys.start()
+        // Further down in the settings than their picture reaches.
+        let shortcuts = VStack(spacing: 0) {
+            ForEach(HotkeyAction.configurable, id: \.self) { HotkeyRow(center: hotkeys, action: $0) }
+        }
+        try save(shortcuts.group().frame(width: 504).padding(24), as: "shortcuts", look, width: nil)
         let quiet = EnrollmentModel(
             enrollment: FakeVoiceEnrollment(), microphones: [Microphone(id: "1", name: "MacBook Pro")])
         for section in SettingsSection.allCases {

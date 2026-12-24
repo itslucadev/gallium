@@ -66,6 +66,8 @@ final class PatientHearing: ListeningControl {
         await hearing.setMode(mode)
     }
 
+    func setMicrophone(isOff: Bool) async { await hearing.setMicrophone(isOff: isOff) }
+
     func talk(_ isDown: Bool) async {
         if isDown { want() }
         await hearing.talk(isDown)

@@ -67,6 +67,172 @@ import Testing
     }
 }
 
+/// The microphone is switched off. Only the held key opens it, and nothing may leave it open.
+@Suite struct MicrophoneSwitchTests {
+    private func ears(_ mode: ListeningMode, audio: FakeAudioSystem = FakeAudioSystem()) async throws -> Ears {
+        let ears = Ears(mode, audio: audio)
+        await ears.hearing.setMicrophone(isOff: true)
+        await ears.start()
+        try await until { ears.events == [.ready] }
+        return ears
+    }
+
+    /// Everything sent so far is handled, and another situation came, with which a closed microphone could open again.
+    private func settle(_ ears: Ears) async throws {
+        for _ in 0..<3 {
+            ears.audio.change(after: 1)
+            try await Task.sleep(for: .milliseconds(15))
+        }
+    }
+
+    @Test(arguments: ListeningMode.allCases)
+    func theKeyOpensItOnlyWhileHeld(_ mode: ListeningMode) async throws {
+        let ears = try await ears(mode, audio: FakeAudioSystem(playing: true))
+        try await settle(ears)
+        #expect(ears.audio.captures.isEmpty)
+
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.count == 1 }
+        ears.audio.hear(tone(.stranger, 1))
+        try await ears.processed(1)
+        #expect(ears.snapshot.isMicrophoneOpen)
+        await ears.hearing.talk(false)
+        ears.audio.hear(silence(1))
+        try await until { ears.finals.count == 1 && ears.audio.open.isEmpty }
+        #expect(ears.finals[0].voice == .notChecked)
+
+        try await settle(ears)
+        #expect(ears.audio.captures.map(\.hasReference) == [false])
+        #expect(!ears.snapshot.isMicrophoneOpen)
+    }
+
+    @Test(arguments: ListeningMode.allCases)
+    func switchingOffWhileTheKeyIsDownClosesItAtOnce(_ mode: ListeningMode) async throws {
+        let ears = Ears(mode)
+        await ears.start()
+        try await until { ears.events == [.ready] }
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.count == 1 }
+        ears.audio.hear(tone(.user, 1))
+        try await ears.processed(1)
+        await ears.hearing.setMicrophone(isOff: true)
+        #expect(ears.audio.open.isEmpty)
+        #expect(!ears.snapshot.isMicrophoneOpen)
+        try await settle(ears)
+        #expect(ears.audio.open.isEmpty)
+
+        await ears.hearing.talk(false)
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.count == 1 }
+        await ears.hearing.talk(false)
+        try await until { ears.audio.open.isEmpty }
+    }
+
+    @Test func switchingOnWhileTheKeyIsDownGoesBackToTheMode() async throws {
+        let ears = try await ears(.always)
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.count == 1 }
+        await ears.hearing.setMicrophone(isOff: false)
+        ears.audio.hear(tone(.user, 1))
+        try await ears.processed(1)
+        await ears.hearing.talk(false)
+        ears.audio.hear(silence(1))
+        try await until { ears.finals.count == 1 }
+        try await settle(ears)
+        #expect(ears.audio.open.count == 1)
+        #expect(ears.models.calls.loaded.withLock { $0.count } == 1)
+    }
+
+    @Test func aKeyLetGoWhileTheModelsLoadOpensNothing() async throws {
+        let models = SlowModels()
+        let ears = Ears(.always, source: models)
+        await ears.hearing.setMicrophone(isOff: true)
+        await ears.start()
+        try await until { await models.isAsked }
+        await ears.hearing.talk(true)
+        await ears.hearing.talk(false)
+        await models.finish()
+        try await until { ears.events == [.ready] }
+        try await settle(ears)
+        #expect(ears.audio.captures.isEmpty)
+    }
+
+    @Test func aKeyStillDownWhenTheModelsAreLoadedCounts() async throws {
+        let models = SlowModels()
+        let ears = Ears(.always, source: models)
+        await ears.hearing.setMicrophone(isOff: true)
+        await ears.start()
+        await ears.hearing.talk(true)
+        await models.finish()
+        try await until { ears.audio.open.count == 1 }
+        await ears.hearing.talk(false)
+        try await until { ears.audio.open.isEmpty }
+    }
+
+    @Test func quickPressesEndWithAClosedMicrophone() async throws {
+        let ears = try await ears(.always)
+        for _ in 0..<20 {
+            await ears.hearing.talk(true)
+            await ears.hearing.talk(false)
+        }
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.count == 1 }
+        ears.audio.hear(tone(.user, 0.5))
+        try await ears.processed(0.5)
+        // Down again before the end of the last word: one utterance.
+        await ears.hearing.talk(false)
+        await ears.hearing.talk(true)
+        ears.audio.hear(tone(.user, 1))
+        try await ears.processed(1.5)
+        await ears.hearing.talk(false)
+        ears.audio.hear(silence(1))
+        try await until { ears.finals.count == 1 && ears.audio.open.isEmpty }
+        try await settle(ears)
+        #expect(ears.audio.open.isEmpty)
+    }
+
+    /// Nobody sees the key go up while the Mac sleeps.
+    @Test func sleepEndsTheHold() async throws {
+        let ears = try await ears(.always)
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.count == 1 }
+        ears.audio.change { $0.isAsleep = true }
+        try await until { ears.audio.open.isEmpty }
+        ears.audio.change(after: 3_600) { $0.isAsleep = false }
+        try await settle(ears)
+        #expect(ears.audio.open.isEmpty)
+        #expect(ears.audio.captures.count == 1)
+    }
+
+    /// The end of the last word never comes from a microphone that delivers nothing any more.
+    @Test func aStuckMicrophoneIsNotOpenedAgainAfterTheKey() async throws {
+        let ears = try await ears(.always)
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.count == 1 }
+        ears.audio.hear(tone(.user, 1))
+        try await ears.processed(1)
+        await ears.hearing.talk(false)
+        ears.audio.change(after: 4)
+        try await until { ears.audio.open.isEmpty }
+        try await settle(ears)
+        #expect(ears.audio.captures.count == 1)
+    }
+
+    /// The others in a call must not hear Gallium, whether or not it listens.
+    @Test func aCallIsStillNoticed() async throws {
+        let ears = try await ears(.always)
+        ears.audio.change {
+            $0.processes = [AudioProcess(bundleID: "app.phone", usesMicrophone: true, playsSound: true)]
+        }
+        ears.audio.change(after: 4)
+        try await until { ears.snapshot.pause == .call }
+        await ears.hearing.talk(true)
+        try await until { ears.audio.open.count == 1 }
+        await ears.hearing.talk(false)
+        try await until { ears.audio.open.isEmpty }
+    }
+}
+
 @Suite struct AlwaysOnTests {
     @Test func deliversPartialAndFinalTextWithTimes() async throws {
         let ears = Ears(.always, models: FakeModels(text: "Öffne bitte den Kalender für morgen"))

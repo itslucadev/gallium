@@ -5,6 +5,7 @@ import Synchronization
 public final class FakeUtteranceSource: ListeningControl {
     public enum Command: Sendable, Equatable {
         case setMode(ListeningMode)
+        case setMicrophone(isOff: Bool)
         case talk(Bool)
         case ownVoice(Bool)
         case listenDuringCall
@@ -52,6 +53,7 @@ public final class FakeUtteranceSource: ListeningControl {
     public func levels() -> AsyncStream<Float> { levelStream.stream }
 
     public func setMode(_ mode: ListeningMode) async { record(.setMode(mode)) }
+    public func setMicrophone(isOff: Bool) async { record(.setMicrophone(isOff: isOff)) }
     public func talk(_ isDown: Bool) async { record(.talk(isDown)) }
     public func ownVoice(isAudible: Bool) async { record(.ownVoice(isAudible)) }
     public func listenDuringCall() async { record(.listenDuringCall) }

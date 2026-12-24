@@ -30,6 +30,8 @@ public final class SessionModel {
     private var hiddenPlan: UUID?
     @ObservationIgnored private let session: any SessionController
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    /// The last press or release of the talk key; the next one waits for it.
+    @ObservationIgnored private var talking: Task<Void, Never>?
     @ObservationIgnored private var hiding: Task<Void, Never>?
     @ObservationIgnored private var hinting: Task<Void, Never>?
     @ObservationIgnored private var hasSnapshot = false
@@ -96,6 +98,13 @@ public final class SessionModel {
         switch command {
         case .confirm(_, true): break
         case .submit(let text): submit(text)
+        case .talk:
+            prepareHint(for: command)
+            // A release that overtakes its press would leave the microphone open.
+            talking = Task { [session, talking] in
+                await talking?.value
+                await session.send(command)
+            }
         default:
             prepareHint(for: command)
             deliver([command])
@@ -202,9 +211,9 @@ public final class SessionModel {
             show(hint: nil)
         case .talk(true):
             hasHeard = false
-            show(hint: snapshot.switches.micOff ? .microphoneOff : nil)
+            show(hint: snapshot.switches.micOff ? PillHint(missing: snapshot.hearing) : nil)
         case .talk(false):
-            guard !snapshot.switches.micOff else { return }
+            guard !snapshot.switches.micOff || snapshot.hearing == .ready else { return }
             show(hint: .nothingHeard, after: hintTimes.waits)
         default: break
         }
@@ -229,6 +238,7 @@ public final class SessionModel {
             hasHeard = true
             if hint != nil { show(hint: nil) }
         }
+        if hint == .gettingReady, snapshot.hearing == .ready { show(hint: nil) }
         // Nobody remembers for days that they switched it off.
         if !hasSnapshot, snapshot.switches.micOff { show(hint: .microphoneOff) }
         hasSnapshot = true

@@ -29,18 +29,18 @@ The window leads through everything; what is skipped can be done later in the se
 
 ## 3. Try it
 
-Just speak, or click the orb and type, in this order. Holding Control-Option-Space while speaking makes sure that Gallium feels meant:
+Just speak, or click the orb and type, in this order. With the microphone switched off, hold Control-Option-Space while speaking:
 
 1. "What can you see on my screen?" - an answer, nothing is clicked.
 2. "Open Safari" - done at once, without the main model and without a word. "Close Safari" closes it without a question.
-3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse after its first step: it pauses, and a card says how to go on. Click "Continue", or hold the talk key and say "continue".
-4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count.
+3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse after its first step: it pauses, and a card says how to go on. Click "Continue". With the microphone switched off you can also hold the talk key and say "continue".
+4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count. While it asks, you can also hold the talk key and say yes.
 5. "Let's make a plan: open Notes, write a note with the word hello, open Mail, quit Safari. Then do it." - a checklist appears, and Gallium ticks off one item after the other.
 6. Any longer task, then Esc twice: everything stops.
 
 Settings > General > Asking first, also in the menu bar, decides when Gallium asks: always, only if you did not clearly order the step, or never.
 
-Gallium always listens, unless the microphone switch is off. Settings > Listening limits it to the talk key.
+Gallium always listens, unless the microphone switch is off. Then it hears you only while you hold the talk key, and the microphone is released again afterwards. Settings > Listening limits it to the talk key for good. While Gallium listens by itself, Control-Option-Space belongs to other apps, except while Gallium asks you something.
 
 How long each step takes, without any content:
 

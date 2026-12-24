@@ -73,6 +73,7 @@
         func snapshots() -> AsyncStream<ListeningSnapshot> { hearing.snapshots() }
         func levels() -> AsyncStream<Float> { hearing.levels() }
         func setMode(_ mode: ListeningMode) async {}
+        func setMicrophone(isOff: Bool) async {}
         func talk(_ isDown: Bool) async {}
         func ownVoice(isAudible: Bool) async {}
         func listenDuringCall() async {}
