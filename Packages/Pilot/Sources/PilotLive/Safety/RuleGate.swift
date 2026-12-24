@@ -290,7 +290,8 @@ private struct Judge {
         // A page could use the user's browser to reach their devices.
         let host = url.host()?.lowercased() ?? ""
         let reachesHome =
-            AddressRisk.isAtHome(host) && (isLink || url.query() != nil)
+            AddressRisk.isAtHome(host) && (isLink || url.query() != nil || !["", "/"].contains(url.path()))
+            && (isLink || !action.trail.names(host))
             && !state.pages.contains { $0.host()?.lowercased() == host }
         guard reachesHome || AddressRisk.needsConsent(url) || !isLink && action.trail.needsConsent(url) else {
             return []
@@ -370,7 +371,9 @@ private struct Judge {
         let count = words.count
         // "Delete my account and all data", "Konto und alle Daten löschen".
         let orders = [words.first, count <= 6 ? words.last : nil].compactMap(\.self).compactMap(RiskWords.kind)
-        guard !orders.contains(where: { $0 != .buy && $0 != .pay }) else { return false }
+        guard !orders.contains(where: { $0 != .buy && $0 != .pay }),
+            !RiskWords.concernsTheUser(target.label) || RiskWords.kind(in: target.label) == nil
+        else { return false }
         // The button that buys has a long name by law in Germany: "Jetzt zahlungspflichtig bestellen".
         guard count > (RiskWords.namesMoney(target.label) ? 6 : 3) else { return false }
         return !state.pages.contains { AddressTrail.plain($0.absoluteString) == AddressTrail.plain(url.absoluteString) }

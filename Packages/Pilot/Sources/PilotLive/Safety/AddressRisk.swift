@@ -30,7 +30,8 @@ enum AddressRisk {
 
     /// Anything else in the name of a host is there to be read differently than it looks.
     private static func hasPlainName(_ host: String) -> Bool {
-        host.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "." || $0 == "-" }
+        // "localhost." is "localhost" for a browser.
+        !host.hasSuffix(".") && host.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "." || $0 == "-" }
     }
 
     /// Downloads that run or change something once opened, and shared shortcuts, which open in their app.

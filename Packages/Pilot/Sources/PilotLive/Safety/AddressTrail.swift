@@ -37,6 +37,9 @@ struct AddressTrail: Sendable {
         for link in links { known.formUnion(Self.shown(link)) }
     }
 
+    /// Whether the user named this host. "Local host" is how it may be heard.
+    func names(_ host: String) -> Bool { said.includes(host: host) }
+
     /// Whether the user has to agree before the model opens this address.
     func needsConsent(_ url: URL) -> Bool {
         guard !known.contains(Self.plain(url.absoluteString)) else { return false }
@@ -120,8 +123,10 @@ struct AddressTrail: Sendable {
     private struct Said: Sendable {
         private let words: Set<String>
         private let numbers: [String]
+        private let text: String
 
         init(_ text: String) {
+            self.text = text.lowercased().filter { !$0.isWhitespace }
             words = Set(AddressTrail.words(of: FoldedText.fold(text)))
             numbers = AddressTrail.numbers(in: text, atLeast: 1)
         }
@@ -136,6 +141,8 @@ struct AddressTrail: Sendable {
             }
             return isForm ? 0 : word.count
         }
+
+        func includes(host: String) -> Bool { !host.isEmpty && text.contains(host) }
 
         func includes(number: String) -> Bool { numbers.contains { $0.contains(number) } }
     }

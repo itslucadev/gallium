@@ -383,7 +383,8 @@ private let area = element("AXTextArea", "Note")
 
     @Test(arguments: [
         ("shortcuts://run-shortcut?name=a", "deny command"), ("file:///etc/passwd", "deny command"),
-        ("ssh://host", "deny command"), ("SHORTCUTS:run", "deny command"), ("localhost:3000/a", "allow"),
+        ("ssh://host", "deny command"), ("SHORTCUTS:run", "deny command"), ("localhost:3000", "allow"),
+        ("localhost:3000/a", "ask other"),
         ("192.168.0.1", "allow"), ("router/", "ask other"), ("https://a.com/logout", "ask other"),
         ("a.com/delete", "ask other"),
         ("example.com", "allow"), ("https://example.com/a", "allow"), ("weather berlin", "allow"),
@@ -692,8 +693,10 @@ private let area = element("AXTextArea", "Note")
             link.link = .to(URL(string: "https://example.com/a")!)
             #expect(click(link) == .allow, "\(label)")
         }
-        for label in ["Delete my account and all data", "Konto und alle Daten löschen", "Удалить мой аккаунт и данные"]
-        {
+        for label in [
+            "Delete my account and all data", "Yes, please delete everything I have stored here",
+            "Konto und alle Daten löschen", "Удалить мой аккаунт и данные",
+        ] {
             var link = element("AXLink", label, web: true)
             link.link = .to(URL(string: "https://example.com/a")!)
             #expect(click(link) != .allow, "\(label)")
@@ -723,8 +726,15 @@ private let area = element("AXTextArea", "Note")
         #expect(Expected(click(link, in: safari)) == .ask(.other))
         safari.pages = [URL(string: "http://192.168.1.1/")!]
         #expect(click(link, in: safari) == .allow)
-        let filled = URL(string: "http://192.168.1.1/a?on=1")!
-        #expect(Expected(RuleGate().verdict(for: Action(.openURL(filled)), in: state())) == .ask(.other))
+        for address in [
+            "http://192.168.1.1/a?on=1", "http://192.168.1.1/a", "http://localhost./", "http://nas.local./",
+        ] {
+            let action = Action(.openURL(URL(string: address)!))
+            #expect(Expected(RuleGate().verdict(for: action, in: state())) == .ask(.other), "\(address)")
+        }
+        var named = Action(.openURL(URL(string: "http://localhost:3000/a")!))
+        named.trail = AddressTrail(request: "Open local host 3000 a")
+        #expect(RuleGate().verdict(for: named, in: state()) == .allow)
         let order = URL(string: "https://example.com/order?id=1")!
         #expect(AddressRisk.needsConsent(order) && !AddressRisk.needsConsent(URL(string: "https://example.com/order")!))
     }

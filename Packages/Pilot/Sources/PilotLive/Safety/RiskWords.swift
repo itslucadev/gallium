@@ -40,6 +40,18 @@ enum RiskWords {
         }
     }
 
+    /// "Yes, delete my account" is no headline.
+    static func concernsTheUser(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains { reading in
+            reading.words.contains {
+                [
+                    "my", "mein", "meine", "meinen", "meinem", "meiner", "account", "konto", "yes", "ja", "please",
+                    "bitte", "i",
+                ].contains($0)
+            }
+        }
+    }
+
     /// A page that asks to be let in somewhere: "App X wants to access your mails".
     static func asksForAccess(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains { reading in
