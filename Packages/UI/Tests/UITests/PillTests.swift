@@ -191,6 +191,27 @@ struct SessionModelTests {
 
 @MainActor
 struct OrbTests {
+    @Test func theOrbIsGrayOnlyWhileGalliumCannotWork() {
+        let unable = [
+            SessionSnapshot(switches: Switches(micOff: true), hearing: .ready), SessionSnapshot(hearing: .noMicrophone),
+            SessionSnapshot(hearing: .failed(.offline)), SessionSnapshot(hearing: .preparing(progress: 0.5)),
+            SessionSnapshot(state: .paused, hearing: .ready, pauses: [.call]),
+            SessionSnapshot(state: .error, problem: .notSignedIn(service: "Claude"), hearing: .ready),
+        ]
+        let able = [
+            SessionSnapshot(hearing: .ready), SessionSnapshot(state: .error, problem: .stuck, hearing: .ready),
+            SessionSnapshot(switches: Switches(micOff: true), hearing: .ready, isMicrophoneOpen: true),
+            SessionSnapshot(state: .working, switches: Switches(micOff: true), hearing: .ready),
+            SessionSnapshot(state: .paused, hearing: .ready, pauses: [.takeover]),
+            SessionSnapshot(state: .paused, hearing: .ready, pauses: [.takeover, .call]),
+        ]
+        #expect(unable.allSatisfy(\.isUnable) && !able.contains { $0.isUnable })
+        // Gray, but alive.
+        let look = OrbLook.unable
+        #expect(look.coreHigh.x == look.coreHigh.y && look.coreHigh.y == look.coreHigh.z && look.flow > 0)
+        #expect(!OrbMotion(state: .idle, isUnable: true).isSettled(isStill: false))
+    }
+
     @Test func theOrbComesToRestOnlyWhenNothingMoves() {
         var motion = OrbMotion(state: .idle)
         motion.show(.paused)

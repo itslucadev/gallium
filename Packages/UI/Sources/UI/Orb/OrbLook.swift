@@ -75,6 +75,20 @@ struct OrbLook: Equatable, Sendable {
         return look
     }
 
+    /// Gallium cannot hear or work right now: at rest, without its color, but still alive.
+    static let unable: OrbLook = {
+        func gray(_ color: SIMD3<Float>) -> SIMD3<Float> {
+            SIMD3(repeating: simd_dot(color, [0.2126, 0.7152, 0.0722]))
+        }
+        var look = of(.idle)
+        (look.coreLow, look.coreHigh) = (gray(look.coreLow), gray(look.coreHigh))
+        (look.fold, look.accent) = (gray(look.fold), gray(look.accent))
+        look.halo = 0
+        return look
+    }()
+
+    static func of(_ state: AppState, isUnable: Bool) -> OrbLook { isUnable ? unable : of(state) }
+
     func moved(to target: OrbLook, by share: Float) -> OrbLook {
         func step(_ path: WritableKeyPath<OrbLook, Float>, _ look: inout OrbLook) {
             look[keyPath: path] += (target[keyPath: path] - look[keyPath: path]) * share
@@ -106,15 +120,15 @@ struct OrbMotion: Sendable {
     private(set) var level: Float = 0
     private var state: AppState
 
-    init(state: AppState) {
+    init(state: AppState, isUnable: Bool = false) {
         self.state = state
-        look = .of(state)
+        look = .of(state, isUnable: isUnable)
         target = look
     }
 
-    mutating func show(_ state: AppState) {
+    mutating func show(_ state: AppState, isUnable: Bool = false) {
         self.state = state
-        target = .of(state)
+        target = .of(state, isUnable: isUnable)
     }
 
     /// - Parameter isStill: Reduce Motion. Color and shape still change, nothing moves by itself.

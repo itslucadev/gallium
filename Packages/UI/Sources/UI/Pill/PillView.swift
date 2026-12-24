@@ -99,7 +99,7 @@ struct PillView: View {
         Button {
             if isTyping { stopTyping() } else { startTyping() }
         } label: {
-            OrbView(state: state, level: model.level, size: PillMetrics.orb)
+            OrbView(state: state, isUnable: model.snapshot.isUnable, level: model.level, size: PillMetrics.orb)
                 .frame(width: PillMetrics.height, height: PillMetrics.height)
                 .contentShape(.circle)
         }

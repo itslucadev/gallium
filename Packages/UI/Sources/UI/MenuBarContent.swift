@@ -103,7 +103,8 @@ private struct GalliumMenu: View {
     }
 }
 
-/// The menu-bar symbol. A slash shows that the microphone is off. It goes away while the talk key opens it.
+/// The menu-bar symbol. A slash shows that the microphone is off. It goes away while the talk key opens it. Otherwise
+/// a ring instead of the drop shows that Gallium cannot hear or work.
 public struct MenuBarLabel: View {
     private let interface: GalliumInterface
 
@@ -113,7 +114,8 @@ public struct MenuBarLabel: View {
 
     public var body: some View {
         let snapshot = interface.session.snapshot
-        Image(systemName: snapshot.switches.micOff && !snapshot.isMicrophoneOpen ? "circle.slash.fill" : "circle.fill")
+        let isOff = snapshot.switches.micOff && !snapshot.isMicrophoneOpen
+        Image(systemName: isOff ? "circle.slash.fill" : snapshot.isUnable ? "circle" : "circle.fill")
             .accessibilityLabel(Text(verbatim: "Gallium"))
             .accessibilityValue(Text(verbatim: PillStatus(snapshot).text))
     }

@@ -13,6 +13,8 @@ public final class OrbLevel {
 /// The orb. Everything about its look is behind this view; ADR 0001 only changes the files in this folder.
 struct OrbView: View {
     let state: AppState
+    /// Gray instead of amber: Gallium cannot hear or work.
+    var isUnable = false
     var level: OrbLevel?
     /// Diameter of the resting drop. The halo reaches beyond the frame.
     var size: CGFloat = 28
@@ -28,11 +30,15 @@ struct OrbView: View {
         let edge = (size * Self.canvas).rounded()
         Group {
             if OrbRenderer.shared == nil {
-                PlainDrop(state: state).frame(width: size, height: size)
+                PlainDrop(state: state, isUnable: isUnable).frame(width: size, height: size)
             } else if isPicture {
-                StillOrb(state: state, level: level?.value ?? 0, edge: edge, hasHalo: !reducesTransparency)
+                StillOrb(
+                    state: state, isUnable: isUnable, level: level?.value ?? 0, edge: edge,
+                    hasHalo: !reducesTransparency)
             } else {
-                MovingOrb(state: state, level: level, isStill: reducesMotion, hasHalo: !reducesTransparency)
+                MovingOrb(
+                    state: state, isUnable: isUnable, level: level, isStill: reducesMotion,
+                    hasHalo: !reducesTransparency)
             }
         }
         .frame(width: edge, height: edge)
@@ -49,6 +55,7 @@ extension EnvironmentValues {
 
 private struct StillOrb: View {
     let state: AppState
+    let isUnable: Bool
     let level: Float
     let edge: CGFloat
     let hasHalo: Bool
@@ -61,7 +68,7 @@ private struct StillOrb: View {
     }
 
     private var uniforms: OrbUniforms {
-        var motion = OrbMotion(state: state)
+        var motion = OrbMotion(state: state, isUnable: isUnable)
         motion.advance(by: 1, level: level, isStill: false)
         return motion.uniforms(isStill: false, hasHalo: hasHalo)
     }
@@ -70,9 +77,10 @@ private struct StillOrb: View {
 /// Without Metal: a drop in the color of the state.
 private struct PlainDrop: View {
     let state: AppState
+    let isUnable: Bool
 
     var body: some View {
-        let look = OrbLook.of(state)
+        let look = OrbLook.of(state, isUnable: isUnable)
         Circle().fill(
             RadialGradient(
                 colors: [color(look.coreHigh), color(look.coreLow), color(look.fold)],
@@ -86,14 +94,15 @@ private struct PlainDrop: View {
 
 private struct MovingOrb: NSViewRepresentable {
     let state: AppState
+    let isUnable: Bool
     let level: OrbLevel?
     let isStill: Bool
     let hasHalo: Bool
 
-    func makeNSView(context: Context) -> OrbCanvas { OrbCanvas(state: state) }
+    func makeNSView(context: Context) -> OrbCanvas { OrbCanvas(state: state, isUnable: isUnable) }
 
     func updateNSView(_ view: OrbCanvas, context: Context) {
-        view.show(state, level: level, isStill: isStill, hasHalo: hasHalo)
+        view.show(state, isUnable: isUnable, level: level, isStill: isStill, hasHalo: hasHalo)
     }
 
     static func dismantleNSView(_ view: OrbCanvas, coordinator: ()) { view.stop() }
@@ -113,8 +122,8 @@ final class OrbCanvas: NSView {
     private var lastFrame: CFTimeInterval?
     private var occlusion: (any NSObjectProtocol)?
 
-    init(state: AppState) {
-        motion = OrbMotion(state: state)
+    init(state: AppState, isUnable: Bool) {
+        motion = OrbMotion(state: state, isUnable: isUnable)
         super.init(frame: .zero)
         metalLayer.device = OrbRenderer.shared?.device
         metalLayer.pixelFormat = .bgra8Unorm
@@ -129,8 +138,8 @@ final class OrbCanvas: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func show(_ state: AppState, level: OrbLevel?, isStill: Bool, hasHalo: Bool) {
-        motion.show(state)
+    func show(_ state: AppState, isUnable: Bool, level: OrbLevel?, isStill: Bool, hasHalo: Bool) {
+        motion.show(state, isUnable: isUnable)
         self.level = level
         self.isStill = isStill
         self.hasHalo = hasHalo

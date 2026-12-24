@@ -110,6 +110,29 @@ struct PillStatus: Equatable {
     }
 }
 
+extension SessionSnapshot {
+    /// Whether Gallium cannot hear or work until something changes. While it is busy with a typed request it can.
+    var isUnable: Bool {
+        switch state {
+        case .listening, .thinking, .working, .speaking, .done: return false
+        case .error:
+            return switch problem {
+            case .invalidKey, .notSignedIn, .usageLimit, .offline, .unavailable, .permissionMissing: true
+            // Only this request went wrong; the next one may work.
+            case .stuck, .unexpected, nil: false
+            }
+        case .paused: return pauses.contains(.call) && !pauses.contains(.takeover)
+        case .idle:
+            guard confirmation == nil, question == nil, !isMicrophoneOpen else { return false }
+            if switches.micOff || pauses.contains(.call) { return true }
+            return switch hearing {
+            case .off, .starting, .preparing, .noMicrophone, .failed: true
+            case .ready: false
+            }
+        }
+    }
+}
+
 /// Tells the user why Gallium does not react, for a few seconds.
 enum PillHint: Equatable {
     case microphoneOff, microphoneOn, nothingHeard
