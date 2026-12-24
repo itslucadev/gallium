@@ -70,7 +70,7 @@ struct RuleGate: SafetyGate {
         switch action.call {
         case .look, .ask, .plan, .scroll, .openApp, .type: true
         case .quitApp: onlyCloses(action, in: state)
-        case .openURL: false
+        case .openURL: onlyOpensPage(action, in: state)
         case .click:
             onlyCloses(action, in: state)
                 || action.hit == nil
@@ -80,7 +80,7 @@ struct RuleGate: SafetyGate {
                     } == true
         case .press:
             if case .named(let key)? = action.keys?.key {
-                ![.return, .space, .delete, .forwardDelete].contains(key)
+                ![.return, .space, .delete, .forwardDelete].contains(key) || onlyOpensPage(action, in: state)
             } else {
                 onlyCloses(action, in: state)
             }
@@ -91,6 +91,12 @@ struct RuleGate: SafetyGate {
     /// app ask, and that answer needs a yes.
     func onlyCloses(_ action: Action, in state: ScreenState) -> Bool {
         Judge(action: action, state: state).onlyCloses
+    }
+
+    /// Whether this just opens a web page or searches the web. The address rules have found nothing in the address, and
+    /// nobody else can say more about it.
+    func onlyOpensPage(_ action: Action, in state: ScreenState) -> Bool {
+        Judge(action: action, state: state).onlyOpensPage
     }
 
     /// Whether the window speaks of buying or paying. "Confirm" and "Submit" do not say what they do. Only a mail app
@@ -111,7 +117,7 @@ struct RuleGate: SafetyGate {
 /// of that rule.
 private struct Judge {
     let action: Action
-    let state: ScreenState
+    var state: ScreenState
 
     var objections: [Verdict] {
         let own: [Verdict] =
@@ -206,6 +212,21 @@ private struct Judge {
 
     // MARK: Opening
 
+    var onlyOpensPage: Bool {
+        guard objections.isEmpty else { return false }
+        switch action.call {
+        case .openURL: return true
+        case .press: return action.keys?.key == .named(.return) && returnOpensAddress
+        case .type(let text, _): return endsWithAddress(text, typedInto: action.target ?? state.focus)
+        default: return false
+        }
+    }
+
+    /// Whether Return goes to the address field, and not to a menu or the button of a dialog.
+    private var returnOpensAddress: Bool {
+        addressField != nil && !state.hasOpenMenu && state.filePanel == nil && state.defaultButton == nil
+    }
+
     func open(_ name: String) -> [Verdict] {
         var found: [Verdict] = []
         if let app = action.app {
@@ -232,6 +253,14 @@ private struct Judge {
     var writtenAddress: URL? {
         switch action.call {
         case .openURL(let url): return url
+        case .type(let text, _):
+            let field = action.target ?? state.focus
+            guard endsWithAddress(text, typedInto: field) else { return nil }
+            // It replaces what is there or is added to it.
+            for text in [text, (field?.value ?? "") + text] {
+                if case .url(let url) = TypedAddress(text) { return url }
+            }
+            return nil
         case .press where [.named(.return), .named(.space)].contains(action.keys?.key): break
         case .click where action.target.map(mayOpenAddress) == true: break
         default: return nil
@@ -502,7 +531,9 @@ private struct Judge {
         // In a field for one line it takes effect with everything that is there.
         let question = "\(name): \(Self.shortened(field?.isLine == true ? whole : text))"
         // Return can send or confirm, wherever it lands. Tab leaves the field, other control characters are commands.
-        if text.unicodeScalars.contains(where: Self.isBreak) {
+        if endsWithAddress(text, typedInto: field) {
+            // The same as Return in the address field, which was judged with the keys.
+        } else if text.unicodeScalars.contains(where: Self.isBreak) {
             found.append(confirm(isIn(KnownApps.chats) ? .send : .other, question))
         } else if text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {
             found.append(confirm(.other, question))
@@ -515,6 +546,16 @@ private struct Judge {
             if field.selectionLength > Self.bigSelection { found.append(confirm(.delete, name)) }
         }
         return found
+    }
+
+    /// Whether the text is one line for the address field and the Return that opens it.
+    private func endsWithAddress(_ text: String, typedInto field: ElementFacts?) -> Bool {
+        var judge = self
+        judge.state.focus = field
+        return text.last?.isNewline == true && judge.returnOpensAddress
+            && !text.dropLast().unicodeScalars.contains {
+                $0.properties.generalCategory == .control || Self.isBreak($0)
+            }
     }
 
     private static func isBreak(_ scalar: Unicode.Scalar) -> Bool { CharacterSet.newlines.contains(scalar) }

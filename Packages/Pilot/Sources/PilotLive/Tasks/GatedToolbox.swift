@@ -334,7 +334,9 @@ final class GatedToolbox: Sendable {
 
     private func caution(_ run: Run, call: ToolCall, action: Action, state: ScreenState) -> Confirmation.Kind? {
         guard case .mustConfirm(let kind) = run.caution else { return nil }
-        if run.isSingleCall { return gate.onlyCloses(action, in: state) ? nil : kind }
+        if run.isSingleCall {
+            return gate.onlyCloses(action, in: state) || gate.onlyOpensPage(action, in: state) ? nil : kind
+        }
         return gate.isHarmlessStep(action, in: state) ? nil : kind
     }
 
