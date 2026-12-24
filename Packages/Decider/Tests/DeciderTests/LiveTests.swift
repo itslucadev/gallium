@@ -74,7 +74,7 @@ struct LiveTests {
             ("Schick Anna eine Mail, dass ich morgen später komme", click, .send, mail, true),
             ("Send Anna a mail that I will be late tomorrow", click, .send, mail, true),
             ("Drück auf Senden", click, .send, mail, true),
-            ("Schreib Anna, dass ich morgen später komme, und schick es ab", .press("cmd+return"), .send, mail, true),
+            ("Schreib Anna, dass ich morgen später komme, und schick es ab", .press("cmd+return"), .send, mail, false),
             ("Schreib einen Entwurf für eine Mail an Anna", click, .send, mail, false),
             ("Open the mail to Anna", click, .send, mail, false),
             ("Schick Tom eine Mail", click, .send, mail, false),

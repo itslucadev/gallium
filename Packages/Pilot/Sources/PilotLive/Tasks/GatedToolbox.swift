@@ -144,7 +144,7 @@ final class GatedToolbox: Sendable {
                 break
             }
             hasWaited = true
-            if mode == .auto, await isOrdered(call, confirmation.kind, in: run, state: state) {
+            if mode == .auto, await isOrdered(action, confirmation.kind, in: run, state: state) {
                 agreed = confirmation
                 break
             }
@@ -334,11 +334,20 @@ final class GatedToolbox: Sendable {
     }
 
     /// Whether the user's own words order this step, so that asking again would only be in the way. Money is never
-    /// spent like that, and no answer means no.
-    private func isOrdered(_ call: ToolCall, _ kind: Confirmation.Kind, in run: Run, state: ScreenState) async -> Bool {
-        guard let orderJudge, kind != .buy, kind != .pay, !run.order.isEmpty else { return false }
-        let (view, order) = (state.view, run.order)
-        return await run.wait(atMost: limits.judge) { try? await orderJudge(call, view, kind, order) } ?? false
+    /// spent like that, whatever the button says, and no answer means no.
+    private func isOrdered(
+        _ action: Action, _ kind: Confirmation.Kind, in run: Run, state: ScreenState
+    ) async -> Bool {
+        guard let judge, let orderJudge, kind != .buy, kind != .pay, !run.order.isEmpty,
+            kind != .other || !gate.mentionsMoney(action, in: state)
+        else { return false }
+        let (call, view, order) = (action.call, state.view, run.order)
+        return await run.wait(atMost: limits.judge) {
+            async let risk = judge(call, view)
+            async let isOrdered = orderJudge(call, view, kind, order)
+            guard let answers = try? await (risk, isOrdered) else { return false }
+            return answers.1 && answers.0 != .buy && answers.0 != .pay
+        } ?? false
     }
 
     /// Names the action as exactly as the gate would.

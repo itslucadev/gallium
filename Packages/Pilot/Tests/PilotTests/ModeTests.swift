@@ -17,12 +17,14 @@ private struct Clicked {
 @Suite struct ModeTests {
     /// Clicks the button in this mode and returns what the user was asked and what was pressed.
     private func click(
-        _ label: String, _ mode: ConfirmationMode, orderJudge: OrderJudge? = nil, order: String = "Do it",
+        _ label: String, _ mode: ConfirmationMode, orderJudge: OrderJudge? = nil,
+        judge: RiskJudge? = { _, _ in nil }, order: String = "Do it", around: String = "",
         caution: Caution = .standard
     ) async -> Clicked {
-        let mac = FakeMac().add("b", button(label))
+        var mac = FakeMac().add("b", button(label))
+        if !around.isEmpty { mac = mac.add("t", AXNode(role: "AXStaticText", title: around)) }
         let user = TestUser { _ in false }
-        let pilot = LiveTaskPilot(mac, user: user, orderJudge: orderJudge, mode: { mode })
+        let pilot = LiveTaskPilot(mac, user: user, judge: judge, orderJudge: orderJudge, mode: { mode })
         let tools = pilot.tools(caution, for: order)
         _ = await tools.run(.look)
         _ = await tools.run(.click(.element("e1"), .single))
@@ -60,6 +62,16 @@ private struct Clicked {
         #expect(await click("Buy now", .auto, orderJudge: yes).asked == 1)
     }
 
+    /// Neither button says that it costs money.
+    @Test func hiddenPurchasesAskInAutoToo() async {
+        let yes: OrderJudge = { _, _, _, _ in true }
+        #expect(await click("Confirm", .auto, orderJudge: yes).asked == 0)
+        #expect(await click("Confirm", .auto, orderJudge: yes, around: "Order total 89 EUR, pay by card").asked == 1)
+        for judge: RiskJudge? in [nil, { @Sendable _, _ in .buy }, { @Sendable _, _ in throw Problem.offline }] {
+            #expect(await click("Send", .auto, orderJudge: yes, judge: judge).asked == 1)
+        }
+    }
+
     @Test func passwordsAndCommandLinesStayOffLimits() async {
         let mac = FakeMac().add("p", AXNode(role: "AXTextField", subrole: "AXSecureTextField", title: "Password"))
         let tools = LiveTaskPilot(mac, user: TestUser { _ in true }, mode: { .full }).tools
@@ -74,7 +86,7 @@ private struct Clicked {
         let mac = FakeMac().add("b", button("Send"))
         let orders = Mutex<[String]>([])
         let pilot = LiveTaskPilot(
-            mac, user: TestUser { _ in false },
+            mac, user: TestUser { _ in false }, judge: { _, _ in nil },
             orderJudge: { _, _, _, order in
                 orders.withLock { $0.append(order) }
                 return false

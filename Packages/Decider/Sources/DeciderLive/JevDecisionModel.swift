@@ -206,12 +206,13 @@ public final class JevDecisionModel: DecisionModel {
     public func isOrdered(
         _ call: ToolCall, _ kind: Confirmation.Kind, by request: String, on screen: ScreenView
     ) async throws -> Judgement<Bool> {
-        let step = questions.step(call, on: screen)
-        // Neither the step nor its consequence is known.
-        guard !request.isBlank, step != nil || kind != .other else { return Judgement(false, confidence: 1) }
+        // The model does not get to see everything. What it cannot know, it must not approve.
+        guard !request.isBlank, !questions.hidesPart(of: call), let step = questions.step(call, on: screen) else {
+            return Judgement(false, confidence: 1)
+        }
         return try await ask(.risk) { [questions] apps in
             let state = questions.state(
-                of: step ?? "pressed a key in the current window", kind, orderedBy: request, on: screen, apps: apps)
+                of: step, kind, orderedBy: request, on: screen, apps: apps)
             return (try questions.body(state: state, questions: questions.aboutOrder()), ())
         } read: { [rules] reply, _ throws(MalformedReply) in
             Judgement(try reply.probability("ordered"), atLeast: rules.orderedFrom)

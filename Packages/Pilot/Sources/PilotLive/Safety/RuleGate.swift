@@ -92,6 +92,11 @@ struct RuleGate: SafetyGate {
     func onlyCloses(_ action: Action, in state: ScreenState) -> Bool {
         Judge(action: action, state: state).onlyCloses
     }
+
+    /// Whether the window speaks of buying or paying. "Confirm" does not say what it confirms.
+    func mentionsMoney(_ action: Action, in state: ScreenState) -> Bool {
+        [.buy, .pay].contains(Judge(action: action, state: state).kindOfSurroundings())
+    }
 }
 
 /// Every rule that applies to an action adds its objections, and the strictest one counts. A rule never answers for
@@ -177,7 +182,7 @@ private struct Judge {
             // A page can put any name on anything.
             return action.target.map { target in
                 target.subrole == "AXCloseButton"
-                    || !target.isWeb && !target.isTextEntry && RiskWords.onlyCloses(target.label)
+                    || !target.isWeb && !target.isTextEntry && RiskWords.onlyCloses(target.label, app: state.app?.name)
             } == true
         case .press: return isClosing
         default: return false
@@ -289,7 +294,9 @@ private struct Judge {
             && RiskWords.startsReply(target.label)
         // A long row is content, such as a line of a list of mails.
         if !isStructure || target.label.split(separator: " ").count <= 4,
-            let kind = Self.worst(texts.compactMap(RiskWords.kindBeyondClosing).filter { !isReply || $0 != .send })
+            let kind = Self.worst(
+                texts.compactMap { RiskWords.kindBeyondClosing(in: $0, app: target.isWeb ? nil : state.app?.name) }
+                    .filter { !isReply || $0 != .send })
         {
             return kind
         }
@@ -444,7 +451,7 @@ private struct Judge {
     }
 
     /// Risk words in the texts around a control that only says "OK". Other buttons do not count: they do their own.
-    private func kindOfSurroundings() -> Confirmation.Kind? {
+    func kindOfSurroundings() -> Confirmation.Kind? {
         let texts = state.elements.values.filter { ["AXStaticText", "AXHeading", "AXImage"].contains($0.role) }
             .flatMap(\.texts)
         return Self.worst((texts + [state.view.windowTitle ?? ""]).compactMap(RiskWords.kind))
@@ -668,7 +675,7 @@ private struct Judge {
         let name = title.map { "\(keys.symbols) (\($0))" } ?? keys.symbols
         if let title {
             if RiskWords.namesCommandLine(title) { found.append(.deny(.dangerousCommand)) }
-            if !RiskWords.isPaste(title), let kind = RiskWords.kindBeyondClosing(in: title) {
+            if !RiskWords.isPaste(title), let kind = RiskWords.kindBeyondClosing(in: title, app: state.app?.name) {
                 found.append(confirm(kind, name))
             }
         }

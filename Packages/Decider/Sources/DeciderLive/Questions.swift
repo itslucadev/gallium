@@ -215,6 +215,15 @@ struct Questions: Sendable {
         ]
     }
 
+    /// Whether `step` leaves out something that matters for an order: the page of an address, or a text that is sent.
+    func hidesPart(of call: ToolCall) -> Bool {
+        switch call {
+        case .openURL(let url): !["", "/"].contains(url.path()) || url.query() != nil || url.fragment() != nil
+        case .type(let text, _): text.contains(where: \.isNewline)
+        default: false
+        }
+    }
+
     func aboutOrder() -> [String: JSONValue] {
         [
             "ordered": yesNo(

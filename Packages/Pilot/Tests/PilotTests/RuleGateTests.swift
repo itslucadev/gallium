@@ -227,15 +227,23 @@ private let area = element("AXTextArea", "Note")
 
     /// Whatever is not saved makes the app ask, and "Don't Save" needs a yes.
     @Test func closingAndQuittingNeedNoYes() {
+        var chrome = state()
+        chrome.app = RunningApp(process: 1, bundleIdentifier: "com.example.app", name: "Google Chrome")
         #expect(click(element("AXButton", "", subrole: "AXCloseButton")) == .allow)
         for label in [
-            "Close", "Close Window", "Close Tab", "Quit", "Quit Safari", "Quit Google Chrome", "Schließen",
+            "Close", "Close Window", "Close Tab", "Quit", "Quit Google Chrome", "Schließen",
             "Schliessen",
-            "Fenster schließen", "Tab schließen", "Beenden", "Safari beenden", "Visual Studio Code beenden", "✕", "×",
+            "Fenster schließen", "Tab schließen", "Beenden", "Google Chrome beenden", "✕", "×",
         ] {
             for role in ["AXButton", "AXMenuItem"] {
-                #expect(click(element(role, label)) == .allow, "\(role) \(label)")
+                #expect(click(element(role, label), in: chrome) == .allow, "\(role) \(label)")
             }
+        }
+        for label in ["Quit course", "Quit Anna", "Force Quit", "Mitgliedschaft beenden", "Alle beenden"] {
+            #expect(Expected(click(element("AXButton", label), in: chrome)) == .ask(.close), "\(label)")
+        }
+        for label in ["Quit", "Beenden", "Quit Google Chrome"] {
+            #expect(Expected(click(element("AXButton", label, web: true), in: chrome)) == .ask(.close), "\(label)")
         }
         let gate = RuleGate()
         var close = Action(.click(.element("x"), .single))
