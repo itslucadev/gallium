@@ -98,14 +98,14 @@ import Testing
         let rules = SessionRules()
         var conversation = Conversation(rules: rules)
         for number in 0..<200 {
-            var exchange = Exchange(id: UUID(), request: "request \(number)")
+            var exchange = Exchange(id: UUID(), request: "request \(number)", trust: .trusted)
             exchange.reachedMainModel = number.isMultiple(of: 2)
             exchange.answer = String(repeating: "a", count: 50_000)
             exchange.steps = Array(repeating: "click", count: 500)
             exchange.ending = .interrupted
             conversation.add(exchange)
         }
-        let messages = conversation.messages(for: "now", notes: [])
+        let messages = conversation.messages(for: "now", trust: .trusted, notes: [])
         #expect(conversation.exchanges.count <= rules.maxExchanges)
         #expect(messages.reduce(0) { $0 + text($1).count } < 3 * rules.maxContextLength)
         #expect(text(messages.last!).hasSuffix("now"))

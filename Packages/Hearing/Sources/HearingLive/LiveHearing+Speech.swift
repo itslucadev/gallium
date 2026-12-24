@@ -14,6 +14,9 @@ final class Speech {
     var keyUp: Int?
     /// It may come from the speakers, so only a confirmed voice counts.
     var needsProof = false
+    /// The Mac became audible meanwhile, or nobody knows whether its sound is taken out. Then another voice may be a
+    /// video, while a voice that is too short to tell still counts.
+    var mayBeMac = false
     var began: ContinuousClock.Instant?
     var ended: ContinuousClock.Instant?
     var lastVoice = 0
@@ -21,7 +24,7 @@ final class Speech {
     var lastText = ""
     var isAnnounced = false
     var isAnnouncedLater = false
-    /// Another voice. Looked at once more at the end.
+    /// Probably the sound of the Mac. Looked at once more at the end.
     var isSilenced = false
 
     init(audio: [Float], isHeld: Bool) {
@@ -42,6 +45,7 @@ extension LiveHearing {
             if let speech, !speech.isHeld {
                 speech.isHeld = true
                 speech.needsProof = false
+                speech.mayBeMac = false
                 speech.isSilenced = false
             } else if speech == nil, microphone != nil {
                 beginHeldSpeech()
@@ -68,6 +72,7 @@ extension LiveHearing {
         }
         recent = Array((recent + block.audio).suffix(rules.keptBeforeSpeech))
         guard let speech else { return }
+        if !speech.isHeld, mayBeMac(block) { speech.mayBeMac = true }
 
         speech.audio += block.audio
         if block.speechProbability >= rules.speechOn {
@@ -95,6 +100,12 @@ extension LiveHearing {
             speech.lastPartial = speech.audio.count
             recognize(speech, isFinal: false)
         }
+    }
+
+    /// Whether the Mac was audible on speakers without a recording of it that is known to work.
+    private func mayBeMac(_ block: HeardBlock) -> Bool {
+        let isPlaying = situation?.playsOnSpeakers == true || lastPlayed.map { block.began < $0 } == true
+        return isPlaying && (!block.hasReference || echo == .noSystemAudio || !hasHeardMac)
     }
 
     func finish(_ speech: Speech) {
@@ -161,15 +172,18 @@ extension LiveHearing {
         guard isFinal || self.speech === speech else { return }
         do {
             var voice = VoiceMatch.notChecked
-            if !speech.isHeld, check.isNeeded, let embedder = toolkit.embedder {
-                voice = try await check.match(spoken, with: embedder)
+            if !speech.isHeld, check.isNeeded {
+                // Without the model nobody can vouch for the voice.
+                voice = .tooShort
+                if let embedder = toolkit.embedder { voice = try await check.match(spoken, with: embedder) }
             }
             guard self.run?.id == run.id else { return }
             // The key may have gone down meanwhile.
             if speech.isHeld { voice = .notChecked }
-            let isAccepted = voice != .rejected && (!speech.needsProof || voice == .confirmed)
+            // The voice says who it was, not whether it counts. It decides only about what the Mac may have played.
+            let isPerson = speech.needsProof ? voice == .confirmed : !speech.mayBeMac || voice != .rejected
             if isFinal { publish(SpeechSummary(began: began, ended: ended, voice: voice)) }
-            guard isAccepted else {
+            guard isPerson else {
                 if isFinal || spoken.count >= rules.enoughForSureVoice {
                     speech.isSilenced = true
                     discard(speech)

@@ -12,6 +12,8 @@ struct Request: Sendable {
 
     let text: String
     let origin: RequestOrigin
+    /// Whether the user said it, as far as anybody can tell. What it continues can only lower that.
+    let trust: Trust
     let language: Locale.Language
     var kind = Kind.new
     /// It was found to be risky before.
@@ -50,6 +52,9 @@ struct Run {
     var screen: ScreenView?
     var task: Task<Void, Never>?
 
+    /// The strictest of this request and everything it continues.
+    var trust: Trust { exchange.trust }
+
     /// The decision model does not say which kind of risk it sees.
     var caution: Caution { mustConfirm ? .mustConfirm(.other) : .standard }
 }
@@ -65,7 +70,7 @@ extension LiveSession {
         if endsPause(text) { return parts.pilot.resume() }
         forgetPendingSpeech()
         language = Phrases.language(of: text, otherwise: language)
-        begin(Request(text: text, origin: .typed, language: language))
+        begin(Request(text: text, origin: .typed, trust: .trusted, language: language))
     }
 
     /// Whether these words let a paused task go on. As a new request they would replace it instead.
@@ -93,11 +98,12 @@ extension LiveSession {
         let mustConfirm = request.isRisky || run?.mustConfirm == true
         let isInterrupting = run != nil
         endRun(.interrupted)
-        var exchange = Exchange(id: UUID(), request: request.text)
-        if isInterrupting || request.kind == .retry || SpokenWords.isGoOn(request.text),
-            let last = conversation.exchanges.last
-        {
-            exchange.continues = last.continues.union([last.id])
+        var exchange = Exchange(id: UUID(), request: request.text, trust: request.trust)
+        if let last = conversation.exchanges.last {
+            let continuesLast = isInterrupting || request.kind == .retry || SpokenWords.isGoOn(request.text)
+            if continuesLast { exchange.continues = last.continues.union([last.id]) }
+            // Nobody else's request becomes the user's by being corrected or repeated, nor the other way round.
+            if continuesLast || SpokenWords.isRepeat(request.text) { exchange.trust = request.trust.and(last.trust) }
         }
         silence()
         prepareForRequest()
@@ -246,7 +252,8 @@ extension LiveSession {
         markAsTask()
         run?.step = call
         publish()
-        let result = await parts.pilot.tools(before.caution, for: before.request.text).run(call)
+        let result = await parts.pilot.tools(before.caution, for: before.request.text, trust: before.trust)
+            .run(call)
         guard isCurrent(id) else { return }
         record(call, result)
         let step = call.summary(on: before.screen, maxLength: rules.maxTypedLength)
@@ -314,11 +321,13 @@ extension LiveSession {
             guard isCurrent(id) else { return }
             let turn = Turn(
                 conversation: conversation.id, instructions: Prompts.instructions,
-                messages: conversation.messages(for: current.request.text, notes: notes), model: model.name)
+                messages: conversation.messages(
+                    for: current.request.text, trust: current.request.trust, notes: notes), model: model.name)
             run?.exchange.reachedMainModel = true
             let taskEnd = Mutex<TaskEnd?>(nil)
             let events = parts.pilot.run(
-                turn, on: kind == .chat ? model.route.lookingOnly : model.route, caution: current.caution
+                turn, on: kind == .chat ? model.route.lookingOnly : model.route, caution: current.caution,
+                trust: current.trust
             ) { end in taskEnd.withLock { $0 = end } }
             for try await event in events {
                 guard isCurrent(id) else { return }

@@ -21,8 +21,8 @@ struct Speech: Sendable {
     var isHotkey: Bool
     var voice = VoiceMatch.notChecked
 
-    /// With a voice enrolled, only that one can answer, or whoever holds the talk key.
-    var mayAnswer: Bool { voice == .confirmed || voice == .notChecked }
+    /// The voice is not checked while the talk key is held or nobody is enrolled. Everybody else has to be recognized.
+    var trust: Trust { voice == .confirmed || voice == .notChecked ? .trusted : .untrusted }
 }
 
 struct HearingState {
@@ -184,13 +184,12 @@ extension LiveSession {
         if mayBeEcho || !(inquiries.first.map { isAnswerable($0, at: utterance.began) } ?? false) {
             speech.inquiry = nil
         }
-        guard !text.isEmpty, !(mayBeEcho && SpokenWords.isEcho(text, of: output.script))
-        else { return ignoreSpeech(speech.id) }
+        guard !text.isEmpty, !(mayBeEcho && isEcho(text, speech.voice)) else { return ignoreSpeech(speech.id) }
 
         if let inquiry = inquiries.first, let confirmation = inquiry.confirmation {
             switch SpokenWords.consent(text, to: confirmation.kind) {
             case .yes:
-                if speech.inquiry == inquiry.id, speech.mayAnswer {
+                if speech.inquiry == inquiry.id, speech.trust == .trusted {
                     answer(inquiry.id, .yes)
                 } else {
                     inquiries[0].wasYesIgnored = true
@@ -201,14 +200,12 @@ extension LiveSession {
                 answer(inquiry.id, .no)
                 return ignoreSpeech(speech.id)
             case .unclear:
-                // Counts as no, and may still be a correction.
-                if speech.inquiry == inquiry.id { answer(inquiry.id, .no) }
+                // Counts as no, and may still be a correction. Someone else may be talking about anything, so there it
+                // is a no only if Gallium was meant.
+                if speech.inquiry == inquiry.id, speech.voice != .rejected { answer(inquiry.id, .no) }
             }
         }
         if run != nil || output.isBusy || speech.interruptedVoice, SpokenWords.isStop(text) { return stop() }
-        // Anyone may say no or stop, but someone else gives no orders.
-        guard speech.voice != .rejected, !leavesQuestionOpen(speech) else { return ignoreSpeech(speech.id) }
-
         if endsPause(text) {
             // The task goes on without another check. So the user must hold the talk key or be known by voice, and must
             // have seen the pause; a video or Gallium's own voice does not count.
@@ -219,6 +216,8 @@ extension LiveSession {
             }
             return ignoreSpeech(speech.id)
         }
+        // Any other request would end the pause as well.
+        guard !needsTrust(speech) else { return ignoreSpeech(speech.id) }
 
         let previous = ears.judging
         let epoch = ears.epoch
@@ -228,12 +227,13 @@ extension LiveSession {
         }
     }
 
-    /// Whether a question is open and the voice is not good enough for it. Then the speech is no correction either, or
-    /// it would answer the question in a roundabout way.
-    private func leavesQuestionOpen(_ speech: Speech) -> Bool {
-        guard inquiries.first?.question != nil, !speech.mayAnswer else { return false }
-        inquiries[0].wasAnswerIgnored = true
-        return true
+    /// Whether the user has the mouse and this could be somebody else, who must not get the task going again.
+    private func needsTrust(_ speech: Speech) -> Bool { pauses.contains(.takeover) && speech.trust == .untrusted }
+
+    /// Gallium's own voice is never the enrolled one, so there a few misheard words do not make it a person.
+    private func isEcho(_ text: String, _ voice: VoiceMatch) -> Bool {
+        SpokenWords.isEcho(text, of: output.script)
+            || (voice == .rejected && SpokenWords.isNearlyEcho(text, of: output.script))
     }
 
     private func isBefore(_ moment: ContinuousClock.Instant?, _ other: ContinuousClock.Instant?) -> Bool {
@@ -264,7 +264,8 @@ extension LiveSession {
 
     private func judge(_ text: String, _ spokenIn: Locale.Language?, _ speech: Speech, _ epoch: Int) async {
         guard ears.epoch == epoch else { return }
-        let isReply = speech.inquiry != nil && speech.inquiry == inquiries.first?.id
+        let isReply =
+            speech.inquiry != nil && speech.inquiry == inquiries.first?.id && inquiries.first?.question != nil
         let origin: RequestOrigin = speech.isHotkey ? .hotkey : isReply ? .reply : .speech
         // The look began with the first word, unless a task was running then.
         let screen = run == nil ? await (isLookFresh ? lastLook?.value : look()) : nil
@@ -272,15 +273,20 @@ extension LiveSession {
         guard ears.epoch == epoch else { return }
         take(decided.decision)
 
-        // The question may have appeared meanwhile.
-        if leavesQuestionOpen(speech) || (!origin.isExplicit && decided.decision.route == .ignore) {
+        // Without a judgement nobody knows whether Gallium was meant. Only the user gets the benefit of the doubt.
+        let isDoubtful = speech.trust == .untrusted && !decided.decision.isJudged
+        if !origin.isExplicit, isDoubtful || decided.decision.route == .ignore {
+            if isDoubtful, isReply, inquiries.first?.id == speech.inquiry { inquiries[0].wasAnswerIgnored = true }
             ignoreSpeech(speech.id)
-        } else if isReply, let inquiry = inquiries.first, inquiry.id == speech.inquiry, inquiry.question != nil {
-            answer(inquiry.id, .text(text))
+        } else if needsTrust(speech) {
+            // The pause may have begun meanwhile.
+            ignoreSpeech(speech.id)
+        } else if isReply, let inquiry = inquiries.first, inquiry.id == speech.inquiry {
+            answer(inquiry.id, .text(text, speech.trust))
             ignoreSpeech(speech.id)
         } else {
             language = spokenIn ?? Phrases.language(of: text, otherwise: language)
-            begin(Request(text: text, origin: origin, language: language), decided)
+            begin(Request(text: text, origin: origin, trust: speech.trust, language: language), decided)
         }
         publish()
     }
@@ -291,4 +297,9 @@ extension LiveSession {
         ears.judging?.cancel()
         ears.judging = nil
     }
+}
+
+extension Decision {
+    /// Whether the decision model answered. Fixed phrases alone do not tell who was meant.
+    fileprivate var isJudged: Bool { source == .model || judgements != nil }
 }

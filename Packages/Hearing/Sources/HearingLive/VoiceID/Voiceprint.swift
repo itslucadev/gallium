@@ -38,7 +38,7 @@ struct VoiceCheck: Sendable {
     private let prints: [Voiceprint]
     private let rules: HearingRules
 
-    /// Without a voiceprint for this microphone those of the others count, rather than letting everybody in.
+    /// Without a voiceprint for this microphone those of the others count, rather than confirming everybody.
     init(_ all: [Voiceprint], microphone: Microphone?, rules: HearingRules) {
         let own = all.filter { $0.microphone.id == microphone?.id }
         prints = own.isEmpty ? all : own

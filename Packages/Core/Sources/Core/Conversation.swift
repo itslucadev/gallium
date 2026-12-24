@@ -14,10 +14,13 @@ public struct Message: Sendable, Equatable {
 
     public let role: Role
     public let parts: [Part]
+    /// For messages of the user: whether these are the user's own words. Models do not get to know it.
+    public let trust: Trust
 
-    public init(_ role: Role, _ parts: [Part]) {
+    public init(_ role: Role, _ parts: [Part], trust: Trust = .trusted) {
         self.role = role
         self.parts = parts
+        self.trust = trust
     }
 
     public init(_ role: Role, _ text: String) {

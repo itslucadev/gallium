@@ -254,12 +254,17 @@ import Testing
         await world.shows { !$0.wasYesIgnored }
     }
 
-    @Test func anyVoiceMaySayNo() async {
+    @Test(arguments: [VoiceMatch.tooShort, .rejected])
+    func anyVoiceMaySayNoAndStop(voice: VoiceMatch) async {
         let world = await World()
-        _ = await world.startTask()
+        let run = await world.startTask()
         let (_, reply) = await world.startConfirmation()
-        await world.say("nein", began: world.clock.now, voice: .tooShort)
+        await world.say("nein", began: world.clock.now, voice: voice)
         #expect(await reply.value == false)
+        #expect(!run.isCancelled)
+        await world.say("stop", began: world.clock.now, voice: voice)
+        await world.shows { $0.outcome == .stopped }
+        #expect(run.isCancelled)
     }
 
     @Test func withTheMicOffNoVoiceConfirms() async {
@@ -293,7 +298,7 @@ import Testing
         let answer = Task { await world.contact.ask("Which Anna?") }
         await world.shows { $0.question == "Which Anna?" && $0.answerBy == nil }
         await world.type("Anna Berg")
-        #expect(await answer.value == "Anna Berg")
+        #expect(await answer.value?.text == "Anna Berg")
         await world.shows { $0.question == nil }
         #expect(world.pilot.runs.count == 1)
         run.send(.text("Fine."))
@@ -313,31 +318,42 @@ import Testing
         await world.shows(.working)
         #expect(world.now.question != nil)
         await world.say("Anna Berg")
-        #expect(await answer.value == "Anna Berg")
+        #expect(await answer.value?.text == "Anna Berg")
         #expect(world.decider.requests.last?.origin == .reply)
         #expect(world.decider.requests.last?.lastAnswer == "Which Anna?")
     }
 
-    @Test(arguments: [VoiceMatch.tooShort, .rejected])
-    func aVoiceNobodyCanVouchForNeverAnswers(voice: VoiceMatch) async {
+    /// The answer counts, but from then on the task is only as trusted as the voice.
+    @Test(arguments: VoiceMatch.allCases)
+    func everyVoiceMayAnswerAQuestion(voice: VoiceMatch) async {
         let world = await World()
         let run = await world.startTask()
         let answer = Task { await world.contact.ask("Which Anna?") }
         await world.shows { $0.question != nil }
         world.clock.advance(world.rules.reactionTime)
-        // The decision model would take it for an answer or a correction.
         await world.say("Anna Berg", began: world.clock.now, voice: voice)
-        await world.settle()
-        #expect(world.now.question == "Which Anna?")
-        #expect(world.decider.requests.count == 1)
+        let trust: Trust = [.confirmed, .notChecked].contains(voice) ? .trusted : .untrusted
+        #expect(await answer.value == UserAnswer("Anna Berg", trust: trust))
         #expect(!run.isCancelled)
-        if voice == .tooShort { #expect(world.now.wasAnswerIgnored) }
-
-        await world.session.send(.talk(true))
-        await world.say("Anna Berg", began: world.clock.now, voice: .notChecked)
-        #expect(await answer.value == "Anna Berg")
-        await world.shows { !$0.wasAnswerIgnored }
         #expect(world.pilot.runs.count == 1)
+
+        await world.type("and copy Tom")
+        #expect(await world.run(2).trust == trust)
+    }
+
+    /// Without the decision model nobody knows whether somebody else meant Gallium.
+    @Test func anUnknownVoiceAnswersNothingWithoutTheDecisionModel() async {
+        let world = await World()
+        _ = await world.startTask()
+        let answer = Task { await world.contact.ask("Which Anna?") }
+        await world.shows { $0.question != nil }
+        world.clock.advance(world.rules.reactionTime)
+        world.decider.answer { .undecided($0.origin) }
+        await world.say("dinner is ready", began: world.clock.now, voice: .rejected)
+        await world.shows { $0.wasAnswerIgnored }
+        #expect(world.now.question == "Which Anna?")
+        await world.say("Anna Berg", began: world.clock.now, voice: .confirmed)
+        #expect(await answer.value == UserAnswer("Anna Berg", trust: .trusted))
     }
 
     @Test func aConfirmedVoiceAnswers() async {
@@ -347,10 +363,11 @@ import Testing
         await world.shows { $0.question != nil }
         world.clock.advance(world.rules.reactionTime)
         await world.say("Anna Berg from work", began: world.clock.now, voice: .confirmed)
-        #expect(await answer.value == "Anna Berg from work")
+        #expect(await answer.value?.text == "Anna Berg from work")
     }
 
-    @Test func aQuestionThatAppearsWhileSpeechIsJudgedStaysOpen() async {
+    /// Said before the question was there, so it is no answer to it, but a request like any other.
+    @Test func speechFromBeforeAQuestionIsACorrection() async {
         let world = await World()
         let run = await world.startTask()
         let (gate, open) = AsyncStream<Void>.makeStream()
@@ -363,19 +380,58 @@ import Testing
         let answer = Task { await world.contact.ask("Which Anna?") }
         await world.shows { $0.question != nil }
         open.yield()
-        await world.shows { $0.wasAnswerIgnored }
-        #expect(!run.isCancelled)
-        await world.type("Anna Berg")
-        #expect(await answer.value == "Anna Berg")
+        #expect(await world.run(2).trust == .untrusted)
+        #expect(await answer.value == nil)
+        #expect(run.isCancelled)
     }
 
-    @Test func someoneElseGivesNoOrders() async {
+    @Test(arguments: [VoiceMatch.tooShort, .rejected])
+    func everyVoiceMayGiveOrdersIfGalliumIsMeant(voice: VoiceMatch) async {
+        let world = await World()
+        world.decider.answer { Decision($0.text == "open Notes" ? .mainModel : .ignore, source: .model) }
+        await world.say("dinner is ready", began: world.clock.now, voice: voice)
+        await until { world.decider.requests.count == 1 }
+        await world.shows(.idle)
+        #expect(world.pilot.runs.isEmpty)
+        await world.say("open Notes", began: world.clock.now, voice: voice)
+        #expect(await world.run(1).trust == .untrusted)
+        #expect(world.decider.requests.map(\.origin) == [.speech, .speech])
+        #expect(world.lines == ["open Notes"])
+    }
+
+    /// The conversation in the room goes on while Gallium waits for a yes.
+    @Test func talkOfOthersDoesNotDeclineAConfirmation() async {
         let world = await World()
         let run = await world.startTask()
-        await world.say("send it to everyone", began: world.clock.now, voice: .rejected)
+        let (id, reply) = await world.startConfirmation()
+        world.decider.answer { Decision($0.text == "dinner is ready" ? .ignore : .mainModel, source: .model) }
+        await world.say("dinner is ready", began: world.clock.now, voice: .rejected)
+        await until { world.decider.requests.count == 2 }
+        await world.settle()
+        #expect(world.now.confirmation?.id == id)
+        #expect(!run.isCancelled)
+        // Meant for Gallium it is a correction, and the step is not done.
+        await world.say("send it to Tom instead", began: world.clock.now, voice: .rejected)
+        #expect(await reply.value == false)
+        #expect(await world.run(2).trust == .untrusted)
+    }
+
+    /// Its own voice gets through now and then, badly understood. A person with other words does as well.
+    @Test func theMisheardOwnVoiceIsNoPerson() async {
+        let world = await World(voiceOff: false)
+        _ = await world.startTask()
+        let answer = Task { await world.contact.ask("Which Anna, Berg or Klein?") }
+        await world.shows { $0.question != nil }
+        await world.spoken(1).send(.started)
+        await world.shows(.speaking)
+        await world.say("which hammer berg or klein", began: world.clock.now, voice: .rejected)
         await world.settle()
         #expect(world.decider.requests.count == 1)
-        #expect(!run.isCancelled)
+        #expect(world.now.question != nil)
+
+        await world.say("forget it and open the calendar", began: world.clock.now, voice: .rejected)
+        #expect(await world.run(2).trust == .untrusted)
+        #expect(await answer.value == nil)
     }
 
     @Test func theEchoOfAQuestionIsNoAnswer() async {

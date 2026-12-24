@@ -25,7 +25,7 @@ public final class SessionContact: UserContact {
         await link.withLock { $0.session }?.confirm(confirmation) ?? false
     }
 
-    public func ask(_ question: String) async -> String? {
+    public func ask(_ question: String) async -> UserAnswer? {
         await link.withLock { $0.session }?.ask(question)
     }
 }

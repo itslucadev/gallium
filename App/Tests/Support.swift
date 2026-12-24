@@ -34,8 +34,10 @@ let sending = ToolCall.press("cmd+return")
 final class NotingPilot: TaskPilot {
     private struct Tools: Toolbox {
         let pilot: NotingPilot
+        let trust: Trust
         func run(_ call: ToolCall) async -> ToolResult {
             guard call != .look else { return ToolResult(.done, screen: ScreenView()) }
+            pilot.trusted.withLock { $0.append(trust) }
             if call == sending {
                 let question = Core.Confirmation(kind: .send, target: "Send")
                 guard await pilot.contact.confirm(question), !Task.isCancelled else { return ToolResult(.refused) }
@@ -47,26 +49,34 @@ final class NotingPilot: TaskPilot {
 
     private let contact: SessionContact
     private let done = Mutex<[ToolCall]>([])
+    /// The trust of every action it was asked for.
+    private let trusted = Mutex<[Trust]>([])
+    private let resumed = Mutex(0)
+    private let current = Mutex<AsyncThrowingStream<PilotEvent, any Error>.Continuation?>(nil)
     private let brake = AsyncStream<Void>.makeStream()
 
     init(contact: SessionContact) { self.contact = contact }
 
     var actions: [ToolCall] { done.withLock { $0 } }
+    var trusts: [Trust] { trusted.withLock { $0 } }
+    var resumes: Int { resumed.withLock { $0 } }
+    var isRunning: Bool { current.withLock { $0 != nil } }
+    /// The user takes the mouse.
+    func pause() { current.withLock { _ = $0?.yield(.paused) } }
     func pressEscapeTwice() { brake.continuation.yield() }
     @Sendable func emergencyStops() -> AsyncStream<Void> { brake.stream }
 
-    var tools: any Toolbox { Tools(pilot: self) }
-    func tools(_ caution: Caution) -> any Toolbox { tools }
-    func resume() {}
-
-    func run(_ turn: Turn, on route: ModelRoute, caution: Caution) -> AsyncThrowingStream<PilotEvent, any Error> {
-        run(turn, on: route, caution: caution) { _ in }
+    func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox {
+        Tools(pilot: self, trust: trust)
     }
+    func resume() { resumed.withLock { $0 += 1 } }
 
     func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
-        AsyncThrowingStream { continuation in
+        let tools = Tools(pilot: self, trust: trust)
+        return AsyncThrowingStream { continuation in
+            current.withLock { $0 = continuation }
             let task = Task {
                 let before = actions.count
                 do {
@@ -130,11 +140,13 @@ final class Bench {
         func set() { value.withLock { $0 = true } }
     }
 
-    init(route: @escaping @Sendable (ModelChoice) throws -> ModelRoute) {
+    /// Without a `decision` there is no decision model.
+    init(decision: Decision? = nil, route: @escaping @Sendable (ModelChoice) throws -> ModelRoute) {
         let contact = SessionContact()
         pilot = NotingPilot(contact: contact)
         var decider = FakeDecisionModel()
         decider.problem = .notSignedIn(service: "OpenRouter")
+        decider.decision = decision
         composition = Composition(
             Parts(
                 settings: settings, secrets: FakeSecretStore(), hearing: hearing, enrollment: FakeVoiceEnrollment(),
@@ -144,7 +156,9 @@ final class Bench {
             contact: contact, latency: Latency(record: steps.add))
     }
 
-    convenience init(_ agent: any InstalledAgent) { self.init { _ in .agent(agent) } }
+    convenience init(_ agent: any InstalledAgent, decision: Decision? = nil) {
+        self.init(decision: decision) { _ in .agent(agent) }
+    }
 
     var modelsWereEnded: Bool { ends.isSet }
     var answer: String? { snapshot.entries.last { $0.role == .assistant }?.text }
@@ -157,6 +171,12 @@ final class Bench {
                 self.snapshot = snapshot
             }
         }
+    }
+
+    /// Someone says this, begun just now.
+    func say(_ text: String, _ voice: VoiceMatch) {
+        hearing.send(.speechStarted)
+        hearing.send(.utterance(Utterance(text: text, isFinal: true, began: .now, voice: voice)))
     }
 
     func send(_ command: SessionCommand) async { await composition.session.send(command) }

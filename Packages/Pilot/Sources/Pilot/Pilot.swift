@@ -50,37 +50,41 @@ public typealias RiskJudge = @Sendable (ToolCall, ScreenView) async throws -> Co
 public typealias OrderJudge = @Sendable (ToolCall, ScreenView, Confirmation.Kind, String) async throws -> Bool
 
 /// Runs tasks as a loop of look, decide, act and verify.
+///
+/// All work carries the `Trust` of whoever asked for it. With `untrusted` the user is asked before every risky step,
+/// whatever the `ConfirmationMode` says. Whoever leaves it out gets `untrusted`.
 public protocol TaskPilot: Sendable {
-    /// The Gallium tools with the safety gate inside, also for single direct actions.
-    var tools: any Toolbox { get }
-    /// The same tools with a hint about risk, for a call that somebody judged already.
-    func tools(_ caution: Caution) -> any Toolbox
-    /// The same, for a call the user ordered with these words.
-    func tools(_ caution: Caution, for request: String) -> any Toolbox
+    /// The Gallium tools with the safety gate inside, for single direct actions.
+    /// - Parameters:
+    ///   - caution: A hint about risk, for a call that somebody judged already.
+    ///   - request: The words that ordered the call.
+    ///   - trust: Whether the user said them.
+    func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox
     /// Runs until the task is finished; throws a `Problem`, or a `CancellationError` after the emergency brake.
     /// Cancelling the consumer stops everything at once. A new turn of the same conversation continues where a
     /// stopped one was.
-    func run(_ turn: Turn, on route: ModelRoute, caution: Caution) -> AsyncThrowingStream<PilotEvent, any Error>
-    /// The same, and reports how the task ended right before the stream ends. Not called if the stream throws: then
-    /// the error is the result, `Problem.stuck` included.
+    /// - Parameters:
+    ///   - trust: Holds for the whole task. An untrusted answer to a question of the task lowers it.
+    ///   - onEnd: Told how the task ended right before the stream ends. Not called if the stream throws: then the error
+    ///     is the result, `Problem.stuck` included. A pilot that cannot tell never calls it, which must not be taken for
+    ///     success.
     func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error>
     /// Goes on after `PilotEvent.paused`.
     func resume()
 }
 
 extension TaskPilot {
-    public func tools(_ caution: Caution, for request: String) -> any Toolbox { tools(caution) }
+    public var tools: any Toolbox { tools(.standard) }
 
-    public func run(_ turn: Turn, on route: ModelRoute) -> AsyncThrowingStream<PilotEvent, any Error> {
-        run(turn, on: route, caution: .standard)
+    public func tools(_ caution: Caution, trust: Trust = .untrusted) -> any Toolbox {
+        tools(caution, for: "", trust: trust)
     }
 
-    /// For pilots that cannot tell: `onEnd` is never called, which must not be taken for success.
     public func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution = .standard, trust: Trust = .untrusted
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
-        run(turn, on: route, caution: caution)
+        run(turn, on: route, caution: caution, trust: trust) { _ in }
     }
 }

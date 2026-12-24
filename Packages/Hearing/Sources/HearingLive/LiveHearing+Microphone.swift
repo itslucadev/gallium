@@ -136,9 +136,13 @@ extension LiveHearing {
         if reference.contains(where: { $0 != 0 }) {
             silentReference = 0
             isReferenceMissing = false
+            hasHeardMac = true
         } else if isOwnVoiceAudible, situation?.playsOnSpeakers == true {
             silentReference += Int(Double(reference.count) / piece.sampleRate * Double(HearingRules.sampleRate))
-            if silentReference >= rules.referenceIsMissingAfter { isReferenceMissing = true }
+            if silentReference >= rules.referenceIsMissingAfter {
+                isReferenceMissing = true
+                hasHeardMac = false
+            }
         }
         if wasMissing != isReferenceMissing { publish() }
     }

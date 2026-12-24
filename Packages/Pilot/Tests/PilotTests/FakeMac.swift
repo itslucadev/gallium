@@ -224,15 +224,18 @@ final class TestUser: UserContact {
     private let asked = Mutex<[Core.Confirmation]>([])
     private let questions = Mutex<[String]>([])
     private let decide: @Sendable (Core.Confirmation) async -> Bool
+    private let trust: Trust
     private let answer: @Sendable (String) async -> String?
 
     init(decide: @escaping @Sendable (Core.Confirmation) async -> Bool = { _ in false }) {
         self.decide = decide
+        trust = .trusted
         answer = { _ in nil }
     }
 
-    init(answer: @escaping @Sendable (String) async -> String?) {
+    init(trust: Trust = .trusted, answer: @escaping @Sendable (String) async -> String?) {
         decide = { _ in false }
+        self.trust = trust
         self.answer = answer
     }
 
@@ -243,9 +246,9 @@ final class TestUser: UserContact {
         asked.withLock { $0.append(confirmation) }
         return await decide(confirmation)
     }
-    func ask(_ question: String) async -> String? {
+    func ask(_ question: String) async -> UserAnswer? {
         questions.withLock { $0.append(question) }
-        return await answer(question)
+        return await answer(question).map { UserAnswer($0, trust: trust) }
     }
 }
 

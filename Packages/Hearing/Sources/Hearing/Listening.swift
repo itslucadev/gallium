@@ -37,10 +37,10 @@ public enum EchoHandling: Sendable, Equatable {
 }
 
 public enum VoiceIDState: Sendable, Equatable {
-    /// Nobody is enrolled: every voice is accepted.
+    /// Nobody is enrolled: every voice counts as the user's.
     case everyVoice
     case enrolled
-    /// Enrolled with another microphone only. It works, but rejects the user more often.
+    /// Enrolled with another microphone only. It works, but recognizes the user less often.
     case enrolledElsewhere
 }
 

@@ -39,7 +39,7 @@ struct LiveActionExecutor: ActionExecutor {
         }
         do {
             let action = try await Action.resolve(approved.call, in: state, reader: reader, apps: apps)
-            try await perform(approved, action, in: state, run: Run())
+            try await perform(approved, action, in: state, run: Run(trust: .untrusted))
         } catch is ActionFailure {
             throw Problem.unexpected(detail: "action not possible")
         }

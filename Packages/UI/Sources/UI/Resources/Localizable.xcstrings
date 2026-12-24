@@ -619,13 +619,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fragt nie, auch nicht vor dem Löschen oder Bezahlen. Ein Fehler oder eine täuschende Webseite kann dann echten Schaden anrichten."
+            "value" : "Fragt dich nie, auch nicht vor dem Löschen oder Bezahlen. Ein Fehler oder eine täuschende Webseite kann dann echten Schaden anrichten."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Never asks, not even before deleting or paying. A mistake or a deceptive website can then do real harm."
+            "value" : "Never asks you, not even before deleting or paying. A mistake or a deceptive website can then do real harm."
           }
         }
       }
@@ -738,13 +738,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Was du gesagt hast als Text, Fenstertitel und die Namen der Bedienelemente gehen über OpenRouter an TypeSafe. Keine Bildschirmfotos, kein Ton."
+            "value" : "Was am Mikrofon gesagt wird, geht als Text über OpenRouter an TypeSafe, auch was andere sagen. Dort wird entschieden, ob Gallium gemeint ist. Fenstertitel und die Namen der Bedienelemente gehen mit. Keine Bildschirmfotos, kein Ton."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What you said as text, window titles and the names of controls go to TypeSafe, through OpenRouter. No screenshots, no audio."
+            "value" : "What is said near the microphone goes as text to TypeSafe, through OpenRouter, also what others say. It decides whether Gallium is meant. Window titles and the names of controls go along. No screenshots, no audio."
           }
         }
       }
@@ -1979,13 +1979,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reagiert nur, wenn du Gallium meinst. Pausiert bei Anrufen."
+            "value" : "Reagiert nur, wenn Gallium gemeint ist. Pausiert bei Anrufen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reacts only when you mean Gallium. Pauses during calls."
+            "value" : "Reacts only when Gallium is meant. Pauses during calls."
           }
         }
       }
@@ -2608,13 +2608,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lies fünf kurze Sätze vor, dann hört Gallium auf dich und nicht auf andere im Raum. Der Stimmabdruck bleibt auf diesem Mac. Bis dahin reagiert es auf jede Stimme."
+            "value" : "Lies fünf kurze Sätze vor, dann kennt Gallium deine Stimme. Andere im Raum hört es weiterhin, fragt bei ihnen aber vor jedem Schritt nach, der schwer rückgängig zu machen ist. Der Stimmabdruck bleibt auf diesem Mac."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read five short sentences, and Gallium listens to you and not to others in the room. The voiceprint stays on this Mac. Until then it reacts to every voice."
+            "value" : "Read five short sentences, and Gallium knows your voice. It still hears others in the room, but for them it asks before every step that is hard to undo. The voiceprint stays on this Mac."
           }
         }
       }
@@ -3696,13 +3696,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passwörter und Befehlszeilen bleiben immer tabu."
+            "value" : "Passwörter und Befehlszeilen bleiben immer tabu. Ist deine Stimme angelernt und Gallium erkennt sie nicht, fragt es immer nach."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passwords and command lines stay off limits in every mode."
+            "value" : "Passwords and command lines stay off limits in every mode. If your voice is enrolled and Gallium does not recognize it, it always asks."
           }
         }
       }

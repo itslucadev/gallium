@@ -81,7 +81,7 @@ Applied in this order. The first match wins.
 | `app` / `target` | at least 0.8 for the chosen option | main model |
 | `worked` | at least 0.7: done. Below: look again once, then main model | |
 
-`for_me` is the weakest: a clear "not for me" case reached 0.72 and a clear request fell to 0.36. No threshold separates them. Voice ID and the later questions have to catch the rest.
+`for_me` is the weakest: a clear "not for me" case reached 0.72 and a clear request fell to 0.36. No threshold separates them. The later questions have to catch the rest, and with an unknown voice every risky step needs a yes (ADR 0005).
 
 ## When the model is missing or slow
 
@@ -175,7 +175,7 @@ Reading real windows and pressing real controls needs the Accessibility permissi
 ## Consequences
 
 - GAL-13 builds on this request, these thresholds and this fallback, and logs every step so the estimates above become measurements.
-- Transcripts, window titles and control labels leave the Mac for every sentence that passes Voice ID. `zdr` asks for endpoints without retention, but OpenRouter may keep content flagged as child abuse material. Onboarding has to say that the text is sent. Password fields and their contents are never included.
+- Transcripts, window titles and control labels leave the Mac for every sentence near the microphone, whoever says it (ADR 0005). `zdr` asks for endpoints without retention, but OpenRouter may keep content flagged as child abuse material. Onboarding has to say that the text is sent. Password fields and their contents are never included.
 - A click that cannot be undone never runs directly, however sure the model is.
 - A new model version means running both sets again before switching.
 

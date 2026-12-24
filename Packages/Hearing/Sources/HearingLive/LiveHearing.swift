@@ -64,6 +64,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     var isOwnVoiceAudible = false
     var silentReference = 0
     var isReferenceMissing = false
+    /// The recording of the Mac was audible once, so there is access to system audio.
+    var hasHeardMac = false
     var enrollment: (any AudioCapture)?
     var isEnrolling = false
 
@@ -280,12 +282,13 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     private func adopt(_ new: AudioSituation) {
         // One that was still on its way when the watch ended.
         guard watch != nil else { return }
+        // It was audible up to this moment.
+        if new.playsOnSpeakers || situation?.playsOnSpeakers == true { lastPlayed = new.time }
         situation = new
         calls.update(new)
         if !calls.isInCall { listensDuringCall = false }
         // Nobody sees the key go up during sleep.
         if new.isAsleep { isKeyDown = false }
-        if new.playsOnSpeakers { lastPlayed = new.time }
         if !new.playsOnSpeakers { canTap = true }
         endWatchIfIdle()
         updateMicrophone()

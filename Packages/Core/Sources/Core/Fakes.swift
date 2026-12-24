@@ -20,13 +20,13 @@ public final class FakeToolbox: Toolbox {
 /// User for tests: says no and gives no answer unless told otherwise.
 public struct FakeUserContact: UserContact {
     public var consents: Bool
-    public var answer: String?
+    public var answer: UserAnswer?
 
-    public init(consents: Bool = false, answer: String? = nil) {
+    public init(consents: Bool = false, answer: UserAnswer? = nil) {
         self.consents = consents
         self.answer = answer
     }
 
     public func confirm(_ confirmation: Confirmation) async -> Bool { consents }
-    public func ask(_ question: String) async -> String? { answer }
+    public func ask(_ question: String) async -> UserAnswer? { answer }
 }

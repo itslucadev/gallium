@@ -348,34 +348,33 @@ import Testing
 }
 
 @Suite struct VoiceIDTests {
-    @Test func ignoresAnotherVoice() async throws {
+    /// The voice is information. What it may do is decided later.
+    @Test func everyVoiceIsPassedOnWithItsMatch() async throws {
         let ears = Ears(.always, voiceprints: .user())
         try await ears.listen()
         ears.audio.hear(tone(.stranger, 5) + silence(1.5))
-        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
-        #expect(ears.utterances.isEmpty)
-        #expect(ears.models.calls.recognized.withLock { $0 }.isEmpty)
-        // Gallium's own voice stops for everybody, and goes on when it was nobody.
-        try await until { ears.events == [.ready, .speechStarted, .speechDiscarded] }
+        try await until { ears.finals.count == 1 }
+        #expect(ears.finals[0].voice == .rejected)
+        #expect(ears.snapshot.lastSpeech?.voice == .rejected)
+        #expect(!ears.events.contains(.speechDiscarded))
 
         ears.audio.hear(tone(.user, 4) + silence(1.5))
-        try await until { ears.finals.count == 1 }
-        #expect(ears.finals[0].voice == .confirmed)
+        try await until { ears.finals.count == 2 }
+        #expect(ears.finals[1].voice == .confirmed)
         #expect(ears.snapshot.voiceID == .enrolled)
     }
 
-    @Test func shortSpeechIsOnlyRejectedWhenItIsClearlySomeoneElse() async throws {
+    @Test func shortSpeechIsPassedOnHoweverItMatches() async throws {
         let ears = Ears(.always, voiceprints: .user())
         try await ears.listen()
         ears.audio.hear(tone(.stranger, 1) + silence(1.5))
-        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
-        ears.audio.hear(tone(.unclear, 1) + silence(1.5))
         try await until { ears.finals.count == 1 }
-        #expect(ears.finals[0].voice == .tooShort)
-        // The same voice is rejected once there is enough of it.
+        ears.audio.hear(tone(.unclear, 1) + silence(1.5))
+        try await until { ears.finals.count == 2 }
+        // The same voice can be told once there is enough of it.
         ears.audio.hear(tone(.unclear, 4) + silence(1.5))
-        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
-        #expect(ears.finals.count == 1)
+        try await until { ears.finals.count == 3 }
+        #expect(ears.finals.map(\.voice) == [.rejected, .tooShort, .rejected])
     }
 
     @Test func withoutAVoiceprintEveryoneIsAccepted() async throws {
@@ -388,14 +387,15 @@ import Testing
         #expect(ears.models.calls.embedded.withLock { $0 } == 0)
     }
 
-    @Test func anotherMicrophoneDoesNotLetEverybodyIn() async throws {
+    @Test func anotherMicrophoneConfirmsNobodyElse() async throws {
         let ears = Ears(.always, audio: FakeAudioSystem(microphone: headset), voiceprints: .user(on: builtIn))
         try await ears.listen()
         #expect(ears.snapshot.voiceID == .enrolledElsewhere)
         ears.audio.hear(tone(.stranger, 4) + silence(1.5))
-        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
-        ears.audio.hear(tone(.user, 4) + silence(1.5))
         try await until { ears.finals.count == 1 }
+        ears.audio.hear(tone(.user, 4) + silence(1.5))
+        try await until { ears.finals.count == 2 }
+        #expect(ears.finals.map(\.voice) == [.rejected, .confirmed])
     }
 }
 
@@ -473,6 +473,67 @@ import Testing
         try await until { ears.snapshot.echo == .notNeeded }
         ears.audio.hear(tone(.unclear, 1) + silence(1.5))
         try await until { ears.finals.count == 2 }
+    }
+
+    /// The video is taken out of the microphone, the person is not.
+    @Test func aPersonSpeakingOverAVideoIsPassedOnAndTheVideoIsNot() async throws {
+        let ears = Ears(.always, audio: FakeAudioSystem(playing: true), voiceprints: .user())
+        try await ears.listen()
+        try await until { ears.snapshot.echo == .cancelling }
+        let video = tone(.unclear, 8)
+        ears.audio.hear(video, played: video)
+        try await ears.processed(8)
+        #expect(ears.events == [.ready])
+        let both = zip(tone(.stranger, 4) + silence(2), tone(.unclear, 6)).map(+)
+        ears.audio.hear(both, played: tone(.unclear, 6))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.finals[0].voice == .rejected)
+    }
+
+    /// Without the permission the recording is silent although a video plays, and nobody has noticed yet.
+    @Test func aRecordingThatWasNeverAudibleProvesNothing() async throws {
+        let ears = Ears(.always, audio: FakeAudioSystem(playing: true), voiceprints: .user())
+        try await ears.listen()
+        #expect(ears.snapshot.echo == .cancelling)
+        ears.audio.hear(silence(1) + tone(.stranger, 4) + silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
+        #expect(ears.utterances.isEmpty)
+        try await until { ears.events.last == .speechDiscarded }
+        ears.audio.hear(tone(.user, 4) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+
+        // Now the sound of the Mac is in the recording, so it can be told from a person.
+        ears.audio.hear(silence(1), played: tone(.unclear, 1))
+        ears.audio.hear(tone(.stranger, 4) + silence(1.5))
+        try await until { ears.finals.count == 2 }
+        #expect(ears.finals[1].voice == .rejected)
+    }
+
+    /// The first moment of a video comes before its recording.
+    @Test func aVideoThatBeginsDuringSpeechIsNotTakenForAPerson() async throws {
+        let ears = Ears(.always, voiceprints: .user())
+        ears.audio.forbidTap()
+        try await ears.listen()
+        ears.audio.hear(tone(.stranger, 0.6))
+        try await until { ears.events.contains(.speechStarted) }
+        ears.audio.play(true)
+        ears.audio.hear(tone(.stranger, 4) + silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
+        try await until { ears.events.last == .speechDiscarded }
+        #expect(ears.finals.isEmpty)
+    }
+
+    /// Its last words are handled when the Mac is silent again.
+    @Test func theEndOfAVideoIsNotTakenForAPerson() async throws {
+        let ears = Ears(.always, audio: FakeAudioSystem(playing: true), voiceprints: .user())
+        ears.audio.forbidTap()
+        try await ears.listen()
+        ears.audio.hear(silence(1) + tone(.stranger, 4))
+        try await ears.processed(5)
+        ears.audio.play(false)
+        ears.audio.hear(silence(1.5))
+        try await until { ears.snapshot.lastSpeech?.voice == .rejected }
+        #expect(ears.events == [.ready])
     }
 
     /// macOS delivers only silence when the permission is missing.

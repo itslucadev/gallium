@@ -1,7 +1,8 @@
 import Core
 import Foundation
 
-/// Something the user said, already past voice detection, echo cancellation and voice ID.
+/// Something a person near the microphone said, already past voice detection and echo cancellation. Whose voice it was
+/// is only told in `voice`; whoever receives it decides what that voice may do.
 public struct Utterance: Sendable, Equatable, Identifiable {
     /// Stays the same from the first partial to the final text.
     public let id: UUID
@@ -35,7 +36,7 @@ public enum VoiceMatch: String, Sendable, CaseIterable {
     /// No voice is enrolled, or the talk key was held.
     case notChecked
     case confirmed
-    /// Someone else. Such speech never becomes an utterance; it only shows in `ListeningSnapshot.lastSpeech`.
+    /// Someone else, or the user when voice ID is wrong.
     case rejected
     /// Under two seconds a voice can not be told for sure.
     case tooShort
@@ -46,7 +47,7 @@ public enum HearingEvent: Sendable, Equatable {
     case preparing(progress: Double)
     /// Gallium can hear: the microphone is open or, in the mode `whileKeyHeld`, opens with the key.
     case ready
-    /// The user began to speak; comes before any text, so that an answer can stop at once.
+    /// Someone began to speak; comes before any text, so that an answer can stop at once.
     case speechStarted
     case utterance(Utterance)
     /// Speech ended without a final utterance.

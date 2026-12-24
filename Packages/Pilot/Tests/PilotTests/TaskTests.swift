@@ -262,7 +262,9 @@ extension Turn {
         replies += [[.text(answer)], [.text(answer)]]
         let end = Mutex<TaskEnd?>(nil)
         let task = await collect(
-            LiveTaskPilot(mac).run(request("Go"), on: .api(FakeModelAPI(replies: replies)), caution: .standard) { new in
+            LiveTaskPilot(mac).run(
+                request("Go"), on: .api(FakeModelAPI(replies: replies)), caution: .standard, trust: .trusted
+            ) { new in
                 end.withLock { $0 = new }
             })
         return (end.withLock { $0 }, task)
@@ -312,9 +314,14 @@ extension Turn {
         let pilot = LiveTaskPilot(FakeMac())
         let answer = FakeModelAPI(replies: [[.text("Paris")]])
         _ = await collect(
-            pilot.run(request("?"), on: .api(answer), caution: .standard) { end in ends.withLock { $0.append(end) } })
+            pilot.run(request("?"), on: .api(answer), caution: .standard, trust: .trusted) { end in
+                ends.withLock { $0.append(end) }
+            })
         _ = await collect(
-            pilot.run(request("?"), on: .api(FakeModelAPI(replies: [], problem: .offline)), caution: .standard) { end in
+            pilot.run(
+                request("?"), on: .api(FakeModelAPI(replies: [], problem: .offline)), caution: .standard,
+                trust: .trusted
+            ) { end in
                 ends.withLock { $0.append(end) }
             })
         #expect(ends.withLock { $0 } == [.answered])
@@ -330,7 +337,7 @@ extension Turn {
         }
         let ends = Mutex<[TaskEnd]>([])
         let task = await collect(
-            LiveTaskPilot(mac).run(request("Go"), on: .agent(agent), caution: .standard) { end in
+            LiveTaskPilot(mac).run(request("Go"), on: .agent(agent), caution: .standard, trust: .trusted) { end in
                 ends.withLock { $0.append(end) }
             })
         #expect(task.text == "Done.")

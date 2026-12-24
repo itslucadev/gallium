@@ -84,8 +84,12 @@ final class GatedToolbox: Sendable {
                     await contact.ask(question)
                 }
                 try await run.checkpoint()
-                return answer.map { Outcome(effect: .none, text: "The user answered: \($0)") }
-                    ?? Outcome(effect: .refused, text: "The user gave no answer. Do not guess.")
+                guard let answer else {
+                    return Outcome(effect: .refused, text: "The user gave no answer. Do not guess.")
+                }
+                // From here on the task may follow what somebody else said.
+                run.lowerTrust(to: answer.trust)
+                return Outcome(effect: .none, text: "The user answered: \(answer.text)")
             case .plan:
                 return Outcome(effect: .none, text: "The user sees it.")
             default:
@@ -105,7 +109,8 @@ final class GatedToolbox: Sendable {
     private func act(_ call: ToolCall, in run: Run, shown: ScreenState?) async throws -> Outcome {
         var (action, state) = try await prepare(call, in: run, shown: shown)
         var verdict = gate.verdict(for: action, in: state)
-        let mode = mode()
+        // Settings are for the user's own requests. For anybody else every risky step needs a yes.
+        let mode = run.trust == .trusted ? mode() : .ask
         // Without questions there is no use in looking for reasons to ask.
         if mode != .full, case .allow = verdict, let kind = caution(run, call: call, action: action, state: state) {
             verdict = .confirm(confirmation(kind, action, state))
@@ -338,7 +343,7 @@ final class GatedToolbox: Sendable {
     private func isOrdered(
         _ action: Action, _ kind: Confirmation.Kind, in run: Run, state: ScreenState
     ) async -> Bool {
-        guard let judge, let orderJudge, kind != .buy, kind != .pay, !run.order.isEmpty,
+        guard let judge, let orderJudge, kind != .buy, kind != .pay, !run.order.isEmpty, run.trust == .trusted,
             !gate.mayCostMoney(action, kind, in: state)
         else { return false }
         let (call, view, order) = (action.call, state.view, run.order)
@@ -384,7 +389,11 @@ final class GatedToolbox: Sendable {
         let isSignedIn = await waitForUser(in: run, atMost: limits.login) { [contact, limits] () -> Bool? in
             // Not a task group: the question may stay open although the login is done.
             let (answers, continuation) = AsyncStream<Bool>.makeStream()
-            let question = Task { continuation.yield(await contact.ask(Words.handOver) != nil) }
+            let question = Task {
+                let answer = await contact.ask(Words.handOver)
+                if let answer { run.lowerTrust(to: answer.trust) }
+                continuation.yield(answer != nil)
+            }
             let look = Task {
                 var timesGone = 0
                 while canSeeLogin, timesGone < 2 {

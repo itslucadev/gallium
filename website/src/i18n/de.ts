@@ -100,7 +100,7 @@ export const de: Copy = {
     first: {
       items: [
         "Der Orb und die Pille oben am Bildschirm",
-        "Zuhören ohne Aktivierungswort, nur auf deine Stimme",
+        "Zuhören ohne Aktivierungswort, bei fremden Stimmen mit mehr Vorsicht",
         "Den Bildschirm sehen, klicken, tippen und scrollen",
         "Gesprochene Antworten, die du unterbrechen kannst, oder Text",
         "Eine Rückfrage vor allem, was sich schwer rückgängig machen lässt",
@@ -126,7 +126,7 @@ export const de: Copy = {
   steps: {
     items: [
       {
-        text: "Kein Aktivierungswort. Gallium soll merken, wenn du mit ihm sprichst, und andere Leute, Musik und die eigene Stimme überhören.",
+        text: "Kein Aktivierungswort. Gallium soll merken, wenn du mit ihm sprichst, und Gespräche unter anderen, Musik und die eigene Stimme überhören.",
         title: "Hört zu",
       },
       {

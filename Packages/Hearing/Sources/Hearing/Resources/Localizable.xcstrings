@@ -262,13 +262,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gallium reacts to your voice only."
+            "value" : "Gallium listens to everyone. If it does not recognize your voice, it asks before every step that is hard to undo."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gallium reagiert nur auf deine Stimme."
+            "value" : "Gallium hört auf alle. Erkennt es deine Stimme nicht, fragt es vor jedem Schritt nach, der schwer rückgängig zu machen ist."
           }
         }
       }

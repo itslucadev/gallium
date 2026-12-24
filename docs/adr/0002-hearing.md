@@ -3,6 +3,7 @@
 - Status: proposed. The recorded part is done; the live test has not been run.
 - Date: 23 Dec 2026
 - Changes: "Listening and speaking" in `docs/DECISIONS.md` and the hearing chain in `docs/plans/v0.1.md` (order, a new level gate, limits of voice ID).
+- Changed by: ADR 0005 (proposed). Voice ID no longer decides what is heard, except for sound the Mac itself may have played.
 
 ## Decision
 

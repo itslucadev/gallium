@@ -54,12 +54,9 @@ public final class LiveTaskPilot: TaskPilot {
         self.grace = grace
     }
 
-    public var tools: any Toolbox { tools(.standard) }
-
-    public func tools(_ caution: Caution) -> any Toolbox { tools(caution, for: "") }
-
-    public func tools(_ caution: Caution, for request: String) -> any Toolbox {
-        DirectToolbox(core: core, watch: watch, caution: caution, order: request, shown: shown, pointer: pointer)
+    public func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox {
+        DirectToolbox(
+            core: core, watch: watch, caution: caution, order: request, trust: trust, shown: shown, pointer: pointer)
     }
 
     public func resume() { watch.resume() }
@@ -69,18 +66,14 @@ public final class LiveTaskPilot: TaskPilot {
     public func emergencyStops() -> AsyncStream<Void> { watch.emergencyStops() }
 
     public func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution
-    ) -> AsyncThrowingStream<PilotEvent, any Error> {
-        run(turn, on: route, caution: caution) { _ in }
-    }
-
-    public func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         AsyncThrowingStream { continuation in
-            let words = Self.words(ofUserIn: turn)
+            // The newest words count even if they share a message with those of somebody else.
+            let order = trust == .trusted ? Self.words(in: turn.messages).last ?? "" : ""
+            let own = Self.words(in: turn.messages.filter { $0.trust == .trusted }) + [order]
             let run = Run(
-                caution: caution, request: words.joined(separator: "\n"), order: words.last ?? "", grace: grace
+                caution: caution, trust: trust, request: own.joined(separator: "\n"), order: order, grace: grace
             ) { [pointer] isPaused in
                 continuation.yield(isPaused ? .paused : .resumed)
                 Task { await pointer.think(!isPaused) }
@@ -127,9 +120,9 @@ public final class LiveTaskPilot: TaskPilot {
         }
     }
 
-    /// What the user said, without the notes and screens that Gallium adds.
-    private static func words(ofUserIn turn: Turn) -> [String] {
-        turn.messages.filter { $0.role == .user }.flatMap(\.parts).compactMap {
+    /// What was said, without the notes and screens that Gallium adds.
+    private static func words(in messages: [Message]) -> [String] {
+        messages.filter { $0.role == .user }.flatMap(\.parts).compactMap {
             if case .text(let text) = $0, !text.hasPrefix("[Gallium]"), !text.hasPrefix("[Note from Gallium]") {
                 text
             } else {

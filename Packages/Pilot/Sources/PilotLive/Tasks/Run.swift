@@ -16,6 +16,7 @@ final class Run: Sendable {
         var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
         var stopHandlers: [UUID: @Sendable () -> Void] = [:]
         var refused: Set<String> = []
+        var trust: Trust
         var trail: AddressTrail
     }
 
@@ -30,8 +31,8 @@ final class Run: Sendable {
     private let grace: Duration
 
     init(
-        caution: Caution = .standard, request: String = "", order: String = "", isSingleCall: Bool = false,
-        grace: Duration = .seconds(1),
+        caution: Caution = .standard, trust: Trust, request: String = "", order: String = "",
+        isSingleCall: Bool = false, grace: Duration = .seconds(1),
         onPause: @escaping @Sendable (Bool) -> Void = { _ in }
     ) {
         self.isSingleCall = isSingleCall
@@ -39,10 +40,14 @@ final class Run: Sendable {
         self.caution = caution
         self.grace = grace
         self.onPause = onPause
-        state = Mutex(State(ignoresMouseUntil: .now + grace, trail: AddressTrail(request: request)))
+        state = Mutex(State(ignoresMouseUntil: .now + grace, trust: trust, trail: AddressTrail(request: request)))
     }
 
     var isStopped: Bool { state.withLock { $0.isStopped } }
+
+    /// Whether the user stands behind everything this run acts on. Never rises again.
+    var trust: Trust { state.withLock { $0.trust } }
+    func lowerTrust(to other: Trust) { state.withLock { $0.trust = $0.trust.and(other) } }
 
     /// Waits while paused; throws once stopped. Called before every single event.
     func checkpoint() async throws(CancellationError) {

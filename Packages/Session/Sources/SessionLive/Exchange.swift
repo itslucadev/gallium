@@ -17,6 +17,10 @@ struct Exchange: Sendable, Equatable {
 
     let id: UUID
     let request: String
+    /// Whether the user said these words.
+    let saidWith: Trust
+    /// The strictest of the words, everything the request continues and every answer it got.
+    var trust: Trust
     var risk = Risk.none
     /// Only asked and answered. It leaves nothing half done.
     var isTalk = false
@@ -32,6 +36,13 @@ struct Exchange: Sendable, Equatable {
     var plan: [PlanStep] = []
     /// Set if the user spoke over the answer: the part they heard.
     var heard: String?
+
+    init(id: UUID, request: String, trust: Trust) {
+        self.id = id
+        self.request = request
+        saidWith = trust
+        self.trust = trust
+    }
 }
 
 /// The conversation as the main model gets it, bounded.
@@ -78,12 +89,13 @@ struct Conversation: Sendable {
 
     /// The new request comes last, together with everything the main model has not seen, because an agent that keeps
     /// its own context reads only that message.
-    func messages(for request: String, notes current: [String]) -> [Message] {
+    func messages(for request: String, trust: Trust, notes current: [String]) -> [Message] {
         var messages: [Message] = []
         var notes: [String] = []
         for exchange in exchanges {
             if exchange.reachedMainModel {
-                messages.append(Self.user(exchange.request.limited(rules.maxAnswerLength), notes: notes))
+                messages.append(
+                    Self.user(exchange.request.limited(rules.maxAnswerLength), exchange.saidWith, notes: notes))
                 if !exchange.answer.isBlank {
                     messages.append(Message(.assistant, exchange.answer.limited(rules.maxAnswerLength).withoutMarker))
                 } else if exchange.ending == .finished(.done) {
@@ -94,20 +106,21 @@ struct Conversation: Sendable {
             }
             if let note = exchange.note(rules) { notes.append(note) }
         }
-        messages.append(Self.user(request, notes: notes + current))
+        messages.append(Self.user(request, trust, notes: notes + current))
         return messages.reduce(into: []) { result, message in
             // Providers expect the roles to take turns.
             if let last = result.last, last.role == message.role {
-                result[result.count - 1] = Message(last.role, last.parts + message.parts)
+                result[result.count - 1] = Message(
+                    last.role, last.parts + message.parts, trust: last.trust.and(message.trust))
             } else {
                 result.append(message)
             }
         }
     }
 
-    private static func user(_ request: String, notes: [String]) -> Message {
+    private static func user(_ request: String, _ trust: Trust, notes: [String]) -> Message {
         let note = notes.isEmpty ? [] : [Message.Part.text(Prompts.marker + " " + notes.joined(separator: "\n"))]
-        return Message(.user, note + [.text(request.withoutMarker)])
+        return Message(.user, note + [.text(request.withoutMarker)], trust: trust)
     }
 }
 

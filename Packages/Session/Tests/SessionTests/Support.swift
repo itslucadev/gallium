@@ -138,6 +138,7 @@ final class TestPilot: TaskPilot {
         let turn: Turn
         let route: ModelRoute
         let caution: Caution
+        let trust: Trust
         let scope: UUID?
         fileprivate let events: AsyncThrowingStream<PilotEvent, any Error>.Continuation
         fileprivate let ended: Flag
@@ -166,11 +167,13 @@ final class TestPilot: TaskPilot {
     private struct Tools: Toolbox {
         let pilot: TestPilot
         let caution: Caution
-        func run(_ call: ToolCall) async -> ToolResult { await pilot.perform(call, caution) }
+        let trust: Trust
+        func run(_ call: ToolCall) async -> ToolResult { await pilot.perform(call, caution, trust) }
     }
     private struct State {
         var runs: [Run] = []
         var calls: [Call] = []
+        var trusts: [Trust] = []
         var resumes = 0
         var perform: @Sendable (ToolCall) async -> ToolResult = { _ in ToolResult(.done, screen: mail) }
     }
@@ -179,6 +182,8 @@ final class TestPilot: TaskPilot {
     var runs: [Run] { state.withLock { $0.runs } }
     /// Without the looks.
     var actions: [Call] { state.withLock { $0.calls.filter { $0.call != .look } } }
+    /// One for each action.
+    var trusts: [Trust] { state.withLock { $0.trusts } }
     var looks: Int { state.withLock { $0.calls.count { $0.call == .look } } }
     var resumes: Int { state.withLock { $0.resumes } }
     func resume() { state.withLock { $0.resumes += 1 } }
@@ -186,28 +191,26 @@ final class TestPilot: TaskPilot {
         state.withLock { $0.perform = perform }
     }
 
-    var tools: any Toolbox { tools(.standard) }
-    func tools(_ caution: Caution) -> any Toolbox { Tools(pilot: self, caution: caution) }
-    func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution
-    ) -> AsyncThrowingStream<PilotEvent, any Error> {
-        run(turn, on: route, caution: caution) { _ in }
+    func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox {
+        Tools(pilot: self, caution: caution, trust: trust)
     }
     func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         let (stream, continuation) = AsyncThrowingStream<PilotEvent, any Error>.makeStream()
         let ended = Flag()
         continuation.onTermination = { if case .cancelled = $0 { ended.set() } }
         let run = Run(
-            turn: turn, route: route, caution: caution, scope: RunScope.run, events: continuation, ended: ended,
+            turn: turn, route: route, caution: caution, trust: trust, scope: RunScope.run, events: continuation,
+            ended: ended,
             onEnd: onEnd)
         state.withLock { $0.runs.append(run) }
         return stream
     }
 
-    private func perform(_ call: ToolCall, _ caution: Caution) async -> ToolResult {
+    private func perform(_ call: ToolCall, _ caution: Caution, _ trust: Trust) async -> ToolResult {
         let perform = state.withLock { state in
+            if call != .look { state.trusts.append(trust) }
             state.calls.append(Call(call: call, caution: caution))
             return state.perform
         }

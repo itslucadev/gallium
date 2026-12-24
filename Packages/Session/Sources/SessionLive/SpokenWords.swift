@@ -22,6 +22,25 @@ enum SpokenWords {
         return !words.isEmpty && " \(normalized(spoken)) ".contains(" \(words) ")
     }
 
+    /// Whether this only asks to do again what came right before.
+    static func isRepeat(_ text: String) -> Bool { again.contains(normalized(text)) }
+
+    /// Whether at least half of the words are what Gallium just said, in the same order: its echo, badly understood.
+    static func isNearlyEcho(_ text: String, of spoken: String) -> Bool {
+        let words = normalized(text).split(separator: " ")
+        // The length of the longest common sequence with the words so far.
+        var common = [Int](repeating: 0, count: words.count + 1)
+        for said in normalized(spoken).split(separator: " ") {
+            var diagonal = 0
+            for index in words.indices {
+                let above = common[index + 1]
+                common[index + 1] = words[index] == said ? diagonal + 1 : max(above, common[index])
+                diagonal = above
+            }
+        }
+        return !words.isEmpty && common[words.count] * 2 >= words.count
+    }
+
     /// Lower case words without punctuation and accents.
     static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en"))
@@ -48,6 +67,11 @@ enum SpokenWords {
     private static let goOn = set(
         "go on", "please go on", "continue", "please continue", "carry on", "keep going", "resume",
         "weiter", "weitermachen", "mach weiter", "bitte mach weiter", "mach bitte weiter", "fortfahren", "fahr fort")
+    private static let again = set(
+        "again", "once more", "try again", "please try again", "try it again", "try that again", "do it again", "retry",
+        "noch mal", "nochmal", "noch einmal", "bitte noch mal", "bitte nochmal", "bitte noch einmal",
+        "versuch es noch mal", "versuch es nochmal", "versuch es noch einmal", "probier es noch mal",
+        "probier es nochmal", "probier es noch einmal", "mach es noch mal", "mach es nochmal", "mach es noch einmal")
     private static let stop = set(
         "stop", "stop it", "stop that", "please stop", "cancel", "cancel that", "halt",
         "stopp", "stopp das", "hör auf", "aufhören", "abbrechen", "brich ab", "brich das ab")

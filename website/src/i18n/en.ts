@@ -96,7 +96,7 @@ export const en = {
     first: {
       items: [
         "The orb and the pill at the top of the screen",
-        "Listening without a wake word, for your voice only",
+        "Listening without a wake word, with extra care for voices it does not know",
         "Seeing the screen, clicking, typing and scrolling",
         "Spoken answers you can interrupt, or text instead",
         "A confirmation before anything that is hard to undo",
@@ -121,7 +121,7 @@ export const en = {
   steps: {
     items: [
       {
-        text: "No wake word. Gallium should notice when you are speaking to it, and ignore other people, music and its own voice.",
+        text: "No wake word. Gallium should notice when you are speaking to it, and leave alone what people say to each other, music and its own voice.",
         title: "Listens",
       },
       {

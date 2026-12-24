@@ -49,10 +49,33 @@ public enum DenyReason: String, Sendable, CaseIterable {
     case dangerousCommand
 }
 
+/// Whether the user stands behind some words. Everything typed, said with the talk key held or said in the enrolled
+/// voice is trusted, and every voice while none is enrolled. Whoever does not know says `untrusted`.
+public enum Trust: String, Sendable, CaseIterable {
+    case trusted
+    /// Somebody else may have said it. It may ask for anything, but the user is asked before every risky step, in every
+    /// `ConfirmationMode`, and it never counts as the user's order.
+    case untrusted
+
+    /// Both together: only as trusted as the less trusted one.
+    public func and(_ other: Trust) -> Trust { self == .trusted ? other : .untrusted }
+}
+
+/// An answer to a question of a running task.
+public struct UserAnswer: Sendable, Equatable {
+    public let text: String
+    public let trust: Trust
+
+    public init(_ text: String, trust: Trust) {
+        self.text = text
+        self.trust = trust
+    }
+}
+
 /// The way from a running task to the user.
 public protocol UserContact: Sendable {
     /// Asks for consent. No answer in time counts as no.
     func confirm(_ confirmation: Confirmation) async -> Bool
-    /// Asks one short question; nil if there was no answer.
-    func ask(_ question: String) async -> String?
+    /// Asks one short question; nil if there was no answer. Whoever acts on an untrusted answer is untrusted from then on.
+    func ask(_ question: String) async -> UserAnswer?
 }

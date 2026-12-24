@@ -10,7 +10,7 @@ struct Inquiry {
 
     enum Reply {
         case yes, no
-        case text(String)
+        case text(String, Trust)
         case none
     }
 
@@ -38,12 +38,12 @@ extension LiveSession {
         return run?.id == asking && !Task.isCancelled
     }
 
-    func ask(_ question: String) async -> String? {
+    func ask(_ question: String) async -> UserAnswer? {
         guard let asking = askingRun, !question.isBlank else { return nil }
-        guard case .text(let answer) = await put(.question(question)), run?.id == asking, !Task.isCancelled
+        guard case .text(let answer, let trust) = await put(.question(question)), run?.id == asking, !Task.isCancelled
         else { return nil }
         run?.exchange.steps.append("the user answered \(answer.quoted(rules.maxTypedLength))")
-        return answer
+        return UserAnswer(answer, trust: trust)
     }
 
     /// Nil if the question does not come from the running request.
@@ -108,8 +108,10 @@ extension LiveSession {
         inquiry.timer?.cancel()
         if index == 0 {
             silence()
-            if case .text(let text) = reply { show(text, from: .user) }
+            if case .text(let text, _) = reply { show(text, from: .user) }
         }
+        // The task goes on with these words, so it is only as trusted as they are.
+        if case .text(_, let trust) = reply, let run { self.run?.exchange.trust = run.trust.and(trust) }
         inquiry.answer.resume(returning: reply)
         showNextInquiry()
         publish()
@@ -136,7 +138,7 @@ extension LiveSession {
     func answerInquiry(typed text: String) -> Bool {
         guard let inquiry = inquiries.first else { return false }
         guard let confirmation = inquiry.confirmation else {
-            answer(inquiry.id, .text(text))
+            answer(inquiry.id, .text(text, .trusted))
             return true
         }
         switch SpokenWords.consent(text, to: confirmation.kind) {
