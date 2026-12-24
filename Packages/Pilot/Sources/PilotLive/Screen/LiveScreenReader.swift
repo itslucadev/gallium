@@ -241,10 +241,13 @@ actor LiveScreenReader: ScreenReader {
         // Only there keys open whatever is selected, so the gate has to know all of it.
         if KnownApps.contains([KnownApps.finder], state.app?.bundleIdentifier) {
             let known = Set(state.selection.map(\.ref))
+            // The cursor may be in the search field while files are selected.
+            let lists = Set(known.compactMap { $0.flatMap(access.node)?.parent }).subtracting([root?.focusedElement])
+            let selected = Set(selected + lists.flatMap { $0.map(access.selected) ?? [] })
             let hidden = selected.filter { !known.contains($0) }
             let facts = hidden.prefix(Self.maxHiddenSelection).compactMap { elements.facts(of: $0, owner: owner) }
             state.selection += facts
-            state.mayHideSelection = facts.count < hidden.count || selected.isEmpty && state.hasMoreElements
+            state.mayHideSelection = facts.count < hidden.count || selected.isEmpty
         }
         state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, owner: owner) }
     }

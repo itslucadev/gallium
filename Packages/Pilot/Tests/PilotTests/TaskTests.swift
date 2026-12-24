@@ -626,6 +626,21 @@ extension Turn {
         }
     }
 
+    @Test func aSelectionThatFinderDoesNotTellIsAskedAbout() async {
+        for (cursor, isTold, asks) in [("list", false, 1), ("search", true, 0), ("search", false, 1)] {
+            let mac = FakeMac(app: "com.apple.finder").add("list", AXNode(role: "AXOutline", title: "Files"))
+            mac.add("a", AXNode(role: "AXRow", title: "a.txt", file: .document, isSelected: true), to: "list")
+            mac.add("search", AXNode(role: "AXTextField", title: "Search"))
+            mac.setFocus(NodeRef(base: cursor))
+            if isTold { mac.change { $0.selected = ["list": ["a"]] } }
+            let user = TestUser { _ in true }
+            let tools = LiveTaskPilot(mac, user: user).tools(.standard, trust: .trusted)
+            _ = await tools.run(.look)
+            #expect(await tools.run(.press("cmd+o")).outcome == .done)
+            #expect(user.confirmations.count == asks, "\(cursor) \(isTold)")
+        }
+    }
+
     /// The cursor is in the search field, but the shortcut deletes the selected file.
     @Test func aFieldForOneLineDoesNotHideTheSelection() async {
         let mac = files().add("search", AXNode(role: "AXTextField", title: "Search"))
