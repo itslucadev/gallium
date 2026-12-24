@@ -679,6 +679,16 @@ extension Turn {
         }
     }
 
+    @Test(arguments: [[NodeRef](), ["far"]]) func aListThatStopsTellingCountsAsChanged(before: [NodeRef]) async {
+        let mac = files()
+        mac.change { $0.selected = ["list": before] }
+        let tools = LiveTaskPilot(mac).tools(.standard, trust: .trusted)
+        _ = await tools.run(.look)
+        mac.change { $0.selected = [:] }
+        #expect(await tools.run(.press("space")).outcome == .failed)
+        #expect(mac[\.events].isEmpty)
+    }
+
     /// The cursor is in the search field, but the shortcut deletes the selected file.
     @Test func aFieldForOneLineDoesNotHideTheSelection() async {
         let mac = files().add("search", AXNode(role: "AXTextField", title: "Search"))

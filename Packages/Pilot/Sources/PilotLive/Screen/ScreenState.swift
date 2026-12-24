@@ -97,7 +97,8 @@ struct ScreenState: Sendable {
     /// Selected rows or icons, for example files in Finder.
     var selection: [ElementFacts] = []
     /// The same for the list with the cursor, but complete: `selection` ends where a long window is cut off.
-    var selectedInFocus: Set<NodeRef> = []
+    /// Nil if it does not tell, which is not the same as nothing.
+    var selectedInFocus: Set<NodeRef>?
     /// Everything in the window that can have selected rows.
     var lists: [NodeRef] = []
     /// Whether more is selected in Finder than `selection` tells.

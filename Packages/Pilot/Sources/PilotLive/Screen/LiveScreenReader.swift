@@ -238,11 +238,11 @@ actor LiveScreenReader: ScreenReader {
     private func readFocus(_ root: AXNode?, window: AXNode?, state: inout ScreenState) {
         let owner = state.app?.owner ?? Owner()
         state.focus = root?.focusedElement.flatMap { elements.facts(of: $0, owner: owner) }
-        let selected = root?.focusedElement.flatMap(access.selected) ?? []
-        state.selectedInFocus = Set(selected)
+        let selected = root?.focusedElement.flatMap(access.selected)
+        state.selectedInFocus = selected.map { Set($0) }
         // Only there keys open whatever is selected, so the gate has to know all of it.
         if KnownApps.contains([KnownApps.finder], state.app?.bundleIdentifier) {
-            readFinderSelection(focus: root?.focusedElement, selected: selected, state: &state)
+            readFinderSelection(focus: root?.focusedElement, selected: selected ?? [], state: &state)
         }
         state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, owner: owner) }
     }
