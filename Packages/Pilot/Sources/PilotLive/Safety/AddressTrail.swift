@@ -123,10 +123,14 @@ struct AddressTrail: Sendable {
     private struct Said: Sendable {
         private let words: Set<String>
         private let numbers: [String]
-        private let text: String
+        /// Everything that could be the whole name of a host.
+        private let hosts: Set<String>
 
         init(_ text: String) {
-            self.text = text.lowercased().filter { !$0.isWhitespace }
+            let spoken = text.lowercased().replacing(/\blocal\s+host\b/, with: "localhost")
+            hosts = Set(
+                spoken.split { !$0.isLetter && !$0.isNumber && !"-._@".contains($0) }
+                    .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".")) })
             words = Set(AddressTrail.words(of: FoldedText.fold(text)))
             numbers = AddressTrail.numbers(in: text, atLeast: 1)
         }
@@ -142,7 +146,7 @@ struct AddressTrail: Sendable {
             return isForm ? 0 : word.count
         }
 
-        func includes(host: String) -> Bool { !host.isEmpty && text.contains(host) }
+        func includes(host: String) -> Bool { hosts.contains(host) }
 
         func includes(number: String) -> Bool { numbers.contains { $0.contains(number) } }
     }

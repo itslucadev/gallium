@@ -735,6 +735,21 @@ private let area = element("AXTextArea", "Note")
         var named = Action(.openURL(URL(string: "http://localhost:3000/a")!))
         named.trail = AddressTrail(request: "Open local host 3000 a")
         #expect(RuleGate().verdict(for: named, in: state()) == .allow)
+        for (request, address, isNamed) in [
+            ("Open 192.168.1.1/off.", "http://192.168.1.1/off", true),
+            ("Open nas.local.", "http://nas.local/off", true),
+            ("Open 192.168.1.10", "http://192.168.1.1/off", false),
+            ("Open my-nas.local", "http://nas.local/off", false),
+            ("Write to me@nas.local", "http://nas.local/off", false),
+            ("Open nas.local.example.com", "http://nas.local/off", false),
+        ] {
+            #expect(AddressTrail(request: request).names(URL(string: address)!.host()!) == isNamed, "\(request)")
+            if !isNamed {
+                named = Action(.openURL(URL(string: address)!))
+                named.trail = AddressTrail(request: request)
+                #expect(Expected(RuleGate().verdict(for: named, in: state())) == .ask(.other), "\(request)")
+            }
+        }
         let order = URL(string: "https://example.com/order?id=1")!
         #expect(AddressRisk.needsConsent(order) && !AddressRisk.needsConsent(URL(string: "https://example.com/order")!))
     }
