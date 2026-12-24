@@ -903,6 +903,7 @@ private struct Judge {
     private func openSelection() -> [Verdict] {
         guard !state.selection.isEmpty else { return [.deny(.dangerousCommand)] }
         return state.selection.flatMap { startsCode($0, opens: true) }
+            + (state.mayHideSelection ? [confirm(.other, Words.unnamed)] : [])
     }
 
     private func press(_ key: Character, _ modifiers: KeyCombo.Modifiers, name: String, isKnown: Bool) -> [Verdict] {

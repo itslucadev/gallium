@@ -7,6 +7,7 @@ import Pilot
 /// Runs on a queue of its own, because accessibility calls block until the other app answers.
 actor LiveScreenReader: ScreenReader {
     private static let maxElements = 250
+    private static let maxHiddenSelection = 50
     private static let maxNodes = 3000
     /// For rows out of view, which are only searched for prices.
     private static let maxHiddenNodes = 500
@@ -235,7 +236,16 @@ actor LiveScreenReader: ScreenReader {
     private func readFocus(_ root: AXNode?, window: AXNode?, state: inout ScreenState) {
         let owner = state.app?.owner ?? Owner()
         state.focus = root?.focusedElement.flatMap { elements.facts(of: $0, owner: owner) }
-        state.selectedInFocus = Set(root?.focusedElement.map(access.selected) ?? [])
+        let selected = root?.focusedElement.map(access.selected) ?? []
+        state.selectedInFocus = Set(selected)
+        // Only there keys open whatever is selected, so the gate has to know all of it.
+        if KnownApps.contains([KnownApps.finder], state.app?.bundleIdentifier) {
+            let known = Set(state.selection.map(\.ref))
+            let hidden = selected.filter { !known.contains($0) }
+            let facts = hidden.prefix(Self.maxHiddenSelection).compactMap { elements.facts(of: $0, owner: owner) }
+            state.selection += facts
+            state.mayHideSelection = facts.count < hidden.count || selected.isEmpty && state.hasMoreElements
+        }
         state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, owner: owner) }
     }
 

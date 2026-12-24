@@ -607,6 +607,25 @@ extension Turn {
         #expect(mac[\.events].isEmpty)
     }
 
+    /// What is selected out of view is opened along with the rest.
+    @Test func aProgramSelectedOutOfViewIsNotOpened() async {
+        for (file, isOpened) in [(FileKind.document, true), (.program, false)] {
+            let mac = FakeMac(app: "com.apple.finder").add("list", AXNode(role: "AXOutline", title: "Files"))
+            mac.add("a", AXNode(role: "AXRow", title: "a.txt", file: .document, isSelected: true), to: "list")
+            mac.setFocus("list")
+            mac.change { state in
+                state.nodes["far"] = AXNode(role: "AXRow", title: "far", file: file, parent: "list")
+                state.selected = ["list": ["a", "far"]]
+            }
+            let user = TestUser { _ in true }
+            let tools = LiveTaskPilot(mac, user: user).tools(.standard, trust: .trusted)
+            _ = await tools.run(.look)
+            #expect(await tools.run(.press("cmd+o")).outcome == (isOpened ? .done : .refused))
+            #expect(mac[\.events].isEmpty != isOpened)
+            #expect(user.confirmations.isEmpty)
+        }
+    }
+
     /// The cursor is in the search field, but the shortcut deletes the selected file.
     @Test func aFieldForOneLineDoesNotHideTheSelection() async {
         let mac = files().add("search", AXNode(role: "AXTextField", title: "Search"))
