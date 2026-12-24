@@ -91,7 +91,7 @@ struct TrustTests {
         #expect(bench.pilot.resumes == 2)
     }
 
-    @Test func theStricterRequestCountsUntilANewOneBegins() async {
+    @Test func theStricterRequestCountsUntilATaskIsDone() async {
         for (first, second) in [(VoiceMatch.rejected, VoiceMatch.confirmed), (.confirmed, .rejected)] {
             let bench = await bench()
             bench.say("Send the draft", first)
@@ -101,8 +101,15 @@ struct TrustTests {
             #expect(bench.pilot.trusts.last == .untrusted)
             bench.say("stop", .confirmed)
             await until("stopped") { bench.snapshot.outcome == .stopped }
+            // The model still knows the stopped request and may finish it with this one.
             bench.say("Send the letter", .confirmed)
-            await until("new request") { bench.pilot.trusts.count == 3 }
+            await until("next request") { bench.pilot.trusts.count == 3 && bench.snapshot.confirmation != nil }
+            #expect(bench.pilot.trusts.last == .untrusted)
+            try? await Task.sleep(for: .milliseconds(450))
+            bench.say("yes", .confirmed)
+            await until("done") { bench.snapshot.outcome == .done }
+            bench.say("Send the invitation", .confirmed)
+            await until("new request") { bench.pilot.trusts.count == 4 }
             #expect(bench.pilot.trusts.last == .trusted)
             await bench.composition.stop()
         }
