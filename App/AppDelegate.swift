@@ -73,8 +73,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func quitOnSignals() {
         for number in [SIGTERM, SIGINT, SIGHUP] {
             signal(number, SIG_IGN)
-            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
-            source.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+            // The main queue alone woke the idle app only half a minute later.
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .global(qos: .userInteractive))
+            source.setEventHandler { @Sendable in
+                RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+                CFRunLoopWakeUp(CFRunLoopGetMain())
+            }
             source.resume()
             signals.append(source)
         }

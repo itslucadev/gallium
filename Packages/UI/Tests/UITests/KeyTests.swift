@@ -125,8 +125,13 @@ struct HotkeyTests {
         registrar.pressed(.talk, true)
         controller.show(SessionSnapshot(state: .working, confirmation: Core.Confirmation(kind: .pay, target: "Pay")))
         #expect(await eventually { keys.isWatching })
-        try await Task.sleep(for: .milliseconds(30))
-        #expect(controller.commands == (isReallyDown ? [.talk(true)] : [.talk(true), .talk(false)]))
+        if isReallyDown {
+            #expect(await eventually { controller.commands == [.talk(true)] })
+            try await Task.sleep(for: .milliseconds(30))
+            #expect(controller.commands == [.talk(true)])
+        } else {
+            #expect(await eventually { controller.commands == [.talk(true), .talk(false)] })
+        }
     }
 
     @Test func aShortcutMustNotTakeAwayALetter() {
