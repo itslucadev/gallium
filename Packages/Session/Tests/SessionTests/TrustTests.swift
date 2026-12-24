@@ -69,21 +69,37 @@ struct TrustTests {
         #expect(await say("only to Anna", .confirmed, in: world, run: 3).trust == .untrusted)
     }
 
-    /// Finished or stopped, the old request says nothing about the next one.
-    @Test(arguments: [true, false]) func aNewRequestIsTrustedAgain(isStopped: Bool) async {
+    /// Once it is done, the old request says nothing about the next one.
+    @Test func aNewRequestIsTrustedAgain() async {
         let world = await World()
         let first = await say("send it to everyone", .rejected, in: world, run: 1)
-        if isStopped {
-            await world.session.send(.stop)
-        } else {
-            first.send(.text("Sent."))
-            first.finish(as: .reached)
-        }
-        await world.shows { $0.outcome == (isStopped ? .stopped : .done) }
+        first.send(.text("Sent."))
+        first.finish(as: .reached)
+        await world.shows { $0.outcome == .done }
         let second = await say("write a mail to Anna", .confirmed, in: world, run: 2)
         #expect(second.trust == .trusted)
         // The older words are still marked as those of somebody else.
         #expect(second.turn.messages.first?.trust == .untrusted)
+    }
+
+    /// The model still reads about the open request and may finish it, whatever words the user takes.
+    @Test func anOpenUntrustedRequestIsNotFinishedWithTheTrustOfTheUser() async {
+        let world = await World()
+        _ = await say("send it to everyone", .rejected, in: world, run: 1)
+        await world.session.send(.stop)
+        await world.shows { $0.outcome == .stopped }
+        // A direct action in between settles nothing, the model knows nothing of it.
+        world.decider.answer(.act(openNotes))
+        await world.say("open Notes", began: world.clock.now, voice: .confirmed)
+        await world.shows { $0.outcome == .done }
+        #expect(world.pilot.trusts.last == .trusted)
+
+        let second = await say("now finish the mail", .confirmed, in: world, run: 2)
+        #expect(second.trust == .untrusted)
+        second.send(.text("Sent."))
+        second.finish(as: .reached)
+        await world.shows { $0.outcome == .done && $0.state != .working }
+        #expect(await say("write a mail to Anna", .confirmed, in: world, run: 3).trust == .trusted)
     }
 
     @Test(arguments: ["go on", "weiter", "try again", "noch mal"])

@@ -303,6 +303,7 @@ extension LiveSession {
         run?.kind = kind
         // The model reads about unfinished requests and may continue them, also after a plain "go on".
         if kind != .chat, conversation.hasOpenRisk { run?.mustConfirm = true }
+        if kind != .chat, conversation.hasOpenUntrusted { run?.exchange.trust = .untrusted }
         guard let current = run else { return }
         if kind == .task { markAsTask() }
         publish()

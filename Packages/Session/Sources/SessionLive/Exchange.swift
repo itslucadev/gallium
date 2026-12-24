@@ -52,6 +52,9 @@ struct Conversation: Sendable {
     /// Requests that were risky, or never judged, and did not end well. Kept longer than the exchanges, because an
     /// agent has its own memory.
     private var openRisks: [UUID: (risk: Exchange.Risk, isTalk: Bool)] = [:]
+    /// Whether a request that is not surely the user's was left unfinished. The main model may go on with it, whatever
+    /// the user says next. Over once the model finished a task, or one stranger would cost the user a yes for good.
+    private(set) var hasOpenUntrusted = false
     let rules: SessionRules
 
     init(rules: SessionRules) {
@@ -63,10 +66,15 @@ struct Conversation: Sendable {
             // Only the model's own work settles anything: it does not know of direct actions and may still go on.
             // Another task says nothing about a stopped one, but talk is over once something else was done.
             if exchange.reachedMainModel {
+                hasOpenUntrusted = false
                 openRisks = openRisks.filter { !$0.value.isTalk && !exchange.continues.contains($0.key) }
             }
         } else if exchange.risk != .none {
             openRisks[exchange.id] = (exchange.risk, exchange.isTalk)
+        }
+        switch exchange.ending {
+        case .finished(.done), .finished(.answered): break
+        default: if exchange.trust == .untrusted { hasOpenUntrusted = true }
         }
         exchanges.append(exchange)
         exchanges.removeFirst(max(0, exchanges.count - rules.maxExchanges))
