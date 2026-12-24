@@ -649,6 +649,21 @@ extension Turn {
         }
     }
 
+    @Test func aListOfFilesThatCannotBeReadIsAskedAbout() async {
+        let mac = FakeMac(app: "com.apple.finder").add("sidebar", AXNode(role: "AXOutline", title: "Sidebar"))
+        mac.add("home", AXNode(role: "AXRow", title: "Home", file: .document, isSelected: true), to: "sidebar")
+        mac.setFocus("sidebar")
+        mac.change { state in
+            state.nodes["window"]?.children.append("gone")
+            state.selected = ["sidebar": ["home"]]
+        }
+        let user = TestUser { _ in false }
+        let tools = LiveTaskPilot(mac, user: user).tools(.standard, trust: .trusted)
+        _ = await tools.run(.look)
+        #expect(await tools.run(.press("cmd+o")).outcome == .refused)
+        #expect(user.confirmations.count == 1)
+    }
+
     @Test func aSelectionThatFinderDoesNotTellIsAskedAbout() async {
         for (cursor, isTold, asks) in [("list", false, 1), ("search", true, 0), ("search", false, 1)] {
             let mac = FakeMac(app: "com.apple.finder").add("list", AXNode(role: "AXOutline", title: "Files"))

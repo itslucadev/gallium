@@ -3,7 +3,7 @@ import Synchronization
 
 /// Hearing that gets ready only when the user wants it. Getting ready makes macOS ask for the microphone and downloads
 /// the speech models. On the first launch both wait until onboarding has explained them, or the talk key is pressed.
-final class PatientHearing: ListeningControl {
+public final class PatientHearing: ListeningControl {
     private struct State {
         var isWanted = false
         var mode: ListeningMode?
@@ -17,7 +17,7 @@ final class PatientHearing: ListeningControl {
     private let state = Mutex(State())
 
     /// `isUndecided` tells whether macOS has never asked for the microphone.
-    init(
+    public init(
         hearing: any ListeningControl, checkingEvery interval: Duration = .seconds(1),
         isUndecided: @escaping @Sendable () -> Bool
     ) {
@@ -26,7 +26,7 @@ final class PatientHearing: ListeningControl {
         self.isUndecided = isUndecided
     }
 
-    func start() -> AsyncThrowingStream<HearingEvent, any Error> {
+    public func start() -> AsyncThrowingStream<HearingEvent, any Error> {
         guard mustWait else { return hearing.start() }
         let (stream, continuation) = AsyncThrowingStream<HearingEvent, any Error>.makeStream()
         let task = Task {
@@ -49,7 +49,7 @@ final class PatientHearing: ListeningControl {
         return stream
     }
 
-    func stop() async {
+    public func stop() async {
         state.withLock { state in
             state.waiting?.cancel()
             state.waiting = nil
@@ -57,7 +57,7 @@ final class PatientHearing: ListeningControl {
         await hearing.stop()
     }
 
-    func setMode(_ mode: ListeningMode) async {
+    public func setMode(_ mode: ListeningMode) async {
         // The mode at the start is no wish of the user, a change to always-on is.
         state.withLock { state in
             if mode == .always, state.mode == .whileKeyHeld { state.isWanted = true }
@@ -66,17 +66,17 @@ final class PatientHearing: ListeningControl {
         await hearing.setMode(mode)
     }
 
-    func setMicrophone(isOff: Bool) async { await hearing.setMicrophone(isOff: isOff) }
+    public func setMicrophone(isOff: Bool) async { await hearing.setMicrophone(isOff: isOff) }
 
-    func talk(_ isDown: Bool) async {
+    public func talk(_ isDown: Bool) async {
         if isDown { want() }
         await hearing.talk(isDown)
     }
 
-    func snapshots() -> AsyncStream<ListeningSnapshot> { hearing.snapshots() }
-    func levels() -> AsyncStream<Float> { hearing.levels() }
-    func ownVoice(isAudible: Bool) async { await hearing.ownVoice(isAudible: isAudible) }
-    func listenDuringCall() async { await hearing.listenDuringCall() }
+    public func snapshots() -> AsyncStream<ListeningSnapshot> { hearing.snapshots() }
+    public func levels() -> AsyncStream<Float> { hearing.levels() }
+    public func ownVoice(isAudible: Bool) async { await hearing.ownVoice(isAudible: isAudible) }
+    public func listenDuringCall() async { await hearing.listenDuringCall() }
 
     private var mustWait: Bool { !state.withLock { $0.isWanted } && isUndecided() }
     private func want() { state.withLock { $0.isWanted = true } }

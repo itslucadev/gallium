@@ -112,6 +112,8 @@ struct ScreenState: Sendable {
     /// Coarse picture of the display, to tell whether something changed.
     var imprint: Imprint?
     var hasMoreElements = false
+    /// Whether a part of the window did not answer.
+    var hasUnreadElements = false
     /// Whether text that is scrolled out of view speaks of money, or could not be read. The model is not told.
     var mayHideMoney = false
     /// Addresses of the web pages in the window, without the pages embedded in them.

@@ -90,15 +90,22 @@ struct LiveAccessibility: AccessibilityAccess {
     func selected(in ref: NodeRef) -> [NodeRef]? {
         // See `node`.
         guard let element = element(ref), process(of: ref) != getpid() else { return nil }
-        let lists = [kAXSelectedRowsAttribute, kAXSelectedChildrenAttribute].compactMap { attribute -> [NodeRef]? in
+        var found: [NodeRef]?
+        for attribute in [kAXSelectedRowsAttribute, kAXSelectedChildrenAttribute] {
             var value: CFTypeRef?
-            return switch AXUIElementCopyAttributeValue(element, attribute as CFString, &value) {
-            case .success: (value as? [AnyObject])?.compactMap(Self.reference)
-            case .noValue: []
-            default: nil
+            switch AXUIElementCopyAttributeValue(element, attribute as CFString, &value) {
+            case .success:
+                guard let items = value as? [AnyObject] else { return nil }
+                let refs = items.compactMap(Self.reference)
+                guard refs.count == items.count else { return nil }
+                found = (found ?? []) + refs
+            case .noValue: found = found ?? []
+            case .attributeUnsupported: break
+            // Half an answer is none.
+            default: return nil
             }
         }
-        return lists.isEmpty ? nil : lists.flatMap(\.self)
+        return found
     }
 
     func element(at point: CGPoint) -> NodeRef? {

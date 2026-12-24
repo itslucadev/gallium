@@ -2,8 +2,8 @@ import CoreAudio
 
 /// Makes macOS ask for the sound of other apps. There is no call for it: the question comes when an app records that
 /// sound, so this records it for a moment and throws it away.
-enum SystemAudioAccess {
-    @concurrent @Sendable static func request() async {
+public enum SystemAudioAccess {
+    @concurrent @Sendable public static func request() async {
         let system = AudioHardwareSystem.shared
         let description = CATapDescription(monoGlobalTapButExcludeProcesses: [])
         description.isPrivate = true

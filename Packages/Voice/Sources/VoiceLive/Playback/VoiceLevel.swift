@@ -2,9 +2,9 @@ import Accelerate
 import Voice
 
 /// Loudness of Gallium's own voice for the orb, on the same scale as the microphone: -60 to -10 dB as 0 to 1.
-enum VoiceLevel {
+public enum VoiceLevel {
     /// Only the newest level counts, so a slow reader never falls behind the voice.
-    static func levels(of audio: AsyncStream<PlayedAudio>) -> AsyncStream<Float> {
+    public static func levels(of audio: AsyncStream<PlayedAudio>) -> AsyncStream<Float> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task {
                 for await piece in audio { continuation.yield(level(of: piece.samples)) }

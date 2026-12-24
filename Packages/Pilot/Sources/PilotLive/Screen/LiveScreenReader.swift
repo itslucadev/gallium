@@ -169,6 +169,7 @@ actor LiveScreenReader: ScreenReader {
             }
             budget -= 1
             guard let node = access.node(ref) else {
+                state.hasUnreadElements = true
                 state.mayHideMoney = true
                 return
             }
@@ -241,14 +242,14 @@ actor LiveScreenReader: ScreenReader {
         state.selectedInFocus = Set(selected)
         // Only there keys open whatever is selected, so the gate has to know all of it.
         if KnownApps.contains([KnownApps.finder], state.app?.bundleIdentifier) {
-            readFinderSelection(inFocus: selected, state: &state)
+            readFinderSelection(focus: root?.focusedElement, selected: selected, state: &state)
         }
         state.defaultButton = window?.defaultButton.flatMap { elements.facts(of: $0, owner: owner) }
     }
 
     /// Adds what is selected out of view. Every list has to tell: in the sidebar something is always selected, which says
     /// nothing about the files.
-    private func readFinderSelection(inFocus: [NodeRef], state: inout ScreenState) {
+    private func readFinderSelection(focus: NodeRef?, selected inFocus: [NodeRef], state: inout ScreenState) {
         let answers = state.lists.map(access.selected)
         let selected = Set(inFocus + answers.flatMap { $0 ?? [] })
         let known = Set(state.selection.compactMap(\.ref))
@@ -262,8 +263,9 @@ actor LiveScreenReader: ScreenReader {
         }
         state.mayHideSelection =
             facts.count < hidden.count || !isTold || answers.isEmpty || answers.contains { $0 == nil }
-            // Perhaps the list of files was not even found.
-            || state.hasMoreElements && inFocus.isEmpty
+            || state.hasUnreadElements
+            // Perhaps the list of files was not even found, unless the cursor is in it. The sidebar is the first list.
+            || state.hasMoreElements && (inFocus.isEmpty || state.lists.count < 2 || focus == state.lists.first)
     }
 
     /// Reads the whole menu bar once per app, since it can hold hundreds of items.
