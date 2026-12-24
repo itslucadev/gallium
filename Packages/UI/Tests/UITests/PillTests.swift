@@ -184,6 +184,7 @@ struct SessionModelTests {
         #expect(await eventually { !spoken.showsAnswer })
         let (_, silent) = await session(
             showing: SessionSnapshot(switches: Switches(voiceOff: true), entries: talk), readingTime: .milliseconds(10))
+        #expect(await eventually { silent.showsAnswer })
         try? await Task.sleep(for: .milliseconds(80))
         #expect(silent.showsAnswer)
     }

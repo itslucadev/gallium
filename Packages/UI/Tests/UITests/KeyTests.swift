@@ -127,6 +127,7 @@ struct HotkeyTests {
         #expect(await eventually { keys.isWatching })
         if isReallyDown {
             #expect(await eventually { controller.commands == [.talk(true)] })
+            #expect(await eventually { controller.commands == [.talk(true)] })
             try await Task.sleep(for: .milliseconds(30))
             #expect(controller.commands == [.talk(true)])
         } else {
@@ -298,6 +299,7 @@ struct TalkKeyTests {
         let (controller, model) = await session(showing: SessionSnapshot(switches: Switches(micOff: true)))
         let center = center(FakeSettingsStore(.always), model)
         press()
+        #expect(await eventually { controller.commands == [.talk(true)] })
         try await Task.sleep(for: .milliseconds(40))
         #expect(controller.commands == [.talk(true)])
         keyboard.down = [59, 58]
@@ -315,6 +317,7 @@ struct TalkKeyTests {
         let center = center(FakeSettingsStore(.always), model)
         keyboard.pressedByPrograms = [49]
         registrar.pressed(.talk, true)
+        #expect(await eventually { controller.commands == [.talk(true)] })
         try await Task.sleep(for: .milliseconds(40))
         #expect(controller.commands == [.talk(true)])
         keyboard.pressedByPrograms = []

@@ -54,6 +54,7 @@ struct AgreeingTests {
         model.agree(to: confirmation.id)
         model.agree(to: confirmation.id)  // a second press
         #expect(await eventually { !controller.commands.isEmpty })
+        #expect(await eventually { controller.commands == [.confirm(confirmation.id, true)] })
         try await Task.sleep(for: .milliseconds(30))
         #expect(controller.commands == [.confirm(confirmation.id, true)])
     }

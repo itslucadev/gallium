@@ -35,6 +35,7 @@ struct HintTests {
         let (_, model) = await model(showing: snapshot, stays: .milliseconds(500))
         model.send(.talk(true))
         #expect(await eventually { model.hint == hint })
+        #expect(await eventually { model.hint == hint })
         try await Task.sleep(for: .milliseconds(20))
         #expect(model.hint == hint)
         // Nothing heard is only true if Gallium could have heard something.
