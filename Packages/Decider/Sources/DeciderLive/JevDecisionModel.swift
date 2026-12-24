@@ -189,15 +189,15 @@ public final class JevDecisionModel: DecisionModel {
         case .look, .ask, .plan, .scroll, .openApp, .quitApp:
             return Judgement(nil, confidence: 1)
         case .click, .type, .press, .openURL:
-            // Nobody knows what is there, so it may be anything.
-            guard let step = questions.step(call, on: screen) else { return Judgement(.other, confidence: 1) }
+            // Nobody knows what is there, so there is no answer.
+            guard let step = questions.step(call, on: screen) else { return Judgement(nil, confidence: 0) }
             return try await ask(.risk) { [questions] apps in
                 let state = questions.state(of: step, on: screen, apps: apps)
                 return (try questions.body(state: state, questions: questions.aboutRisk()), ())
             } read: { [rules] reply, _ throws(MalformedReply) in
                 let risky = try reply.probability("risky")
                 let kind = try reply.choice("kind", from: Confirmation.Kind.allCases.map(\.rawValue))
-                guard risky > rules.riskyAbove else { return Judgement(nil, confidence: 1 - risky) }
+                guard risky > rules.riskyStepAbove else { return Judgement(nil, confidence: 1 - risky) }
                 return Judgement(Confirmation.Kind(rawValue: kind.option) ?? .other, confidence: risky)
             }
         }

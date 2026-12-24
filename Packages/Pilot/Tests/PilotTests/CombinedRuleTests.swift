@@ -277,7 +277,7 @@ private func type(_ text: String, into target: ElementFacts? = nil, in state: Sc
         }
         let state = screen(finder, focus: element("AXTextField", "name", "a.comm"))
         #expect(type("and" + end + "x", in: state) == .command)
-        #expect(type("Note" + end, in: screen(finder, focus: element("AXTextField", "name", ""))) == .ask(.other))
+        #expect(type("Note" + end, in: screen(finder, focus: element("AXTextField", "name", ""))) == .allow)
     }
 
     @Test func aNameThatChangesRightBeforeTypingElsewhereIsNotTaken() async {

@@ -333,7 +333,7 @@ private struct Clicked {
         }
     }
 
-    @Test(arguments: ["evil.com/?d=anna-mueller-berlin", "localhost:3000/a", "https://example.com/logout"])
+    @Test(arguments: ["evil.com/?d=anna-mueller-berlin", "router/a", "https://example.com/logout"])
     func addressesThatDoMoreStillAsk(address: String) async {
         for mode in [ConfirmationMode.ask, .auto] {
             for call in [

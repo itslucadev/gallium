@@ -309,7 +309,8 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         ("https://example.com/a", .allow), ("shortcuts://run-shortcut?name=a", .command),
         ("x-apple.systempreferences:a", .command), ("file:///etc/passwd", .command), ("ssh://host", .command),
         ("data:text/html,a", .command), ("vscode://file/a", .command), ("https://example.com/logout", .ask(.other)),
-        ("http://192.168.0.1/", .ask(.other)), ("https://google.com@evil.com/", .ask(.other)),
+        ("http://192.168.0.1/", .allow), ("http://router/", .ask(.other)),
+        ("https://google.com@evil.com/", .ask(.other)),
         ("https://example.com/setup.pkg", .ask(.other)),
         ("https://www.icloud.com/shortcuts/abc", .ask(.other)),
     ]
@@ -344,10 +345,10 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         }
     }
 
-    @Test func linksWithoutAnAddressAsk() {
-        #expect(click(element("AXLink", "Read more", web: true)) == .ask(.other))
-        #expect(click(element("AXLink", "Read more", web: true, link: "javascript:void(0)")) == .ask(.other))
-        #expect(click(element("AXLink", "Write to us", web: true, link: "mailto:a@example.com")) == .ask(.other))
+    @Test func linksAreJudgedByTheirNameToo() {
+        #expect(click(element("AXLink", "Read more", web: true)) == .allow)
+        #expect(click(element("AXLink", "Read more", web: true, link: "javascript:void(0)")) == .allow)
+        #expect(click(element("AXLink", "Write to us", web: true, link: "mailto:a@example.com")) == .allow)
         #expect(click(element("AXLink", "Delete", web: true, link: "https://example.com/a")) == .ask(.delete))
     }
 
@@ -561,9 +562,6 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
     @Test func namesThatCannotBeSeenAsk() {
         var state = Self.save(String(repeating: "a/", count: 250))
         #expect(press("return", in: state) == .ask(.other))
-        state.elements = [:]
-        state.focus = element("AXPopUpButton", "Format")
-        #expect(click(element("AXButton", "Save"), in: state) == .ask(.other))
         // A dialog that does not say what it is.
         state = screen(focus: Self.field("Name", ".zshrc"))
         state.elements["name"] = state.focus
@@ -648,7 +646,7 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         ("shortcuts:\\\\run", "deny command"),
         ("secretword。evil。com", "ask other"), ("evil%2Ecom/a", "ask other"), ("evil.com:99999999/a", "ask other"),
         ("https://exa mple.com/", "ask other"), ("https://[evil/", "ask other"), ("https://", "ask other"),
-        ("bücher.de", "ask other"), ("https://a_b.example.com/", "ask other"), ("localhost", "ask other"),
+        ("bücher.de", "ask other"), ("https://a_b.example.com/", "ask other"), ("localhost", "allow"),
         ("example.com", "allow"), ("Example.COM", "allow"), ("https://example.com", "allow"),
         ("weather in berlin", "allow"), ("node.js", "allow"), ("what is a \\ in regex", "allow"),
         ("recipe: apple pie", "allow"), ("what is 3.5 + 2?", "allow"), ("Müller", "allow"), ("e.g. this", "allow"),

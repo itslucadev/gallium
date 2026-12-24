@@ -13,11 +13,11 @@ private let archive = ToolCall.click(.element("e2"), .single)
     @Test func theThresholdIsStrict() async throws {
         let safe = makeModel(StubTransport(Answers().with(["risky": 0.2])))
         #expect(try await safe.risk(of: archive, on: mailWindow) == Judgement(nil, confidence: 0.8))
-        let risky = makeModel(StubTransport(Answers().with(["risky": 0.21], ["kind": ("delete", 0.9)])))
-        #expect(try await risky.risk(of: archive, on: mailWindow) == Judgement(.delete, confidence: 0.21))
+        let risky = makeModel(StubTransport(Answers().with(["risky": 0.51], ["kind": ("delete", 0.9)])))
+        #expect(try await risky.risk(of: archive, on: mailWindow) == Judgement(.delete, confidence: 0.51))
     }
 
-    @Test func anUnknownTargetIsRiskyWithoutAsking() async throws {
+    @Test func anUnknownTargetHasNoAnswer() async throws {
         let transport = StubTransport(Answers())
         let model = makeModel(transport)
         let unknown: [ScreenTarget] = [
@@ -25,7 +25,7 @@ private let archive = ToolCall.click(.element("e2"), .single)
         ]
         for target in unknown {
             #expect(
-                try await model.risk(of: .click(target, .single), on: mailWindow) == Judgement(.other, confidence: 1))
+                try await model.risk(of: .click(target, .single), on: mailWindow) == Judgement(nil, confidence: 0))
         }
         #expect(transport.requests.isEmpty)
     }
@@ -51,14 +51,14 @@ private let archive = ToolCall.click(.element("e2"), .single)
             element("i", "Bin", role: "AXImage"),
         ] {
             let (judgement, requests) = try await hit(hidden)
-            #expect(judgement == Judgement(.other, confidence: 1))
+            #expect(judgement == Judgement(nil, confidence: 0))
             #expect(requests.isEmpty)
         }
         let (_, requests) = try await hit(element("i", "Tuesday", role: "AXStaticText"))
         #expect(try body(of: requests.first)["state"]?["step"] == .string("pressed row \"Minutes\""))
     }
 
-    @Test func actionsWithAnUnknownEffectAreRiskyWithoutAsking() async throws {
+    @Test func actionsWithAnUnknownEffectHaveNoAnswer() async throws {
         let transport = StubTransport(Answers())
         let model = makeModel(transport)
         let addresses = [
@@ -72,7 +72,7 @@ private let archive = ToolCall.click(.element("e2"), .single)
             ].map { .press($0) }
             + addresses.map { .openURL(URL(string: $0)!) }
         for call in calls {
-            #expect(try await model.risk(of: call, on: mailWindow) == Judgement(.other, confidence: 1))
+            #expect(try await model.risk(of: call, on: mailWindow) == Judgement(nil, confidence: 0))
         }
         #expect(transport.requests.isEmpty)
     }

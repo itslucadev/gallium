@@ -5,9 +5,44 @@ import Core
 enum RiskWords {
     /// The most serious kind named in the text.
     static func kind(in text: String) -> Confirmation.Kind? {
+        if namesPlace(text) { return nil }
         for (kind, symbols) in symbols where text.contains(where: symbols.contains) { return kind }
         let readings = FoldedText.readings(of: text)
         return lists.first { list in readings.contains(where: list.matches) }?.kind
+    }
+
+    /// Only where something is found: "My orders", "Comments". Going there does nothing.
+    private static func namesPlace(_ text: String) -> Bool {
+        let words = text.split(separator: " ").map { FoldedText.fold(String($0)) }.filter { !owners.contains($0) }
+        return !words.isEmpty && words.allSatisfy(places.contains)
+    }
+    private static let owners: Set<String> = ["my", "your", "meine", "deine", "ihre", "alle", "all"]
+    private static let places: Set<String> = [
+        "orders", "bestellungen", "einkaufswagen", "warenkorb", "reservierungen", "buchungen", "abonnements", "abos",
+        "comments", "kommentare", "posts", "einladungen", "zahlungen", "payments", "verkaufe", "einkaufe",
+    ]
+
+    /// Search fields that do not say so by their role.
+    static func namesSearch(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains {
+            ["search", "suche", "suchen", "durchsuchen"].contains($0.words.first)
+        }
+    }
+
+    static func acceptsCookies(_ text: String) -> Bool {
+        let fillers: Set<String> = ["all", "alle", "alles", "cookies", "und", "and", "close", "schliessen", "optional"]
+        let consent: Set<String> = [
+            "accept", "agree", "allow", "akzeptieren", "zustimmen", "erlauben", "zulassen", "annehmen",
+        ]
+        return FoldedText.readings(of: text).contains { reading in
+            !consent.isDisjoint(with: reading.words)
+                && reading.words.allSatisfy { (fillers.union(consent)).contains($0) }
+        }
+    }
+
+    /// Settings that protect the Mac, its accounts and the user's data.
+    static func namesProtection(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains(where: protection.matches)
     }
 
     /// Like `kind`, but without a plain "Close" or, in the app of this name, "Quit Safari".
@@ -240,6 +275,14 @@ enum RiskWords {
             "security code", "verification code", "one time code", "recovery key", "recovery code", "secret key",
             "private key", "seed phrase", "recovery phrase", "api key", "authentication code",
         ])
+
+    private static let protection = List(
+        .other,
+        words: "firewall filevault gatekeeper privacy security sharing vpn proxy users groups administrator admin "
+            + "account accounts accessibility extensions extension profiles login lock wallet touch dns mdm",
+        stems: "datenschutz sicherheit freigabe benutzer accounts bedienungshilf erweiterung anmeld sperr passwort "
+            + "password kennwort verschlussel encrypt backup",
+        phrases: ["apple id", "icloud", "time machine", "remote login", "software update", "automatic updates"])
 
     private static let paymentData = List(
         .pay, words: "cvc cvv iban bic", stems: "kreditkart kartennummer creditcard cardnumber kontonummer",

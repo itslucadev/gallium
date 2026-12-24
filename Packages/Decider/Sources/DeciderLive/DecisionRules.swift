@@ -12,6 +12,8 @@ struct DecisionRules: Sendable {
     var addressedFrom = 0.3
     var taskFrom = 0.5
     var riskyAbove = 0.2
+    /// For a single step. The rules in code know the usual words, and a mere suspicion must not ask the user.
+    var riskyStepAbove = 0.5
     var simpleFrom = 0.7
     var actionFrom = 0.8
     var targetFrom = 0.8

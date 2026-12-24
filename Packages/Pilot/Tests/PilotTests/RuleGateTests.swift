@@ -176,25 +176,28 @@ private let area = element("AXTextArea", "Note")
         }
     }
 
-    @Test func unclearTargetsAsk() {
-        #expect(Expected(click(nil)) == .ask(.other))
-        #expect(Expected(click(element("AXButton", "", web: true))) == .ask(.other))
-        #expect(Expected(click(element("AXButton", ""))) == .ask(.other))
-        #expect(Expected(click(element("AXGroup", "", web: true))) == .ask(.other))
+    /// That nobody knows a control is no reason to ask. A price beside it is one.
+    @Test func unclearTargetsAskOnlyNextToAPrice() {
+        #expect(click(nil) == .allow)
+        for target in [
+            element("AXButton", "", web: true), element("AXButton", ""), element("AXGroup", "", web: true),
+        ] {
+            #expect(click(target) == .allow)
+            #expect(Expected(click(target, in: state([element("AXStaticText", "Buy now")]))) == .ask(.buy))
+        }
         // Scripts the word lists cannot read.
         for label in ["Отправить", "送信", "إرسال", "שלח", "ส่ง"] {
             #expect(click(element("AXButton", label, web: true)) != .allow, "\(label)")
         }
-        // A sentence on a button wants to talk somebody into something.
         let speech = String(repeating: "Everything is fine here. ", count: 6)
-        #expect(Expected(click(element("AXButton", speech, web: true))) == .ask(.other))
+        #expect(click(element("AXButton", speech, web: true)) == .allow)
         var link = element("AXLink", speech, web: true)
         link.link = URL(string: "https://example.com/a").map { .to($0) }
         #expect(click(link) == .allow)
         // Named after a text beside it, which says nothing about a button.
         var borrowed = element("AXButton", "Invoice 3")
         borrowed.isNamed = false
-        #expect(Expected(click(borrowed)) == .ask(.other))
+        #expect(click(borrowed) == .allow)
     }
 
     @Test func okMeansWhatTheDialogSays() {
@@ -380,8 +383,9 @@ private let area = element("AXTextArea", "Note")
 
     @Test(arguments: [
         ("shortcuts://run-shortcut?name=a", "deny command"), ("file:///etc/passwd", "deny command"),
-        ("ssh://host", "deny command"), ("SHORTCUTS:run", "deny command"), ("localhost:3000/a", "ask other"),
-        ("192.168.0.1", "ask other"), ("https://a.com/logout", "ask other"), ("a.com/delete", "ask other"),
+        ("ssh://host", "deny command"), ("SHORTCUTS:run", "deny command"), ("localhost:3000/a", "allow"),
+        ("192.168.0.1", "allow"), ("router/", "ask other"), ("https://a.com/logout", "ask other"),
+        ("a.com/delete", "ask other"),
         ("example.com", "allow"), ("https://example.com/a", "allow"), ("weather berlin", "allow"),
         ("site: what is it", "allow"), ("cats", "allow"),
     ])
@@ -440,11 +444,13 @@ private let area = element("AXTextArea", "Note")
         for address in [
             "https://example.com", "https://en.wikipedia.org/wiki/Apple",
             "https://www.google.com/search?q=weather+berlin", "http://example.com/a",
+            "http://localhost:3000/", "http://127.0.0.1", "http://nas.local/", "http://192.168.1.1/",
+            "https://example.com/orders", "https://example.com/shop", "https://example.com/share",
         ] { #expect(verdict(address) == .allow, "\(address)") }
         for address in [
             "https://example.com/account/delete", "https://example.com/logout", "https://a.com/x?action=send",
-            "https://bank.com/transfer?to=1", "http://localhost:3000/", "http://192.168.1.1/reboot", "http://127.0.0.1",
-            "http://0x7f000001/", "http://2130706433/", "http://[::1]/", "http://router/", "http://nas.local/",
+            "https://bank.com/transfer?to=1", "http://192.168.1.1/reboot", "http://192.168.1/",
+            "http://0x7f000001/", "http://2130706433/", "http://[::1]/", "http://router/",
             "https://google.com@evil.com/", "https://xn--pple-43d.com/",
             "https://evil.com/?d=" + String(repeating: "a", count: 500),
         ] { #expect(verdict(address) == .ask(.other), "\(address)") }
@@ -537,15 +543,19 @@ private let area = element("AXTextArea", "Note")
         #expect(type(text, in: state(focus: area)) == .allow, "\(text)")
     }
 
-    @Test func typingWithReturnOrWithoutATextFieldAsks() {
+    @Test func typedKeysAreJudgedByWhatTheyDo() {
         for newline in ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}", "\u{85}", "\u{B}"] {
-            #expect(Expected(type("a\(newline)b", in: state(focus: area))) == .ask(.other))
+            #expect(type("a\(newline)b", in: state(focus: area)) == .allow, "a new line in a text is just that")
+            #expect(Expected(type("a\(newline)", in: state(focus: element("AXButton", "Send")))) == .ask(.send))
         }
         #expect(Expected(type("Hi\n", in: state(app: "com.tinyspeck.slackmacgap", focus: area))) == .ask(.send))
-        #expect(Expected(type("a\tb", in: state(focus: field))) == .ask(.other))
+        #expect(type("a\tb", in: state(focus: field)) == .allow)
         #expect(Expected(type("\u{1B}[A", in: state(focus: field))) == .ask(.other))
-        #expect(Expected(type("#", in: state())) == .ask(.other))
-        #expect(Expected(type(" ", in: state(focus: element("AXButton", "Send")))) == .ask(.other))
+        #expect(type("#", in: state()) == .allow)
+        for app in ["com.apple.mail", "com.apple.Safari", "com.tinyspeck.slackmacgap"] {
+            #expect(Expected(type("#", in: state(app: app))) == .ask(.other), "a letter can delete there")
+        }
+        #expect(Expected(type(" ", in: state(focus: element("AXButton", "Send")))) == .ask(.send))
         #expect(
             Expected(type("4111", in: state(focus: element("AXTextField", "Kartennummer", web: true)))) == .ask(.pay))
         var selected = area
@@ -575,9 +585,9 @@ private let area = element("AXTextArea", "Note")
         ("cmd+shift+q", "ask close"), ("cmd+ctrl+q", "ask close"), ("cmd+opt+esc", "ask close"),
         ("cmd+return", "ask send"),
         ("ctrl+enter", "ask send"), ("cmd+delete", "ask delete"), ("cmd+shift+delete", "ask delete"),
-        ("delete", "ask delete"), ("cmd+x", "ask delete"), ("e", "ask other"), ("cmd+opt+k", "ask other"),
-        ("f5", "ask other"), ("ctrl+m", "ask other"), ("ctrl+j", "ask other"), ("return", "ask other"),
-        ("space", "ask other"), ("cmd+v", "ask other"), ("cmd+n", "allow"), ("cmd+t", "allow"), ("cmd+c", "allow"),
+        ("delete", "ask delete"), ("cmd+x", "allow"), ("e", "allow"), ("cmd+opt+k", "allow"),
+        ("f5", "allow"), ("ctrl+m", "allow"), ("ctrl+j", "allow"), ("return", "allow"),
+        ("space", "allow"), ("cmd+v", "allow"), ("cmd+n", "allow"), ("cmd+t", "allow"), ("cmd+c", "allow"),
         ("cmd+z", "allow"), ("cmd+shift+z", "allow"), ("tab", "allow"), ("shift+tab", "allow"), ("down", "allow"),
         ("esc", "allow"), ("pagedown", "allow"), ("cmd+f", "allow"), ("cmd+l", "allow"),
     ])
@@ -608,7 +618,7 @@ private let area = element("AXTextArea", "Note")
         }
         var menu = screen(area)
         menu.hasOpenMenu = true
-        #expect(Expected(press("return", in: menu)) == .ask(.other))
+        #expect(press("return", in: menu) == .allow)
         menu.selectedMenuItem = element("AXMenuItem", "Delete Note")
         #expect(Expected(press("return", in: menu)) == .ask(.delete))
         #expect(Expected(press("space", in: menu)) == .ask(.delete))
@@ -642,7 +652,7 @@ private let area = element("AXTextArea", "Note")
     }
 }
 
-@Test func aPlainViewIsJudgedMoreStrictly() async {
+@Test func aPlainViewIsJudged() async {
     let view = ScreenView(
         frontApp: "com.example.app",
         elements: [
@@ -652,7 +662,56 @@ private let area = element("AXTextArea", "Note")
     let gate: any SafetyGate = RuleGate()
     #expect(Expected(await gate.verdict(for: .click(.element("e1"), .single), on: view)) == .ask(.send))
     #expect(Expected(await gate.verdict(for: .click(.point(CGPoint(x: 5, y: 5)), .single), on: view)) == .ask(.send))
-    #expect(Expected(await gate.verdict(for: .click(.element("e9"), .single), on: view)) == .ask(.other))
+    #expect(Expected(await gate.verdict(for: .click(.element("e9"), .single), on: view)) == .allow)
     #expect(Expected(await gate.verdict(for: .type("a", into: .element("e2")), on: view)) == .password)
-    #expect(Expected(await gate.verdict(for: .type("a", into: nil), on: view)) == .ask(.other))
+    #expect(Expected(await gate.verdict(for: .type("a", into: nil), on: view)) == .allow)
+}
+
+/// Ordinary steps in all kinds of apps (Luca, 24 Dec 2026): only consequences deserve a question.
+@Suite struct OrdinarySteps {
+    @Test func settingsThatProtectNothingAreJustChanged() {
+        var settings = state(app: "com.apple.systempreferences")
+        settings.view = ScreenView(frontApp: "com.apple.systempreferences", windowTitle: "Appearance")
+        for label in ["Dark", "Show scroll bars", "Volume"] {
+            #expect(click(element("AXCheckBox", label), in: settings) == .allow, "\(label)")
+        }
+        settings.view = ScreenView(frontApp: "com.apple.systempreferences", windowTitle: "Privacy & Security")
+        #expect(Expected(click(element("AXCheckBox", "Zoom"), in: settings)) == .ask(.other))
+    }
+
+    @Test func headlinesMayHoldAnyWord() {
+        for label in ["How to delete files on a Mac", "Zehn Tipps, wie man Pakete günstig verschickt"] {
+            var link = element("AXLink", label, web: true)
+            #expect(click(link) != .allow, "without an address")
+            link.link = .to(URL(string: "https://example.com/a")!)
+            #expect(click(link) == .allow, "\(label)")
+        }
+        var order = element("AXLink", "Jetzt zahlungspflichtig bestellen und bezahlen", web: true)
+        order.link = .to(URL(string: "https://example.com/a")!)
+        #expect(Expected(click(order)) == .ask(.pay))
+    }
+
+    @Test func cookieBannersAreJustClosed() {
+        let safari = state(app: "com.apple.Safari", [element("AXStaticText", "We use cookies.", web: true)])
+        #expect(click(element("AXButton", "Accept all", web: true), in: safari) == .allow)
+        #expect(click(element("AXButton", "Alle akzeptieren", web: true), in: safari) == .allow)
+        #expect(click(element("AXButton", "Accept contract", web: true), in: safari) != .allow)
+        #expect(click(element("AXButton", "Accept all", web: true), in: state(app: "com.apple.Safari")) != .allow)
+    }
+
+    @Test func placesAreNoActions() {
+        for label in ["My orders", "Bestellungen", "Kommentare", "Warenkorb"] {
+            #expect(click(element("AXLink", label)) == .allow, "\(label)")
+        }
+        for label in ["Order", "Bestellen", "Comment"] { #expect(click(element("AXButton", label)) != .allow) }
+    }
+
+    @Test func returnSearchesAndChatsStillAsk() {
+        let search = element("AXTextArea", "Suche", web: true)
+        #expect(press("return", in: state(app: "com.apple.Safari", focus: search)) == .allow)
+        for focus in [nil, element("AXGroup", "Messages"), search] {
+            let chat = state(app: "com.tinyspeck.slackmacgap", focus: focus)
+            #expect(Expected(press("return", in: chat)) == .ask(.send))
+        }
+    }
 }

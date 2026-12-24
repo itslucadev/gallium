@@ -116,6 +116,8 @@ final class GatedToolbox: Sendable {
         var verdict = gate.verdict(for: action, in: state)
         // Settings are for the user's own requests. For anybody else every risky step needs a yes.
         let mode = run.trust == .trusted ? mode() : .ask
+        // Then what nobody can judge needs a yes, too.
+        let isStrict = run.trust != .trusted || run.caution != .standard
         // Without questions there is no use in looking for reasons to ask.
         if mode != .full, case .allow = verdict, let kind = caution(run, call: call, action: action, state: state) {
             verdict = .confirm(confirmation(kind, action, state))
@@ -130,8 +132,10 @@ final class GatedToolbox: Sendable {
                 do { return .some(try await judge(call, view)) } catch { return nil }
             }
             try await run.checkpoint()
-            // No answer means risky.
-            if let kind = answer ?? .other { verdict = .confirm(confirmation(kind, action, state)) }
+            // Closing loses nothing: the app asks itself.
+            if let kind = answer ?? (isStrict ? .other : nil), isStrict || kind != .close {
+                verdict = .confirm(confirmation(kind, action, state))
+            }
         }
 
         var agreed: Confirmation?
@@ -338,10 +342,8 @@ final class GatedToolbox: Sendable {
     }
 
     private func caution(_ run: Run, call: ToolCall, action: Action, state: ScreenState) -> Confirmation.Kind? {
-        guard case .mustConfirm(let kind) = run.caution else { return nil }
-        if run.isSingleCall {
-            return gate.onlyCloses(action, in: state) || gate.onlyOpensPage(action, in: state) ? nil : kind
-        }
+        // In a longer task the risky step itself is asked about, and not the way there.
+        guard case .mustConfirm(let kind) = run.caution, run.isSingleCall else { return nil }
         return gate.isHarmlessStep(action, in: state) ? nil : kind
     }
 

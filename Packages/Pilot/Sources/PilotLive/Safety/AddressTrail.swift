@@ -87,6 +87,17 @@ struct AddressTrail: Sendable {
     private func isTrusted(_ url: URL) -> Bool {
         let host = Self.withoutWWW(url.host()?.lowercased() ?? "")
         return named.contains { host == $0 || host.hasSuffix("." + $0) } || Self.isSearch(host, path: url.path())
+            || Self.isPlatform(host) && url.query() == nil && url.fragment() == nil
+    }
+
+    /// Large sites do not tell the people who write there which addresses were asked for.
+    private static func isPlatform(_ host: String) -> Bool {
+        [
+            "github.com", "gitlab.com", "youtube.com", "reddit.com", "x.com", "linkedin.com", "instagram.com",
+            "stackoverflow.com", "npmjs.com", "apple.com", "developer.apple.com", "support.apple.com", "netflix.com",
+            "open.spotify.com", "amazon.de", "amazon.com", "docs.google.com", "drive.google.com", "mail.google.com",
+            "calendar.google.com",
+        ].contains(host)
     }
 
     /// The result pages of the usual search engines and Wikipedia. Whoever wrote a page cannot see what is asked there.
@@ -193,6 +204,8 @@ struct AddressTrail: Sendable {
     /// The part somebody registered: `shop.co.uk` of `www.shop.co.uk`.
     private static func site(of host: String) -> String {
         let parts = host.split(separator: ".")
+        // An address in numbers belongs to one device as a whole.
+        if parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }) { return host }
         let isDouble =
             parts.count > 2 && parts[parts.count - 1].count == 2
             && ["co", "com", "org", "net", "gov", "ac", "edu"].contains(parts[parts.count - 2])

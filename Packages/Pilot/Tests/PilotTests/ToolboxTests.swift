@@ -330,24 +330,26 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
 
     @Test func aJudgeCanOnlyMakeItStricter() async {
         struct Broken: Error {}
-        func outcome(_ label: String, _ judge: @escaping RiskJudge) async -> (
+        func outcome(_ label: String, trust: Trust = .trusted, _ judge: @escaping RiskJudge) async -> (
             ToolResult.Outcome, [Core.Confirmation.Kind]
         ) {
             let user = TestUser()
-            let result = await LiveTaskPilot(Self.mac(), user: user, judge: judge).tools.click(label)
+            let result = await LiveTaskPilot(Self.mac(), user: user, judge: judge).tools(.standard, trust: trust)
+                .click(label)
             return (result.outcome, user.confirmations.map(\.kind))
         }
         #expect(await outcome("Next") { _, _ in .pay } == (.refused, [.pay]))
         #expect(await outcome("Next") { _, _ in nil } == (.done, []))
         #expect(await outcome("Send") { _, _ in nil } == (.refused, [.send]))
-        // Failing or slow: the user decides.
-        #expect(await outcome("Next") { _, _ in throw Broken() } == (.refused, [.other]))
+        // Failing or slow: the rules decide alone, except for an unknown voice.
+        #expect(await outcome("Next") { _, _ in throw Broken() } == (.done, []))
+        #expect(await outcome("Next", trust: .untrusted) { _, _ in throw Broken() } == (.refused, [.other]))
         #expect(await outcome("Send") { _, _ in throw Broken() } == (.refused, [.send]))
         #expect(
             await outcome("Next") { _, _ in
                 try await Task.sleep(for: .seconds(9))
                 return .pay
-            } == (.refused, [.other]))
+            } == (.done, []))
     }
 
     @Test func onlyAMissingKeyLeavesTheRulesAlone() async throws {

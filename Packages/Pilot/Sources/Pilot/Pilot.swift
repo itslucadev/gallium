@@ -36,8 +36,8 @@ public enum TaskEnd: Sendable, Equatable {
 public enum Caution: Sendable, Equatable {
     /// The rules of the safety gate decide alone.
     case standard
-    /// Somebody judged this risky. A single call always asks the user first. In a task, every action that can have
-    /// consequences does; looking around, opening apps and filling in fields stay free.
+    /// Somebody judged this risky. A single call asks the user first if it can have consequences. In a task, the risky
+    /// step itself does, and every step of which nobody can say what it does; the way there stays free.
     case mustConfirm(Confirmation.Kind)
 }
 

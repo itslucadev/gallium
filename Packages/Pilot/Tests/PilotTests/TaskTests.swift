@@ -225,7 +225,8 @@ extension Turn {
         #expect(task.error as? Problem == .stuck)
     }
 
-    @Test func aRiskyTaskAsksBeforeEveryStepThatMatters() async {
+    /// The way to the risky step is free. What nobody can judge asks, as somebody found the request risky.
+    @Test(arguments: [true, false]) func aRiskyTaskAsksOnlyWhereItMatters(isJudged: Bool) async {
         let mac = FakeMac().add("next", button("Next")).add("name", AXNode(role: "AXTextField", title: "Name"))
         let user = TestUser { _ in true }
         let model = FakeModelAPI(replies: [
@@ -233,8 +234,10 @@ extension Turn {
             [.text("ok")],
         ])
         _ = await collect(
-            LiveTaskPilot(mac, user: user).run(request("Go"), on: .api(model), caution: .mustConfirm(.send)))
-        #expect(user.confirmations.map(\.target) == ["Next"])
+            LiveTaskPilot(mac, user: user) { _, _ in
+                if isJudged { nil } else { throw Problem.offline }
+            }.run(request("Go"), on: .api(model), caution: .mustConfirm(.send)))
+        #expect(user.confirmations.map(\.target) == (isJudged ? [] : ["Next"]))
         #expect(mac.typedText == "Anna")
         #expect(mac[\.pressed] == ["next"])
     }
@@ -592,7 +595,7 @@ extension Turn {
         #expect(ElementReader(access: mac).facts(of: "b", owner: Owner())?.label == "Archive")
     }
 
-    @Test func neighboursNameSwitchesButNotButtons() async {
+    @Test func neighboursNameSwitchesAndButtons() async {
         let mac = FakeMac()
         mac.add(
             "t", AXNode(role: "AXStaticText", value: "Invoice 3", frame: CGRect(x: 10, y: 100, width: 80, height: 20)))
@@ -603,7 +606,7 @@ extension Turn {
         let view = await tools.run(.look).screen
         #expect(view?.elements.map(\.label) == ["Invoice 3", "Invoice 3", "Invoice 3"])
         #expect(await tools.run(.click(.element("e2"), .single)).outcome == .done)
-        #expect(await tools.run(.click(.element("e3"), .single)).outcome == .refused)
+        #expect(await tools.run(.click(.element("e3"), .single)).outcome == .done)
     }
 
     @Test func bigWindowsAreCutOffAndHiddenThingsLeftOut() async {

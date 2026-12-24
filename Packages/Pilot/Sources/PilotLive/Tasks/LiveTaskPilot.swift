@@ -149,12 +149,17 @@ extension LiveTaskPilot {
         }
     }
 
+    /// The decision model cannot tell what the step would do.
+    private struct NoAnswer: Error {}
+
     /// Connects the decision model as the second opinion on risk. Without a key there is no second opinion and the
-    /// rules decide alone; any other failure makes the pilot ask the user.
+    /// rules decide alone. So they do after any other failure, unless there is a reason to be careful.
     public static func judge(_ model: any DecisionModel) -> RiskJudge {
         { call, screen in
             do {
-                return try await model.risk(of: call, on: screen).answer
+                let risk = try await model.risk(of: call, on: screen)
+                guard risk.confidence > 0 else { throw NoAnswer() }
+                return risk.answer
             } catch Problem.notSignedIn {
                 return nil
             }

@@ -35,23 +35,6 @@
         }
       }
     },
-    "target.paste" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paste"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einfügen"
-          }
-        }
-      }
-    },
     "target.unknownField" : {
       "extractionState" : "manual",
       "localizations" : {
