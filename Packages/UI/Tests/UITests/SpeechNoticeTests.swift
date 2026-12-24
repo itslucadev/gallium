@@ -95,6 +95,7 @@ struct SpeechNoticeCardTests {
     @Test func onlyTheClaimIsAButtonForTheHand() async throws {
         for kind in SpeechNotice.Kind.allCases {
             let card = SpeechNotice(kind)
+            let start = Date()
             let (controller, model, window) = await show(SessionSnapshot(speechNotice: card))
             defer { window.close() }
             guard kind == .wasGalliumMeant else {
@@ -104,7 +105,7 @@ struct SpeechNoticeCardTests {
             }
             #expect(await eventually { !deviceButtons(in: window.contentView).isEmpty })
             let button = try #require(deviceButtons(in: window.contentView).first)
-            #expect(button.armed == model.claimFrom && button.armed > Date())
+            #expect(button.armed == model.claimFrom && button.armed >= start + SessionModel.settlingTime)
             #expect(!button.accessibilityPerformPress())
             try await Task.sleep(for: .milliseconds(650))
             button.action()

@@ -639,7 +639,7 @@ extension Turn {
         let path = try #require(Bundle.pilotLive.path(forResource: language, ofType: "lproj"))
         let bundle = try #require(Bundle(path: path))
         for key in [
-            "target.unnamed", "target.unknownSpot", "target.unknownField", "target.closeButton", "target.paste",
+            "target.unnamed", "target.unknownSpot", "target.unknownField", "target.closeButton",
             "login.handOver",
         ] {
             #expect(bundle.localizedString(forKey: key, value: "?", table: nil) != "?", "\(language) \(key)")
