@@ -36,6 +36,12 @@ enum RiskWords {
         "diesen",
     ]
 
+    /// Words for buying and paying, or a currency. Pages often split a price, so the number may be elsewhere.
+    static func namesMoney(_ text: String) -> Bool {
+        [.buy, .pay].contains(kind(in: text))
+            || text.contains(/[€$£¥]|\b(?:EUR|USD|GBP|CHF|JPY|Euro)\b/.ignoresCase())
+    }
+
     /// Words that agree to something named elsewhere, such as "OK" below "Delete this file?".
     static func isGenericConsent(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains { reading in

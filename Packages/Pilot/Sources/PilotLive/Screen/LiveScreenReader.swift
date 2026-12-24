@@ -8,6 +8,8 @@ import Pilot
 actor LiveScreenReader: ScreenReader {
     private static let maxElements = 250
     private static let maxNodes = 3000
+    /// For rows out of view, which are only searched for prices.
+    private static let maxHiddenNodes = 500
     private static let timeLimit = Duration.seconds(1.5)
 
     private let queue = DispatchSerialQueue(label: "app.getgallium.screen", qos: .userInitiated)
@@ -133,9 +135,29 @@ actor LiveScreenReader: ScreenReader {
         guard let root else { return [] }
         var found: [Found] = []
         var budget = Self.maxNodes
+        var hiddenBudget = Self.maxHiddenNodes
         let deadline = ContinuousClock.now + Self.timeLimit
         let top = ElementReader.Surroundings()
         let owner = state.app?.owner ?? Owner()
+
+        /// Looks for prices in a row out of view. Long lists of apps are no reason to ask, long web pages may be a cart.
+        func searchHidden(_ ref: NodeRef, isWeb: Bool, depth: Int, state: inout ScreenState) {
+            guard !state.mayHideMoney else { return }
+            guard hiddenBudget > 0, depth < 80, ContinuousClock.now < deadline else {
+                if isWeb { state.mayHideMoney = true }
+                return
+            }
+            hiddenBudget -= 1
+            guard let node = access.node(ref) else {
+                state.mayHideMoney = true
+                return
+            }
+            if [node.title, node.details, node.value].contains(where: RiskWords.namesMoney) {
+                state.mayHideMoney = true
+                return
+            }
+            for child in node.children { searchHidden(child, isWeb: isWeb, depth: depth + 1, state: &state) }
+        }
 
         func walk(
             _ ref: NodeRef, clip: CGRect?, in place: ElementReader.Surroundings, depth: Int, state: inout ScreenState
@@ -145,7 +167,10 @@ actor LiveScreenReader: ScreenReader {
                 return
             }
             budget -= 1
-            guard let node = access.node(ref) else { return }
+            guard let node = access.node(ref) else {
+                state.mayHideMoney = true
+                return
+            }
             if node.role == "AXWebArea", !place.isWeb, let page = node.url { state.pages.append(page) }
             if let panel = [ScreenState.FilePanel.open, .save].first(where: { node.identifier.contains($0.rawValue) }) {
                 state.filePanel = panel
@@ -163,9 +188,16 @@ actor LiveScreenReader: ScreenReader {
                 // Unnamed pictures tell a model nothing; unnamed controls can be seen in the screenshot.
                 if isControl || isTextEntry || !facts.label.isEmpty { found.append(Found(ref: ref, facts: facts)) }
             }
+            if !isVisible, isText, !state.mayHideMoney {
+                let facts = elements.facts(of: node, ref: ref, in: place, owner: owner)
+                state.mayHideMoney = (facts.texts + [facts.value]).contains(where: RiskWords.namesMoney)
+            }
             // What is inside a control belongs to its label. Lists keep only what can be seen.
             if isTextEntry || node.role == "AXStaticText" || isControl && !hasMenu(node) { return }
-            if !isVisible, ["AXRow", "AXCell"].contains(node.role) { return }
+            if !isVisible, ["AXRow", "AXCell"].contains(node.role) {
+                searchHidden(ref, isWeb: place.isWeb, depth: depth, state: &state)
+                return
+            }
             let clip =
                 node.role == "AXScrollArea" && !node.frame.isEmpty ? node.frame.intersection(clip ?? node.frame) : clip
             let inside = place.entering(node)

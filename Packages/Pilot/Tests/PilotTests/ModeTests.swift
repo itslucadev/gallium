@@ -84,6 +84,30 @@ private struct Clicked {
         #expect(RuleGate().mayCostMoney(press, .send, in: screen))
     }
 
+    /// A form in a scrolled web page, with `text` below the visible part, either plain or in a table.
+    private func asksBeside(_ text: String, inRow: Bool) async -> Bool {
+        let below = CGRect(x: 10, y: 2000, width: 200, height: 30)
+        let mac = FakeMac()
+            .add("page", AXNode(role: "AXWebArea", frame: CGRect(x: 0, y: 0, width: 1000, height: 3000)))
+            .add("b", button("Confirm"), to: "page")
+        if inRow { mac.add("row", AXNode(role: "AXRow", frame: below), to: "page") }
+        mac.add("t", AXNode(role: "AXStaticText", value: text, frame: below), to: inRow ? "row" : "page")
+        let user = TestUser { _ in false }
+        let pilot = LiveTaskPilot(
+            mac, user: user, judge: { _, _ in nil }, orderJudge: { _, _, _, _ in true }, mode: { .auto })
+        let tools = pilot.tools(.standard, for: "Confirm it")
+        _ = await tools.run(.look)
+        _ = await tools.run(.click(.element("e1"), .single))
+        #expect(mac[\.pressed].isEmpty == (user.confirmations.count == 1))
+        return !user.confirmations.isEmpty
+    }
+
+    @Test(arguments: [true, false]) func aPriceBelowTheVisiblePartAsks(inRow: Bool) async {
+        #expect(await asksBeside("Total 89,00 €", inRow: inRow))
+        #expect(await asksBeside("Bestellung abschließen", inRow: inRow))
+        #expect(await !asksBeside("Imprint and contact", inRow: inRow), "a long page alone is no reason")
+    }
+
     @Test func passwordsAndCommandLinesStayOffLimits() async {
         let mac = FakeMac().add("p", AXNode(role: "AXTextField", subrole: "AXSecureTextField", title: "Password"))
         let tools = LiveTaskPilot(mac, user: TestUser { _ in true }, mode: { .full }).tools

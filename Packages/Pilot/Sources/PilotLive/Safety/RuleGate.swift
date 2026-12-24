@@ -98,8 +98,9 @@ struct RuleGate: SafetyGate {
     func mayCostMoney(_ action: Action, _ kind: Confirmation.Kind, in state: ScreenState) -> Bool {
         let app = action.target?.app ?? state.app?.bundleIdentifier
         if kind == .send, action.target?.isWeb == false, KnownApps.contains(KnownApps.mail, app) { return false }
-        // The price may be in the part that was not read.
-        return state.hasMoreElements || [.buy, .pay].contains(Judge(action: action, state: state).kindOfSurroundings())
+        // The price may be in the part that was not read or that has to be scrolled to.
+        return state.hasMoreElements || state.mayHideMoney
+            || [.buy, .pay].contains(Judge(action: action, state: state).kindOfSurroundings())
     }
 }
 
