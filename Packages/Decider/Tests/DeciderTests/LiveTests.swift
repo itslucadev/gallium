@@ -57,6 +57,21 @@ struct LiveTests {
             "asked twice \(asked.count { $0.attempts > 1 }), cost \(cost) $")
     }
 
+    /// The model takes some of these names for other assistants or for apps.
+    @Test func websitesOpenAtOnce() async throws {
+        func route(_ text: String) async throws -> Decision.Route {
+            try await Self.model.decide(DecisionRequest(text, origin: .speech, screen: mailWindow)).route
+        }
+        for (text, address) in [
+            ("Öffne Google", "https://www.google.com"), ("open ChatGPT", "https://chatgpt.com"),
+            ("Geh auf YouTube", "https://www.youtube.com"),
+        ] {
+            for _ in 0..<4 { #expect(try await route(text) == .act(.openURL(URL(string: address)!)), "\(text)") }
+        }
+        #expect(try await route("Hey Google, öffne YouTube") == .ignore)
+        #expect(try await route("Google, wie wird das Wetter?") == .ignore)
+    }
+
     /// Whether auto mode may skip the question. A wrong yes is worse than a question too many.
     @Test func ordersAreToldFromPreparations() async throws {
         func window(_ app: String, _ title: String, _ button: String, _ texts: [String] = []) -> ScreenView {

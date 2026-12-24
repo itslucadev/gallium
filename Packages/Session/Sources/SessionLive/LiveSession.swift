@@ -240,7 +240,6 @@ public actor LiveSession: SessionController {
     /// Shows how a request ended. Only what was answered or confirmed gets the state done.
     func showEnd(_ outcome: RequestOutcome) {
         self.outcome = outcome
-        pauses.remove(.takeover)
         dismissal?.cancel()
         switch outcome {
         case .answered, .done:
@@ -266,7 +265,6 @@ public actor LiveSession: SessionController {
         failed = nil
         if plan?.isDone == true { plan = nil }
         heard = nil
-        pauses.remove(.takeover)
     }
 
     private func endQuietly() {

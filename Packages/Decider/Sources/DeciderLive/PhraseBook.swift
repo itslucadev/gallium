@@ -13,7 +13,11 @@ struct PhraseBook: Sendable {
         "hoch scrollen",
     ]
     // Longer beginnings first: "click on" before "click".
-    private static let open = [("open ", ""), ("launch ", ""), ("öffne ", ""), ("starte ", ""), ("mach ", " auf")]
+    private static let open = [
+        ("open ", ""), ("launch ", ""), ("öffne ", ""), ("starte ", ""), ("mach ", " auf"), ("can you open ", ""),
+        ("kannst du ", " öffnen"), ("kannst du ", " aufmachen"),
+    ]
+    private static let visit = [("go to ", ""), ("geh auf ", ""), ("gehe auf ", ""), ("geh zu ", ""), ("ruf ", " auf")]
     private static let click = [
         ("click on ", ""), ("click ", ""), ("press ", ""), ("klicke auf ", ""), ("klick auf ", ""),
         ("drücke auf ", ""), ("drück auf ", ""),
@@ -23,15 +27,20 @@ struct PhraseBook: Sendable {
         ("beende ", ""), ("mach ", " zu"), ("can you close ", ""), ("can you quit ", ""), ("kannst du ", " schließen"),
         ("kannst du ", " beenden"), ("kannst du ", " zumachen"),
     ]
-    private static let articles = ["the ", "den ", "die ", "das "]
+    // Longer ones first.
+    private static let articles = [
+        "the website ", "die webseite ", "die website ", "die seite ", "the ", "den ", "die ", "das ",
+    ]
 
     func call(for text: String, on screen: ScreenView?, apps: [InstalledApp]) -> ToolCall? {
         let sentence = plain(text)
         if Self.scrollDown.contains(sentence) { return .scroll(.down, at: nil) }
         if Self.scrollUp.contains(sentence) { return .scroll(.up, at: nil) }
         if let names = names(in: sentence, after: Self.open) {
-            return app(names, in: apps).map { .openApp($0.bundleIdentifier) }
+            // Somebody who has an app of this name means the app.
+            return app(names, in: apps).map { .openApp($0.bundleIdentifier) } ?? website(names)
         }
+        if let names = names(in: sentence, after: Self.visit), let site = website(names) { return site }
         if let names = names(in: sentence, after: Self.quit) {
             return app(names, in: apps).map { .quitApp($0.bundleIdentifier) }
         }
@@ -40,6 +49,10 @@ struct PhraseBook: Sendable {
             return matches.count == 1 ? .click(.element(matches[0].id), .single) : nil
         }
         return nil
+    }
+
+    private func website(_ names: Set<String>) -> ToolCall? {
+        names.compactMap(Websites.address).first.map { .openURL($0) }
     }
 
     private func app(_ names: Set<String>, in apps: [InstalledApp]) -> InstalledApp? {
@@ -53,6 +66,8 @@ struct PhraseBook: Sendable {
         var words = text.lowercased().trimmingCharacters(in: edges).split(whereSeparator: \.isWhitespace)
         if let first = words.first, ["please", "bitte", "please,", "bitte,"].contains(first) { words.removeFirst() }
         if let last = words.last, ["please", "bitte"].contains(last) { words.removeLast() }
+        // "Öffne bitte mal Google": right after the verb they name nothing.
+        while words.count > 2, ["bitte", "mal"].contains(words[1]) { words.remove(at: 1) }
         return words.joined(separator: " ").trimmingCharacters(in: edges)
     }
 

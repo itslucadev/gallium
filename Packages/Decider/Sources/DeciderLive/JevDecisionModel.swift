@@ -64,16 +64,23 @@ public final class JevDecisionModel: DecisionModel {
     public func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision {
         guard !request.text.isBlank else { return .undecided(request.origin, notice: takeNotice()) }
         do {
-            let (answers, options, usage) = try await judge(
+            var (answers, options, usage) = try await judge(
                 request.text, lastAnswer: request.lastAnswer, screen: request.screen)
+            let phrase = phrases.call(for: request.text, on: request.screen, apps: await catalogue.apps())
+            // In "open Google" and "open ChatGPT" the name is what to open and not who is spoken to.
+            if phrase?.isOpening == true { answers.otherAssistant = 0 }
             var route = rules.route(answers, origin: request.origin, options: options)
             var source = Decision.Source.model
             // The model judged addressee, task and risk but is unsure about the step. A fixed phrase leaves no doubt.
-            if [.mainModel, .askFirst(nil)].contains(route),
-                let call = phrases.call(for: request.text, on: request.screen, apps: await catalogue.apps())
-            {
-                route = route == .mainModel ? .act(call) : .askFirst(call)
-                source = .phrases
+            if let phrase, phrase != route.call {
+                switch route {
+                case .mainModel: (route, source) = (.act(phrase), .phrases)
+                case .askFirst(nil): (route, source) = (.askFirst(phrase), .phrases)
+                // The model does not know websites and takes an app with a similar name instead.
+                case .act(.openApp): (route, source) = (.act(phrase), .phrases)
+                case .askFirst(.openApp): (route, source) = (.askFirst(phrase), .phrases)
+                default: break
+                }
             }
             return Decision(
                 route, source: source, judgements: rules.judgements(answers, options: options), notice: takeNotice(),
@@ -172,6 +179,7 @@ public final class JevDecisionModel: DecisionModel {
             // Something moved or came into view. Without elements nobody can tell, so it is not confirmed.
             let isKnown = !before.elements.isEmpty && !after.elements.isEmpty
             return Judgement(isKnown && before.elements != after.elements, confidence: isKnown ? 1 : 0)
+        case .openURL(let url) where url.isNamed(in: after.windowTitle): return Judgement(true, confidence: 1)
         case .click, .type, .press, .openURL:
             // Without a name for the target there is nothing to compare, so it is not confirmed.
             guard let step = questions.step(call, on: before) else { return Judgement(false, confidence: 0) }
@@ -314,6 +322,33 @@ public final class JevDecisionModel: DecisionModel {
         report(
             StepTiming(
                 step: step, purpose: purpose, duration: clock.now - start, outcome: outcome, attempts: attempts))
+    }
+}
+
+extension Decision.Route {
+    fileprivate var call: ToolCall? {
+        switch self {
+        case .act(let call): call
+        case .askFirst(let call): call
+        case .ignore, .chat, .mainModel: nil
+        }
+    }
+}
+
+extension ToolCall {
+    fileprivate var isOpening: Bool {
+        switch self {
+        case .openApp, .openURL: true
+        default: false
+        }
+    }
+}
+
+extension URL {
+    /// Whether the title shows the name of the site, as "GitHub - Where software is built" does for github.com.
+    fileprivate func isNamed(in title: String?) -> Bool {
+        guard let title, let name = host()?.split(separator: ".").dropLast().last, name.count > 2 else { return false }
+        return title.lowercased().split { !$0.isLetter && !$0.isNumber }.contains { $0 == name.lowercased() }
     }
 }
 

@@ -43,6 +43,9 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 - Only consequences deserve a question, in every app (Lucas, 24 Dec 2026): sending, buying, paying, deleting, agreeing to something, and settings that protect the Mac. That a step is merely unknown, or that the decision model does not answer, is no reason to ask, unless the voice is unknown or the whole request was judged risky. In such a request the risky step asks, and not the way there.
 - Opening a web page or searching needs no question in any mode, for any voice (Lucas, 24 Dec 2026). Only the address rules can object: addresses that act by themselves, disguise where they lead, bring a program or could carry private data away.
 - Three modes for these questions (Lucas, 24 Dec 2026): always ask (default), ask when unclear (asks only if the user did not clearly order the step, always before buying and paying), never ask. Requests in an unconfirmed voice are always asked about. Passwords and command lines stay off limits in all of them.
+- The mouse belongs to the user (Lucas, 25 Dec 2026). Using it means taking over only while Gallium itself types or scrolls, and not while it thinks or waits. A step that needs the mouse or keys waits until the user has let go of the mouse.
+- "Open Google" and other well-known websites open at once, without the main model. An app of that name comes first.
+- Gallium can be seen in screenshots and shared screens (Lucas, 25 Dec 2026). Only the pictures it takes for the model leave it out.
 - Done things stay silent: after an action Gallium says something only if it is news, a question or a failure.
 - A plan is a checklist on the screen: for longer tasks or on request, ticked off step by step.
 - Passwords: Gallium never types them; at a login it hands over to the user. Password manager support is deferred.

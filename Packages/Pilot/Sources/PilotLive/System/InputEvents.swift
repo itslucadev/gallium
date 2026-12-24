@@ -19,6 +19,8 @@ enum ClickButton: Sendable { case left, right }
 /// Seam over the event system.
 protocol InputPosting: Sendable {
     var pointer: CGPoint { get }
+    /// The user holds a mouse button down, for example to drag something.
+    var isButtonDown: Bool { get }
     func post(_ event: InputEvent)
     /// The key for a character on the current keyboard layout.
     func key(for character: Character) async -> (code: CGKeyCode, needsShift: Bool)?
@@ -30,6 +32,9 @@ struct LiveInput: InputPosting {
     static let mark = Int64.random(in: 1...Int64.max)
 
     var pointer: CGPoint { CGEvent(source: nil)?.location ?? .zero }
+    var isButtonDown: Bool {
+        [CGMouseButton.left, .right].contains { CGEventSource.buttonState(.hidSystemState, button: $0) }
+    }
 
     func post(_ event: InputEvent) {
         let source = CGEventSource(stateID: .privateState)

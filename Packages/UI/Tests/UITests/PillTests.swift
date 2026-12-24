@@ -112,7 +112,7 @@ struct PillTests {
         #expect(panel.becomesKeyOnlyIfNeeded)
         #expect(panel.styleMask.contains(.nonactivatingPanel))
         #expect(panel.collectionBehavior.contains([.canJoinAllSpaces, .fullScreenAuxiliary]))
-        #expect(panel.sharingType == .none)
+        #expect(panel.sharingType != .none, "The user can take a picture of it")
     }
 
     @Test func switchesSendTheirCommands() async {

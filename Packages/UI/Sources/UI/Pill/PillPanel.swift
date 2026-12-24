@@ -18,8 +18,6 @@ final class PillPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         animationBehavior = .none
-        // Older ways of capturing leave the window out. ScreenCaptureKit ignores this and has to exclude Gallium.
-        sharingType = .none
         title = "Gallium"
     }
 

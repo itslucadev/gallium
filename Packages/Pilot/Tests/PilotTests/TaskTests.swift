@@ -495,40 +495,53 @@ extension Turn {
     }
 
     @Test func theMousePausesUntilResumed() async {
-        let mac = FakeMac().add("next", button("Next"))
-        let pilot = LiveTaskPilot(mac)
-        let model = ThinkingModel { count, _, _ in
-            switch count {
-            case 1: return [ask("click", #"{"element":"e1"}"#)]
-            case 2:
-                mac.input(.move(50), at: 1)
-                return [ask("click", #"{"element":"e1"}"#)]
-            default: return [.text("ok")]
-            }
+        let mac = FakeMac().add("note", AXNode(role: "AXTextArea", title: "Note"))
+        mac.setFocus("note")
+        mac.change { state in
+            // In the middle of the text.
+            state.onEvent = { mac, _ in if mac[\.events].count == 2 { mac.input(.move(50), at: 1) } }
         }
+        let pilot = LiveTaskPilot(mac)
+        let text = String(repeating: "word ", count: 20)
+        let model = FakeModelAPI(replies: [[ask("type", "{\"text\":\"\(text)\"}")], [.text("ok")], [.text("ok")]])
         let events = Mutex<[PilotEvent]>([])
         let task = Task {
             for try await event in pilot.run(request("Go"), on: .api(model)) { events.withLock { $0.append(event) } }
         }
         #expect(await eventually { events.withLock { $0.contains(.paused) } })
         try? await Task.sleep(for: .milliseconds(40))
-        #expect(mac[\.pressed] == ["next"])
+        #expect(mac[\.events].count == 2)
         pilot.resume()
         _ = await task.result
         #expect(events.withLock { $0.contains(.resumed) })
+        #expect(mac.typedText == text)
+    }
+
+    /// Before the first step, between two steps and while the model thinks.
+    @Test func theMouseIsFreeWhileGalliumDoesNotUseIt() async {
+        let mac = FakeMac().add("next", button("Next"))
+        mac.change { $0.onPress = { mac, _ in mac.input(.move(300), at: 0.5) } }
+        let model = ThinkingModel { count, _, _ in
+            mac.input(.move(300), at: Double(count))
+            mac.input(.click, at: Double(count) + 0.1)
+            return count < 3 ? [ask("click", #"{"element":"e1"}"#)] : [.text("ok")]
+        }
+        let answer = await collect(LiveTaskPilot(mac).run(request("Go"), on: .api(model)))
+        #expect(!answer.events.contains(.paused))
         #expect(mac[\.pressed] == ["next", "next"])
     }
 
-    @Test func theMouseIsFreeUntilGalliumActs() async {
-        let mac = FakeMac().add("next", button("Next"))
-        let model = ThinkingModel { _, _, _ in
-            mac.input(.move(300), at: 1)
-            mac.input(.click, at: 1.1)
-            return [.text("I see a window.")]
-        }
-        let answer = await collect(LiveTaskPilot(mac).run(request("What do you see?"), on: .api(model)))
-        #expect(!answer.events.contains(.paused))
-        #expect(answer.events.contains(.text("I see a window.")))
+    @Test func aStepWaitsUntilTheUserHasDroppedWhatTheyDrag() async {
+        let mac = FakeMac().add("note", AXNode(role: "AXTextArea", title: "Note"))
+        mac.setFocus("note")
+        mac.change { $0.isButtonDown = true }
+        let model = FakeModelAPI(replies: [[ask("type", #"{"text":"hi"}"#)], [.text("ok")], [.text("ok")]])
+        let task = Task { await collect(LiveTaskPilot(mac).run(request("Go"), on: .api(model))) }
+        try? await Task.sleep(for: .milliseconds(80))
+        #expect(mac[\.events].isEmpty)
+        mac.change { $0.isButtonDown = false }
+        #expect(await !task.value.events.contains(.paused))
+        #expect(mac.typedText == "hi")
     }
 
     @Test func theMouseIsFreeWhileTheUserDecides() async {

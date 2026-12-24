@@ -768,6 +768,17 @@ import Testing
         #expect(world.now.pauses.isEmpty)
     }
 
+    /// Otherwise the card about it stays for good, since nothing is left that could go on.
+    @Test func stoppingEndsThePauseToo() async {
+        let world = await World()
+        let run = await world.startTask()
+        run.send(.paused)
+        await world.shows(.paused)
+        await world.session.send(.stop)
+        #expect(world.now.pauses.isEmpty)
+        #expect(world.now.outcome == .stopped && world.now.state == .idle)
+    }
+
     @Test func resumingIsUpToThePilot() async {
         let world = await World()
         let run = await world.startTask()

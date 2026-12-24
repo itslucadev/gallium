@@ -140,6 +140,8 @@ extension LiveSession {
         }
         // First, so that whatever the cancelled task still sends or asks finds nothing.
         self.run = nil
+        // Without a task there is nothing to go on with.
+        pauses.remove(.takeover)
         isLookFresh = false
         conversation.add(run.exchange)
         run.task?.cancel()
@@ -169,7 +171,6 @@ extension LiveSession {
         endRun(.failed)
         silence()
         failed = (request, problem)
-        pauses.remove(.takeover)
         machine.handle(.failed(problem))
         if ears.speech != nil { machine.handle(.speechStarted) }
         publish()

@@ -67,6 +67,8 @@ private final class ClaudeSession: AgentSession {
 
     func run(_ prompt: AgentPrompt, emit: @escaping @Sendable (AgentEvent) -> Void) async throws {
         process.send(Self.message(prompt).encoded)
+        let sent = ContinuousClock.now
+        var hasReplied = false
         var answer = AnswerText()
         var isChecked = false
         var failure: String?
@@ -77,7 +79,11 @@ private final class ClaudeSession: AgentSession {
                 try Self.check(event)
                 isChecked = true
                 await desk.trust()
+            case "system" where event["subtype"]?.text == "api_retry":
+                AgentTiming.retried(attempt: event["attempt"]?.integer ?? 0, status: event["error_status"]?.integer)
             case "stream_event" where event["parent_tool_use_id"] == nil:
+                if !hasReplied { AgentTiming.replied(after: .now - sent) }
+                hasReplied = true
                 let part = event["event"]
                 if let block = part?["content_block"] { try Self.check(block: block) }
                 if part?["type"]?.text == "content_block_start", part?["content_block"]?["type"]?.text == "text" {

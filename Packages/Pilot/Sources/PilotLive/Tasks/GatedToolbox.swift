@@ -192,7 +192,6 @@ final class GatedToolbox: Sendable {
         }
 
         state.imprint = shown?.imprint
-        run.beginActing()
         do {
             try await executor.perform(ApprovedCall(call), action, in: state, run: run)
         } catch let failure as ActionFailure where failure.isPartial {
@@ -387,7 +386,7 @@ final class GatedToolbox: Sendable {
         in run: Run, atMost limit: Duration, _ operation: @escaping @Sendable () async -> T?
     ) async -> T? {
         await executor.pointer.think(false)
-        let answer = await run.wait(atMost: limit, forUser: true, operation)
+        let answer = await run.wait(atMost: limit, operation)
         await executor.pointer.think(!run.isStopped)
         return answer
     }

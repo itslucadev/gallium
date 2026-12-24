@@ -85,6 +85,44 @@ private func route(
         #expect(try await decide("scroll runter and pay", [:]).route == .mainModel)
     }
 
+    @Test(arguments: [
+        ("Öffne Google", "https://www.google.com"), ("Öffne bitte mal Google.", "https://www.google.com"),
+        ("open YouTube", "https://www.youtube.com"), ("Geh auf GitHub", "https://github.com"),
+        ("Mach ChatGPT auf", "https://chatgpt.com"), ("Kannst du Wikipedia öffnen?", "https://www.wikipedia.org"),
+        ("Öffne die Seite heise.de", "https://heise.de"), ("open github dot com", "https://github.com"),
+        ("Ruf Google Maps auf", "https://maps.google.com"),
+    ])
+    func aWebsiteOpensAtOnce(text: String, address: String) async throws {
+        // What the model said to "Öffne Google": another assistant, or an app with a similar name.
+        for answers in [
+            Answers().with(["other_assistant": 0.9, "simple": 0.3]), Answers().with(["other_assistant": 0.52]),
+            Answers().with(["risky": 0.1, "simple": 0.1]),
+        ] {
+            #expect(
+                try await makeModel(StubTransport(answers)).decide(DecisionRequest(text, origin: .speech)).route
+                    == .act(.openURL(URL(string: address)!)))
+        }
+    }
+
+    @Test func onlyWholeNamesOfWebsitesAreOpened() async throws {
+        func decide(_ text: String, _ answers: [String: Double] = [:]) async throws -> Decision.Route {
+            try await makeModel(StubTransport(Answers().with(answers.merging(["simple": 0.3]) { $1 }))).decide(
+                DecisionRequest(text, origin: .speech)
+            ).route
+        }
+        for text in [
+            "öffne Google und such nach Zügen", "öffne notes.txt", "öffne readme.md", "öffne Foo.app",
+            "geh auf Antworten",
+            "öffne die Datei", "öffne heise.de/pfad?x=1",
+        ] {
+            #expect(try await decide(text) == .mainModel, "\(text)")
+        }
+        #expect(try await decide("Hey Google, öffne YouTube", ["other_assistant": 0.9]) == .ignore)
+        #expect(try await decide("Öffne Google", ["for_me": 0.1]) == .ignore)
+        // The app of that name comes first.
+        #expect(try await decide("Öffne Kalender") == .act(.openApp("com.apple.iCal")))
+    }
+
     @Test func allJudgementsComeFromOneRequest() async throws {
         let transport = StubTransport(Answers().with(["risky": 0.1, "for_me": 0.9]))
         let decision = try await makeModel(transport).decide(

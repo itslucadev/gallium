@@ -8,11 +8,11 @@ final class Run: Sendable {
     private struct State {
         var isStopped = false
         var isPaused = false
-        /// Before the first action there is nothing to take over: the mouse belongs to the user.
-        var hasActed = false
-        /// Above zero while Gallium waits for the user, who then needs the mouse.
-        var userTurns = 0
+        /// Only while Gallium moves, scrolls or types there is something to take over. The rest of the time, while the
+        /// model thinks or the screen settles, the mouse is the user's.
+        var usesInput = false
         var ignoresMouseUntil: ContinuousClock.Instant
+        var lastUserInput: ContinuousClock.Instant?
         var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
         var stopHandlers: [UUID: @Sendable () -> Void] = [:]
         var refused: Set<String> = []
@@ -27,7 +27,7 @@ final class Run: Sendable {
     let order: String
     private let state: Mutex<State>
     private let onPause: @Sendable (Bool) -> Void
-    /// The mouse still moves right after the user pressed a button for Gallium.
+    /// Who moved the mouse before Gallium began does not interrupt it. Shorter steps are over before a pause makes sense.
     private let grace: Duration
 
     init(
@@ -100,21 +100,26 @@ final class Run: Sendable {
 
     func removeStopHandler(_ id: UUID) { state.withLock { _ = $0.stopHandlers.removeValue(forKey: id) } }
 
-    /// Gallium is about to use the Mac. From now on the user's mouse means taking over.
-    func beginActing() {
+    /// Gallium uses mouse or keys during `work`. The user's mouse then means taking over.
+    func usingInput<T>(_ work: () async throws -> T) async rethrows -> T {
         state.withLock { state in
-            guard !state.hasActed else { return }
-            state.hasActed = true
+            state.usesInput = true
             state.ignoresMouseUntil = .now + grace
         }
+        defer { state.withLock { $0.usesInput = false } }
+        return try await work()
     }
+
+    /// How long the user has left the mouse alone; nil if it was not used during this run.
+    var userIsQuietFor: Duration? { state.withLock { $0.lastUserInput.map { .now - $0 } } }
 
     /// The user moved the mouse.
     func takeOver() {
         let pauses = state.withLock { state in
-            guard state.hasActed, !state.isStopped, !state.isPaused, state.userTurns == 0,
-                .now >= state.ignoresMouseUntil
-            else { return false }
+            state.lastUserInput = .now
+            guard state.usesInput, !state.isStopped, !state.isPaused, .now >= state.ignoresMouseUntil else {
+                return false
+            }
             state.isPaused = true
             return true
         }
@@ -136,17 +141,8 @@ final class Run: Sendable {
 
     /// Waits for the user, or for anything else that must end when the run stops or the time is up; then nil.
     func wait<T: Sendable>(
-        atMost limit: Duration, forUser: Bool = false, _ operation: @escaping @Sendable () async -> T?
+        atMost limit: Duration, _ operation: @escaping @Sendable () async -> T?
     ) async -> T? {
-        if forUser { state.withLock { $0.userTurns += 1 } }
-        defer {
-            if forUser {
-                state.withLock { state in
-                    state.userTurns -= 1
-                    state.ignoresMouseUntil = .now + grace
-                }
-            }
-        }
         // Not a task group: that would wait for an operation that ignores being cancelled.
         let (stream, continuation) = AsyncStream<T?>.makeStream(bufferingPolicy: .bufferingOldest(1))
         let id = onStop { continuation.yield(nil) }

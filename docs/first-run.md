@@ -33,7 +33,7 @@ Just speak, or click the orb and type, in this order. With the microphone switch
 
 1. "What can you see on my screen?" - an answer, nothing is clicked.
 2. "Open Safari" - done at once, without the main model and without a word. "Close Safari" closes it without a question.
-3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. Move the mouse after its first step: it pauses, and a card says how to go on. Click "Continue". With the microphone switched off you can also hold the talk key and say "continue".
+3. "Write a note called Gallium test with the word hello" - Gallium works in Notes. You can use the mouse meanwhile. Only if you move it while Gallium types or scrolls for more than a second, it pauses, and a card says how to go on. Click "Continue". With the microphone switched off you can also hold the talk key and say "continue".
 4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count. While it asks, you can also hold the talk key and say yes.
 5. "Let's make a plan: open Notes, write a note with the word hello, open Mail, quit Safari. Then do it." - a checklist appears, and Gallium ticks off one item after the other.
 6. Any longer task, then Esc twice: everything stops.

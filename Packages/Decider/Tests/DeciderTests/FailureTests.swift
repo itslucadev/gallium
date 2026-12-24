@@ -207,7 +207,7 @@ private let unusableReplies: [String] = [
             ("Schließ Safari", .quitApp("com.apple.Safari")),
             ("Kannst du Safari schließen?", .quitApp("com.apple.Safari")),
             ("quit Mail", .quitApp("com.apple.mail")), ("mach bitte alles zu", nil), ("close the account", nil),
-            ("launch Mail please", .openApp("com.apple.mail")), ("Öffne bitte Safari", nil),
+            ("launch Mail please", .openApp("com.apple.mail")), ("Öffne bitte Safari", .openApp("com.apple.Safari")),
             ("Bitte öffne den Kalender!", .openApp("com.apple.iCal")),
             ("Mach Safari auf", .openApp("com.apple.Safari")),
             ("starte Mail", .openApp("com.apple.mail")), ("scroll down", .scroll(.down, at: nil)),

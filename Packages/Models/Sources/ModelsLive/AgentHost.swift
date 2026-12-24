@@ -175,6 +175,7 @@ actor AgentHost {
         guard let executable = installation.find(driver.executableNames) else {
             throw Problem.notSignedIn(service: driver.provider.name)
         }
+        let began = ContinuousClock.now
         let (parts, setup) = try await start(executable, instructions: instructions, model: model)
         do {
             let clock = Task { [limits] in
@@ -190,6 +191,7 @@ actor AgentHost {
             try Task.checkCancellation()
             live = Live(
                 conversation: conversation, instructions: instructions, model: model, session: session, parts: parts)
+            AgentTiming.started(after: .now - began)
             endWhenIdle()
         } catch {
             let ended = await explain(error, parts.process)

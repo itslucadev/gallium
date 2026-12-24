@@ -31,6 +31,9 @@ struct LiveActionExecutor: ActionExecutor {
         var focus = Duration.milliseconds(600)
         /// For the user to finish typing to Gallium.
         var ownKeyboard = Duration.seconds(30)
+        /// The user has let go of the mouse. Somebody who never does is waited for only this long.
+        var quiet = Duration.milliseconds(300)
+        var quietLimit = Duration.seconds(2)
     }
 
     func perform(_ approved: ApprovedCall, on screen: ScreenView) async throws {
@@ -70,12 +73,15 @@ struct LiveActionExecutor: ActionExecutor {
             guard let target = action.target, let point = action.point else { throw ActionFailure.changed }
             try await click(target, hit: action.hit, at: point, kind, in: state, run: run)
         case .type(let text, _):
-            try await type(text, into: action, in: state, run: run)
+            try await waitForMouse(run)
+            try await run.usingInput { try await type(text, into: action, in: state, run: run) }
         case .press:
             guard let keys = action.keys else { throw ActionFailure(text: "Unknown key.") }
-            try await press(keys, in: state, run: run)
+            try await waitForMouse(run)
+            try await run.usingInput { try await press(keys, in: state, run: run) }
         case .scroll(let direction, _):
-            try await scroll(direction, action, in: state, run: run)
+            try await waitForMouse(run)
+            try await run.usingInput { try await scroll(direction, action, in: state, run: run) }
         }
     }
 
@@ -107,19 +113,23 @@ struct LiveActionExecutor: ActionExecutor {
 
     // MARK: Mouse
 
+    /// The user may work on while Gallium thinks, so a step must not get into the middle of a movement or a drag. Call
+    /// it before the last checks: the user may have changed something.
+    private func waitForMouse(_ run: Run) async throws {
+        let deadline = ContinuousClock.now + pace.quietLimit
+        while input.isButtonDown || .now < deadline && run.userIsQuietFor.map({ $0 < pace.quiet }) == true {
+            try await Task.sleep(for: pace.poll)
+            try await run.checkpoint()
+        }
+    }
+
     private func click(
         _ target: ElementFacts, hit: ElementFacts?, at point: CGPoint, _ kind: ClickKind, in state: ScreenState,
         run: Run
     ) async throws {
         await pointer.show(at: point)
         try await run.checkpoint()
-        guard let now = await current(target, clickedAt: point), now.isSame(as: target) else {
-            throw ActionFailure.changed
-        }
-        guard now.isEnabled else { throw ActionFailure(text: "Not done: the control is disabled.") }
-        guard let app = state.app, await apps.frontmost()?.process == app.process else { throw ActionFailure.changed }
-
-        try await checkLine(in: state)
+        try await checkTarget(target, clickedAt: point, in: state)
 
         // Pressing through accessibility hits exactly this element and leaves the user's pointer alone.
         if kind == .single, let ref = target.ref, ElementFacts.pressableRoles.contains(target.role) {
@@ -131,6 +141,8 @@ struct LiveActionExecutor: ActionExecutor {
             case .unsupported: break
             }
         }
+        try await waitForMouse(run)
+        try await checkTarget(target, clickedAt: point, in: state)
         guard let ref = target.ref, await reader.isReachable(ref, at: point) else {
             throw ActionFailure(text: "Not done: something else covers the target.")
         }
@@ -142,6 +154,15 @@ struct LiveActionExecutor: ActionExecutor {
         input.post(.click(kind == .right ? .right : .left, point, count: kind == .double ? 2 : 1))
         input.post(.movePointer(before))
         await pointer.press()
+    }
+
+    private func checkTarget(_ target: ElementFacts, clickedAt point: CGPoint, in state: ScreenState) async throws {
+        guard let now = await current(target, clickedAt: point), now.isSame(as: target) else {
+            throw ActionFailure.changed
+        }
+        guard now.isEnabled else { throw ActionFailure(text: "Not done: the control is disabled.") }
+        guard let app = state.app, await apps.frontmost()?.process == app.process else { throw ActionFailure.changed }
+        try await checkLine(in: state)
     }
 
     /// The target as it is now, found the same way as before.

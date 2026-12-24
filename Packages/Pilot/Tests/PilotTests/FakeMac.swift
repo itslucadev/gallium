@@ -30,6 +30,8 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var stubborn: Set<String> = []
         var isSecure = false
         var hasOwnKeyboard = false
+        /// The user drags something.
+        var isButtonDown = false
         /// Whether the pointer showed that the model thinks.
         var thoughts: [Bool] = []
         var isTrusted = true
@@ -152,6 +154,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
     // MARK: Events
 
     var pointer: CGPoint { CGPoint(x: 5, y: 5) }
+    var isButtonDown: Bool { self[\.isButtonDown] }
     func post(_ event: InputEvent) {
         let react = state.withLock { state in
             state.events.append(event)
@@ -272,6 +275,8 @@ extension LiveTaskPilot {
         pace.typing = .zero
         pace.focus = .milliseconds(20)
         pace.ownKeyboard = .milliseconds(60)
+        pace.quiet = .milliseconds(10)
+        pace.quietLimit = .milliseconds(40)
         self.init(
             access: mac, capture: mac, input: mac, userInput: mac, ownMark: FakeMac.mark, apps: mac, pointer: mac,
             contact: user, judge: judge, orderJudge: orderJudge, mode: mode, ownApp: FakeMac.ownApp, limits: limits,
