@@ -38,7 +38,7 @@ Just speak, or click the orb and type, in this order. With the microphone switch
 5. "Let's make a plan: open Notes, write a note with the word hello, open Mail, quit Safari. Then do it." - a checklist appears, and Gallium ticks off one item after the other.
 6. Any longer task, then Esc twice: everything stops.
 
-Settings > General > Asking first, also in the menu bar, decides when Gallium asks: always, only if you did not clearly order the step, or never.
+Settings > General > Asking first, also in the menu bar, decides when Gallium asks: "Always ask", "Ask when unclear" (only if you did not clearly order the step) or "Never ask".
 
 Gallium always listens, unless the microphone switch is off. Then it hears you only while you hold the talk key, and the microphone is released again afterwards. Settings > Listening limits it to the talk key for good. While Gallium listens by itself, Control-Option-Space belongs to other apps, except while Gallium asks you something.
 
@@ -82,7 +82,7 @@ In a test run (debug builds only) Gallium keeps its settings in a file of its ow
 
 ## 5. Start over
 
-Switch off "Open at Login" in the menu and quit Gallium first. This deletes settings, keys, voiceprints, speech models and permissions:
+Switch off Settings > General > Open at login and quit Gallium first. This deletes settings, keys, voiceprints, speech models and permissions:
 
 ```sh
 defaults delete app.getgallium.Gallium

@@ -15,11 +15,11 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 - Always listening, no wake word. Whatever is said near the open microphone is listened to (Lucas, 24 Dec 2026). Four layers keep it sane:
   1. Voice activity detection runs locally and gates everything else.
   2. Echo cancellation, so Gallium never hears itself or media playing on the Mac.
-  3. Voice ID: a local voiceprint, so Gallium knows whether it is the enrolled user. It is information, not a gate (ADR 0005).
+  3. Voice ID: a local voiceprint, so Gallium knows whether it is the enrolled user. It is information, not a gate (ADR 0005). It is learned from three German and three English sentences, whatever the interface language; one of the languages can be skipped (ADR 0002).
   4. An addressee check by the fast decision model: is this utterance meant for Gallium? It alone decides that, for every voice.
 - While a voice is enrolled, a request in a voice that is not confirmed is untrusted: it may ask for anything, but every risky step needs a yes, in every confirmation mode. A spoken yes and the end of a pause need the confirmed voice or the held talk key; "no" and "stop" count from anyone (ADR 0005).
 - Default hotkeys, all configurable: talk Control-Option-Space, Mic off Control-Option-M, Voice off Control-Option-V.
-- The talk key is active only while it has a use; the rest of the time other apps get the keys (Lucas, 24 Dec 2026): when Gallium listens only while it is held, when the microphone is switched off, and while a confirmation or question is open. The last one because a short "yes" is too short for voice ID, so with an enrolled voice the key is the only way to say it.
+- The talk key is active only while it has a use; the rest of the time other apps get the keys (Lucas, 24 Dec 2026): when Gallium listens only while it is held, when the microphone is switched off, and while a confirmation or question is open. The last one because a short "yes" is often under the half second that voice ID needs, so with an enrolled voice the key is the sure way to say it.
 - At rest only the orb is on the screen. The switches appear while the pointer is over it, a field for typing after a click, status text only while there is something to say. Everything beside the orb turns light or dark with what lies behind it, not with the setting of the Mac.
 - Gallium's own pointer is an amber arrowhead in a soft glow. It comes out of the orb, swings to its target on a curve with the tip ahead and rocks while the model thinks. With Reduce Motion it only jumps.
 - Two independent switches beside the orb, in the menu bar and as hotkeys:
@@ -27,7 +27,7 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
   - **Voice off**: Gallium answers only as a text overlay (a café, a meeting room).
 - Order after the hearing prototype (ADR 0002): echo cancellation, a level gate, voice detection, voice ID, recognition, addressee check. Always-on is the default (Lucas, 24 Dec 2026), ahead of the live test; holding the talk key alone is a choice in the settings.
 - The mic pauses automatically during calls. Other apps holding the mic permanently (dictation tools) must not break listening.
-- Speech recognition: Parakeet, on device.
+- Speech recognition: Parakeet, on device. Speech under 1.5 s is also recognized after a short German and English clip, and the surest text counts. The system voices of the Mac make the clips in memory; none are shipped (ADR 0002).
 - Speech output: ElevenLabs by default, system voice as fallback; Fish Audio and OpenRouter voices follow in v0.2.
 
 ## Models and cost
@@ -36,10 +36,18 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 2. **Main model**: any provider, default Claude Haiku 5.5 through Claude Code. Two routes: installed agents on the user's own sign-in (Claude Code, Codex, any ACP agent such as Antigravity, Cursor and OpenCode, and Pi), or an API key for OpenRouter or any OpenAI-compatible address. Agents run unmodified with their own loop and get only Gallium's tools, through a local MCP server or the agent's own tool interface (ADR 0004); the safety gate sits inside those tools, and the agents' own shell, file and web tools stay off. Harder or stuck jobs may escalate to a bigger model.
 3. **Local**: an MLX provider for a fully offline mode (v0.2).
 - Safety gate in code, not only in the prompt: sending, buying, paying and deleting need confirmation, and no answer counts as no. Closing windows and quitting apps need none, since the app itself asks about unsaved changes.
-- Three modes for these questions (Lucas, 24 Dec 2026): always ask (default), auto (asks only if the user did not clearly order the step, always before buying and paying), full access (never asks). Requests in an unconfirmed voice are always asked about. Passwords and command lines stay off limits in all of them.
+- Three modes for these questions (Lucas, 24 Dec 2026): always ask (default), ask when unclear (asks only if the user did not clearly order the step, always before buying and paying), never ask. Requests in an unconfirmed voice are always asked about. Passwords and command lines stay off limits in all of them.
 - Done things stay silent: after an action Gallium says something only if it is news, a question or a failure.
 - A plan is a checklist on the screen: for longer tasks or on request, ticked off step by step.
 - Passwords: Gallium never types them; at a login it hands over to the user. Password manager support is deferred.
+
+- The settings do not show usage or cost (Lucas, 24 Dec 2026).
+
+## Settings
+
+- Six pages: General, Listening, Voice, Model, Privacy and, at the very bottom, About Gallium (Lucas, 24 Dec 2026). Permissions and where the data goes share the Privacy page; "Open at login" is in General and not in the menu; version, links, updates and licenses are on About, which is no window of its own.
+- One pop-up for the voice, with a play button. A sample is spoken in the language of the voice, or of the interface if the voice speaks all; there is no choice of a sample language.
+- Native controls, in Gallium's amber whatever the accent of the Mac.
 
 ## Onboarding
 
@@ -47,7 +55,7 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
 
 ## Scope
 
-- **v0.1 (launch)**: onboarding, orb pill, always-on listening with all four layers, both switches, Parakeet, Jev, main model through installed agents or an API key, ElevenLabs, safety gate, rough cost per session, text input as an alternative to voice.
+- **v0.1 (launch)**: onboarding, orb pill, always-on listening with all four layers, both switches, Parakeet, Jev, main model through installed agents or an API key, ElevenLabs, safety gate, text input as an alternative to voice.
 - **v0.2**: Fish Audio and OpenRouter voices, MLX and local-only mode, guide mode (point and explain without acting), per-app notes learned from mistakes.
 
 ## Code and repository

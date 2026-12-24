@@ -1,6 +1,6 @@
 # Licenses
 
-Everything Gallium contains or downloads. The `.txt` files are the full texts; the app bundles this folder and shows them in the About window. Add a row and a text with every new dependency.
+Everything Gallium contains or downloads. The `.txt` files are the full texts; the app bundles this folder and shows them in Settings > About Gallium. Add a row and a text with every new dependency, and its license to `LicenseNotice`.
 
 ## Packages
 

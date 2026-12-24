@@ -67,6 +67,7 @@ private func catalog() throws -> Catalog {
     }
     #expect(
         try LicenseNotice.load(from: folder) == [
-            LicenseNotice(name: "A", text: "a"), LicenseNotice(name: "B", text: "b"),
+            LicenseNotice(name: "A", license: "", kind: .component, text: "a"),
+            LicenseNotice(name: "B", license: "", kind: .component, text: "b"),
         ])
 }

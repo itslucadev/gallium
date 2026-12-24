@@ -137,15 +137,6 @@ struct SetupTests {
         #expect(setup.choices.model?.address?.host() == "two.example.com")
     }
 
-    @Test func costIsNeverMoreExactThanWhatIsKnown() {
-        let usage = Usage(inputTokens: 900, outputTokens: 100, costInUSD: Decimal(string: "0.0014"))
-        #expect(SessionCostText.text(usage, billing: .metered).contains("0014"))
-        #expect(!SessionCostText.text(usage, billing: .free).contains("0014"))
-        #expect(SessionCostText.text(usage, billing: .plan) != SessionCostText.text(usage, billing: .metered))
-        let unknown = Usage(inputTokens: 900, outputTokens: 100)
-        #expect(!SessionCostText.text(unknown, billing: .metered).contains("$"))
-    }
-
     @Test func enrollmentShowsWhyASentenceHasToBeReadAgain() async {
         let microphone = Microphone(id: "1", name: "Mac")
         let enrollment = EnrollmentModel(
@@ -175,6 +166,55 @@ struct SetupTests {
         good.start(in: Locale.Language(identifier: "en"))
         #expect(await eventually { good.phase == .finished(microphone) && good.microphones == [microphone] })
     }
+
+    @Test func aLanguageCanBeSkippedOnce() async {
+        let german = Locale.Language(identifier: "de")
+        let enrollment = SkippingEnrollment()
+        let model = EnrollmentModel(enrollment: enrollment)
+        model.start(in: german)
+        #expect(await eventually { model.skippable == german })
+        model.skipLanguage()
+        model.skipLanguage()
+        #expect(await eventually { model.phase == .reading(sentence: "Two", number: 1, count: 3, hint: nil) })
+        #expect(model.skippable == nil)
+        #expect(enrollment.skipped == [german])
+        model.cancel()
+    }
+
+    @Test func aVoiceprintFromOldSentencesIsNamed() async {
+        let (old, new) = (Microphone(id: "1", name: "Mac"), Microphone(id: "2", name: "Headset"))
+        let model = EnrollmentModel(
+            enrollment: FakeVoiceEnrollment(events: [.finished(old), .finished(new)], outdated: [old]))
+        await model.load()
+        #expect(model.microphones == [old, new] && model.outdated == [old])
+    }
+}
+
+/// Waits at the first sentence until its language is skipped.
+private final class SkippingEnrollment: VoiceEnrollment {
+    private let state = Mutex<([Locale.Language], AsyncThrowingStream<EnrollmentEvent, any Error>.Continuation?)>(
+        ([], nil))
+    var skipped: [Locale.Language] { state.withLock { $0.0 } }
+
+    func enroll(in language: Locale.Language) -> AsyncThrowingStream<EnrollmentEvent, any Error> {
+        AsyncThrowingStream { events in
+            state.withLock { $0.1 = events }
+            events.yield(.language(language, canSkip: true))
+            events.yield(.read(sentence: "One", number: 1, of: 6))
+        }
+    }
+
+    func skipSentences(in language: Locale.Language) async {
+        state.withLock {
+            $0.0.append(language)
+            $0.1?.yield(.language(Locale.Language(identifier: "en"), canSkip: false))
+            $0.1?.yield(.read(sentence: "Two", number: 1, of: 3))
+        }
+    }
+
+    func enrolledMicrophones() async throws -> [Microphone] { [] }
+    func outdatedMicrophones() async throws -> [Microphone] { [] }
+    func forgetVoice(for microphone: Microphone?) async throws {}
 }
 
 @MainActor

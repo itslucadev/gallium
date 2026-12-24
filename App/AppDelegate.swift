@@ -1,4 +1,5 @@
 import AppKit
+import HearingLive
 import SessionLive
 import SwiftUI
 import UI
@@ -7,9 +8,8 @@ import UI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let interface: GalliumInterface
-    /// Both nil in a test run, which changes nothing on the Mac and reaches no server.
+    /// Nil in a test run, which reaches no server.
     let updates: Updates?
-    let loginItem: LoginItem?
 
     private let composition: Composition
     private let skipsOnboarding: Bool
@@ -28,20 +28,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         let updates = parts == nil ? Updates() : nil
         self.updates = updates
-        loginItem = parts == nil ? LoginItem() : nil
+        // Nor does a test run change anything on the Mac.
+        let loginItem = parts == nil ? LoginItem() : nil
         self.skipsOnboarding = skipsOnboarding
         composition = Composition(
             parts ?? .live(contact: contact, latency: latency), contact: contact, latency: latency)
         interface = composition.makeInterface(
-            checksForUpdates: updates.flatMap { updates in
-                guard updates.isAvailable else { return nil }
-                return Binding {
-                    updates.checksAutomatically
-                } set: {
-                    updates.checksAutomatically = $0
-                }
-            })
+            app: AppDetails(
+                version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
+                notices: Self.notices(), login: loginItem?.details, updates: updates?.details))
         super.init()
+    }
+
+    /// Packages first, then the models that Gallium downloads.
+    private static func notices() -> [LicenseNotice] {
+        let packages = Bundle.main.url(forResource: "licenses", withExtension: nil)
+            .flatMap { try? LicenseNotice.load(from: $0) }
+        let models = ModelNotice.all.map {
+            LicenseNotice(name: $0.name, license: $0.license, kind: .model, text: $0.text)
+        }
+        return (packages ?? []) + models
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

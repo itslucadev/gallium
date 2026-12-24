@@ -23,6 +23,7 @@ struct EnrollmentView: View {
                 cancel
             case .reading(let sentence, let number, let count, let hint):
                 reading(sentence, number, count, hint)
+                if let language = model.skippable { skip(language) }
                 cancel
             case .finished(let microphone):
                 Label {
@@ -58,6 +59,21 @@ struct EnrollmentView: View {
 
     private var cancel: some View {
         Button(action: model.cancel) { Text(ui: "enroll.cancel") }.buttonStyle(.quiet).padding(.leading, -Space.small)
+    }
+
+    /// For someone who speaks only one of the two languages, with what it costs.
+    private func skip(_ language: Locale.Language) -> some View {
+        let isGerman = language.languageCode?.identifier == "de"
+        return VStack(alignment: .leading, spacing: Space.hair) {
+            Button(action: model.skipLanguage) { Text(ui: isGerman ? "enroll.skip.german" : "enroll.skip.english") }
+                .buttonStyle(.quiet)
+                .padding(.leading, -Space.small)
+                .accessibilityIdentifier("enroll.skip")
+            Text(ui: "enroll.skip.note")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func reading(_ sentence: String, _ number: Int, _ count: Int, _ hint: EnrollmentHint?) -> some View {

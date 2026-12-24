@@ -7,6 +7,7 @@ import SwiftUI
 import Voice
 
 /// Everything the interface shows and controls.
+@MainActor
 public struct InterfaceParts {
     let session: any SessionController
     let settings: any SettingsStore
@@ -18,15 +19,14 @@ public struct InterfaceParts {
     let permissions: any PermissionSource
     let microphoneLevels: AsyncStream<Float>?
     let voiceLevels: AsyncStream<Float>?
-    let checksForUpdates: Binding<Bool>?
+    let app: AppDetails
 
-    /// Without `checksForUpdates` the settings have no switch for automatic updates.
     public init(
         session: any SessionController, settings: any SettingsStore, secrets: any SecretStore,
         setup: any SetupStore, services: any SetupServices, voices: any VoiceCatalog,
         enrollment: any VoiceEnrollment, permissions: any PermissionSource,
         microphoneLevels: AsyncStream<Float>? = nil, voiceLevels: AsyncStream<Float>? = nil,
-        checksForUpdates: Binding<Bool>? = nil
+        app: AppDetails = AppDetails()
     ) {
         self.session = session
         self.settings = settings
@@ -38,7 +38,7 @@ public struct InterfaceParts {
         self.permissions = permissions
         self.microphoneLevels = microphoneLevels
         self.voiceLevels = voiceLevels
-        self.checksForUpdates = checksForUpdates
+        self.app = app
     }
 }
 
@@ -52,8 +52,13 @@ public final class GalliumInterface {
     let hotkeys: HotkeyCenter
 
     private let escape: EscapeWatcher
-    private let place = SettingsPlace()
-    private let checksForUpdates: Binding<Bool>?
+    let place = SettingsPlace()
+    /// Tests replace it, so that they put nothing on the screen.
+    var present: (NSWindow) -> Void = {
+        $0.makeKeyAndOrderFront(nil)
+        NSApp.activate()
+    }
+    private let app: AppDetails
     private var pill: PillPanelController?
     private var onboarding: NSWindow?
     private var settings: NSWindow?
@@ -70,7 +75,7 @@ public final class GalliumInterface {
             settings: parts.settings, registrar: SystemHotkeyRegistrar(), model: session,
             confirmationKeys: SystemConfirmationKeys())
         escape = EscapeWatcher(model: session)
-        checksForUpdates = parts.checksForUpdates
+        app = parts.app
     }
 
     /// Shows the pill, and onboarding until it was finished once. `-skipOnboarding YES` leaves it out in tests.
@@ -101,12 +106,10 @@ public final class GalliumInterface {
     public func openSettings(_ section: SettingsSection) {
         place.section = section
         if settings == nil {
-            settings = Self.window(
+            settings = Self.settingsWindow(
                 SettingsView(
                     place: place, session: session, setup: setup, permissions: permissions, enrollment: enrollment,
-                    hotkeys: hotkeys, checksForUpdates: checksForUpdates,
-                    startOnboarding: { [weak self] in self?.openOnboarding() }),
-                title: .ui("settings.window"), size: SettingsView.size
+                    hotkeys: hotkeys, app: app, startOnboarding: { [weak self] in self?.openOnboarding() })
             ) { [weak self] in self?.settings = nil }
         }
         show(settings)
@@ -116,14 +119,43 @@ public final class GalliumInterface {
         InterfaceActions(
             openSettings: { [weak self] in self?.openSettings($0) },
             grant: { [weak self] permission in
-                self?.openSettings(.permissions)
+                self?.openSettings(.privacy)
                 self?.permissions.request(permission)
             })
     }
 
     private func show(_ window: NSWindow?) {
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        if let window { present(window) }
+    }
+
+    static let settingsStyle: NSWindow.StyleMask = [
+        .titled, .closable, .miniaturizable, .resizable, .fullSizeContentView,
+    ]
+
+    /// A window with the system's glass sidebar. Its title and toolbar come from the view.
+    static func settingsWindow(
+        _ content: some View,
+        in window: InterfaceWindow = InterfaceWindow(
+            contentRect: CGRect(origin: .zero, size: SettingsView.size), styleMask: settingsStyle, backing: .buffered,
+            defer: true),
+        closed: @escaping () -> Void
+    ) -> NSWindow {
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.closed = closed
+        window.toolbarStyle = .unified
+        window.titlebarSeparatorStyle = .none
+        // Without a toolbar from the start, the sidebar would begin below the title bar.
+        let toolbar = NSToolbar()
+        // Otherwise the bar keeps room for labels below its icons.
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
+        let host = NSHostingController(rootView: content)
+        host.sceneBridgingOptions = [.toolbars, .title]
+        window.contentViewController = host
+        window.setContentSize(SettingsView.size)
+        window.center()
+        return window
     }
 
     static func window(
@@ -155,7 +187,7 @@ public final class GalliumInterface {
 }
 
 /// Tells when it was closed.
-private final class InterfaceWindow: NSWindow {
+class InterfaceWindow: NSWindow {
     var closed: () -> Void = {}
 
     override func close() {

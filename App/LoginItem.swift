@@ -1,6 +1,7 @@
 import Observation
 import ServiceManagement
 import SwiftUI
+import UI
 
 /// Whether Gallium opens at login. Off until the user turns it on; macOS keeps the choice.
 @MainActor @Observable
@@ -25,21 +26,14 @@ final class LoginItem {
     }
 }
 
-/// "Open at Login" in the menu.
-struct LoginItemToggle: View {
-    let item: LoginItem
-
-    var body: some View {
-        Toggle(
+extension LoginItem {
+    /// For the settings.
+    var details: AppDetails.Login {
+        AppDetails.Login(
             isOn: Binding {
-                item.isOn
+                self.isOn
             } set: {
-                item.set($0)
-            }
-        ) {
-            Text("menu.login", tableName: "App")
-        }
-        .onAppear { item.refresh() }
-        .accessibilityIdentifier("menu.login")
+                self.set($0)
+            }, refresh: refresh)
     }
 }

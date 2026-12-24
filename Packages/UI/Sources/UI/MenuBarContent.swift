@@ -4,26 +4,19 @@ import SwiftUI
 
 /// The menu behind the menu-bar item. `updateItem` is the app's own item to check for updates, below About.
 public struct MenuBarContent<UpdateItem: View>: View {
-    private let interface: GalliumInterface?
+    private let interface: GalliumInterface
     private let updateItem: UpdateItem
-    @Environment(\.openWindow) private var openWindow
 
-    public init(
-        interface: GalliumInterface? = nil, @ViewBuilder updateItem: () -> UpdateItem = { EmptyView() }
-    ) {
+    public init(interface: GalliumInterface, @ViewBuilder updateItem: () -> UpdateItem) {
         self.interface = interface
         self.updateItem = updateItem()
     }
 
     public var body: some View {
-        if let interface {
-            GalliumMenu(interface: interface)
-            Divider()
-        }
+        GalliumMenu(interface: interface)
+        Divider()
         Button {
-            openWindow(id: AboutView.windowID)
-            // A menu-bar app is never active by itself, so its window would open behind the others.
-            NSApp.activate()
+            interface.openSettings(.about)
         } label: {
             Text(ui: "menu.about")
         }

@@ -1,24 +1,41 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "about.license" : {
+    "about.github" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Free software under the GNU General Public License, version 3."
+            "value" : "Source code on GitHub"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Freie Software unter der GNU General Public License, Version 3."
+            "value" : "Quellcode auf GitHub"
           }
         }
       }
     },
     "about.licenses" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-source licenses"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open-Source-Lizenzen"
+          }
+        }
+      }
+    },
+    "about.licenses.header" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -31,6 +48,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lizenzen"
+          }
+        }
+      }
+    },
+    "about.licenses.models" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloaded models"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geladene Modelle"
+          }
+        }
+      }
+    },
+    "about.licenses.packages" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Components"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Komponenten"
+          }
+        }
+      }
+    },
+    "about.linkedin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Developer on LinkedIn"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entwickler auf LinkedIn"
+          }
+        }
+      }
+    },
+    "about.links" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links"
           }
         }
       }
@@ -52,6 +137,40 @@
         }
       }
     },
+    "about.updates.check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check Now…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt suchen…"
+          }
+        }
+      }
+    },
+    "about.updates.find" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look for a new version"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach neuer Version suchen"
+          }
+        }
+      }
+    },
     "about.version %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -65,6 +184,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version %@"
+          }
+        }
+      }
+    },
+    "about.website" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Developer’s website"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Website des Entwicklers"
+          }
+        }
+      }
+    },
+    "about.x" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Developer on X"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entwickler auf X"
           }
         }
       }
@@ -548,16 +701,16 @@
     "confirmation.ask.note" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vor dem Senden, Löschen, Kaufen und anderen riskanten Schritten."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Before sending, deleting, buying and other risky steps."
+            "value" : "Before sending, deleting, buying and the like. Passwords and command lines are always off limits."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Beispiel vor dem Senden, Löschen und Kaufen. Passwörter und Befehlszeilen sind immer tabu."
           }
         }
       }
@@ -565,16 +718,16 @@
     "confirmation.auto" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auto"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auto"
+            "value" : "Ask when unclear"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur wenn unklar"
           }
         }
       }
@@ -582,16 +735,16 @@
     "confirmation.auto.note" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fragt nur, wenn du den Schritt nicht klar verlangt hast. Vor dem Kaufen und Bezahlen immer. Braucht den OpenRouter-Schlüssel."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Asks only if you did not clearly order the step. Always before buying and paying. Needs the OpenRouter key."
+            "value" : "Asks if you did not clearly order the step, and always before buying and paying. Needs the OpenRouter key. Passwords and command lines are always off limits."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragt, wenn du den Schritt nicht klar verlangt hast, und immer vor dem Kaufen und Bezahlen. Braucht den OpenRouter-Schlüssel. Passwörter und Befehlszeilen sind immer tabu."
           }
         }
       }
@@ -599,16 +752,16 @@
     "confirmation.full" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voller Zugriff"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Full access"
+            "value" : "Never ask"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie nachfragen"
           }
         }
       }
@@ -616,101 +769,16 @@
     "confirmation.full.note" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fragt dich nie, auch nicht vor dem Löschen oder Bezahlen. Ein Fehler oder eine täuschende Webseite kann dann echten Schaden anrichten."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Never asks you, not even before deleting or paying. A mistake or a deceptive website can then do real harm."
+            "value" : "Not even before deleting or paying. A mistake or a deceptive website can do real harm. Passwords and command lines are always off limits."
           }
-        }
-      }
-    },
-    "cost.free %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ Tokens, kostenlos"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ tokens, no charge"
-          }
-        }
-      }
-    },
-    "cost.metered %@ %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Etwa %2$@ für %1$@ Tokens"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "About %2$@ for %1$@ tokens"
-          }
-        }
-      }
-    },
-    "cost.nothing" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch nichts verbraucht"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing used yet"
-          }
-        }
-      }
-    },
-    "cost.plan %@ %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Teil deines Abos, %1$@ Tokens (Listenpreis %2$@)"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Part of your plan, %1$@ tokens (list price %2$@)"
-          }
-        }
-      }
-    },
-    "cost.unknown %@" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ Tokens, Preis unbekannt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ tokens, price unknown"
+            "value" : "Auch nicht vor dem Löschen oder Bezahlen. Ein Fehler oder eine täuschende Webseite kann echten Schaden anrichten. Passwörter und Befehlszeilen sind immer tabu."
           }
         }
       }
@@ -762,6 +830,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Decision model for quick requests"
+          }
+        }
+      }
+    },
+    "data.here" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac only"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur dieser Mac"
+          }
+        }
+      }
+    },
+    "data.kept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone audio, voiceprint, keys"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofonton, Stimmabdruck, Schlüssel"
+          }
+        }
+      }
+    },
+    "data.kept.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speech is recognized right here."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprache wird direkt hier erkannt."
           }
         }
       }
@@ -834,6 +953,57 @@
         }
       }
     },
+    "data.nobody" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody yet"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch niemand"
+          }
+        }
+      }
+    },
+    "data.ownAddress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your address"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Adresse"
+          }
+        }
+      }
+    },
+    "data.requests" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requests and screenshots"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfragen und Bildschirmfotos"
+          }
+        }
+      }
+    },
     "data.voice.none" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -854,16 +1024,16 @@
     "data.voice.text" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Text gesprochener Antworten geht an ElevenLabs. Bei ausgeschalteter Stimme wird nichts gesendet."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The text of spoken answers goes to ElevenLabs. With the voice off, nothing is sent."
+            "value" : "The text of spoken answers goes to ElevenLabs. With speaking off, nothing is sent."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text gesprochener Antworten geht an ElevenLabs. Ist das Vorlesen aus, wird nichts gesendet."
           }
         }
       }
@@ -1187,6 +1357,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Read this aloud, the way you normally speak."
+          }
+        }
+      }
+    },
+    "enroll.skip.english" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Englische Sätze überspringen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip the English sentences"
+          }
+        }
+      }
+    },
+    "enroll.skip.german" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deutsche Sätze überspringen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip the German sentences"
+          }
+        }
+      }
+    },
+    "enroll.skip.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur wenn du diese Sprache nicht sprichst. Mit weniger Sätzen erkennt Gallium deine Stimme etwas seltener."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only if you do not speak this language. With fewer sentences, Gallium recognizes your voice a little less often."
           }
         }
       }
@@ -1585,16 +1806,16 @@
     "hotkey.press" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tasten drücken"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Press keys"
+            "value" : "Press keys…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasten drücken…"
           }
         }
       }
@@ -1602,16 +1823,16 @@
     "hotkey.talk" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zum Sprechen halten"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hold to talk"
+            "value" : "Talk key"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprechtaste"
           }
         }
       }
@@ -1629,6 +1850,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Active when Gallium listens only while you hold it, when the microphone is off, and while Gallium asks you something."
+          }
+        }
+      }
+    },
+    "hotkey.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcut"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurzbefehl"
           }
         }
       }
@@ -1959,16 +2197,16 @@
     "mode.always" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Immer zuhören"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Always listen"
+            "value" : "Hands-free"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freihändig"
           }
         }
       }
@@ -1976,33 +2214,50 @@
     "mode.always.note" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reagiert nur, wenn Gallium gemeint ist. Pausiert bei Anrufen."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reacts only when Gallium is meant. Pauses during calls."
+            "value" : "Just speak. Pauses during calls."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einfach sprechen. Pausiert bei Anrufen."
           }
         }
       }
     },
-    "mode.key %@" : {
+    "mode.key" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur solange ich %@ halte"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only while I hold %@"
+            "value" : "Only while I hold the key"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur solange ich die Taste halte"
+          }
+        }
+      }
+    },
+    "mode.key.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The microphone is closed until then."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis dahin ist das Mikrofon zu."
           }
         }
       }
@@ -2109,6 +2364,57 @@
         }
       }
     },
+    "model.failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check failed"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfung fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "model.item.absent %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (not installed)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (nicht installiert)"
+          }
+        }
+      }
+    },
+    "model.item.signedOut %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (not signed in)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (nicht angemeldet)"
+          }
+        }
+      }
+    },
     "model.key.kind" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2143,6 +2449,23 @@
         }
       }
     },
+    "model.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not chosen yet"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht gewählt"
+          }
+        }
+      }
+    },
     "model.notInstalled %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2160,6 +2483,57 @@
         }
       }
     },
+    "model.ready.free" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready, runs on this Mac"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit, läuft auf diesem Mac"
+          }
+        }
+      }
+    },
+    "model.ready.metered" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready, billed by use"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit, nach Verbrauch bezahlt"
+          }
+        }
+      }
+    },
+    "model.ready.plan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready, part of your plan"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit, Teil deines Abos"
+          }
+        }
+      }
+    },
     "model.signedOut" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2173,6 +2547,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not signed in"
+          }
+        }
+      }
+    },
+    "model.status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
+    },
+    "model.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Main model"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hauptmodell"
           }
         }
       }
@@ -2608,13 +3016,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lies fünf kurze Sätze vor, dann kennt Gallium deine Stimme. Andere im Raum hört es weiterhin, fragt bei ihnen aber vor jedem Schritt nach, der schwer rückgängig zu machen ist. Der Stimmabdruck bleibt auf diesem Mac."
+            "value" : "Lies sechs kurze Sätze vor, drei auf Deutsch und drei auf Englisch, dann kennt Gallium deine Stimme. Andere im Raum hört es weiterhin, fragt bei ihnen aber vor jedem Schritt nach, der schwer rückgängig zu machen ist. Der Stimmabdruck bleibt auf diesem Mac."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read five short sentences, and Gallium knows your voice. It still hears others in the room, but for them it asks before every step that is hard to undo. The voiceprint stays on this Mac."
+            "value" : "Read six short sentences, three in English and three in German, and Gallium knows your voice. It still hears others in the room, but for them it asks before every step that is hard to undo. The voiceprint stays on this Mac."
           }
         }
       }
@@ -3639,6 +4047,23 @@
         }
       }
     },
+    "quick.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A small model handles simple requests like “open Safari” at once."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein kleines Modell erledigt Einfaches wie „Öffne Safari“ sofort."
+          }
+        }
+      }
+    },
     "revoked.message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3673,6 +4098,23 @@
         }
       }
     },
+    "settings.app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        }
+      }
+    },
     "settings.confirmation" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3690,70 +4132,36 @@
         }
       }
     },
-    "settings.confirmation.text" : {
+    "settings.confirmation.label" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passwörter und Befehlszeilen bleiben immer tabu. Ist deine Stimme angelernt und Gallium erkennt sie nicht, fragt es immer nach."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passwords and command lines stay off limits in every mode. If your voice is enrolled and Gallium does not recognize it, it always asks."
+            "value" : "Before risky steps"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor riskanten Schritten"
           }
         }
       }
     },
-    "settings.cost" : {
+    "settings.data" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verbrauch"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usage"
+            "value" : "Where your data goes"
           }
-        }
-      }
-    },
-    "settings.cost.footer" : {
-      "extractionState" : "manual",
-      "localizations" : {
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wie vom Anbieter gemeldet, ohne Entscheidungsmodell und Stimme."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As reported by the provider, without decision model and voice."
-          }
-        }
-      }
-    },
-    "settings.cost.session" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Sitzung"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This session"
+            "value" : "Wohin deine Daten gehen"
           }
         }
       }
@@ -3775,36 +4183,87 @@
         }
       }
     },
-    "settings.hotkeys" : {
+    "settings.key %@" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kurzbefehle"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shortcuts"
+            "value" : "%@ key"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-Schlüssel"
           }
         }
       }
     },
-    "settings.hotkeys.footer" : {
+    "settings.key.optional" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sie wirken in jeder App. Klicke zum Ändern darauf. Zweimal Esc stoppt Gallium immer."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "They work in every app. Click one to change it. Esc twice always stops Gallium."
+            "value" : "Key (optional)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel (optional)"
+          }
+        }
+      }
+    },
+    "settings.key.paste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paste key"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier einsetzen"
+          }
+        }
+      }
+    },
+    "settings.key.save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichern"
+          }
+        }
+      }
+    },
+    "settings.key.saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Keychain"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Schlüsselbund"
           }
         }
       }
@@ -3826,19 +4285,53 @@
         }
       }
     },
-    "settings.microphone.text" : {
+    "settings.login" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus gibt das Mikrofon frei. Dann öffnet es sich nur, solange du die Sprechtaste hältst."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off releases the microphone. Then it opens only while you hold the talk key."
+            "value" : "Open at login"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei der Anmeldung öffnen"
+          }
+        }
+      }
+    },
+    "settings.microphone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use microphone"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofon verwenden"
+          }
+        }
+      }
+    },
+    "settings.microphone.text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When off, only the talk key opens it."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ist es aus, öffnet es nur die Sprechtaste."
           }
         }
       }
@@ -3880,16 +4373,118 @@
     "settings.onboarding" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neu einrichten"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Set up again"
+            "value" : "Set Up Again…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu einrichten…"
+          }
+        }
+      }
+    },
+    "settings.permission.accessibility" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To click and type for you."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um für dich zu klicken und zu tippen."
+          }
+        }
+      }
+    },
+    "settings.permission.again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Again…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut öffnen…"
+          }
+        }
+      }
+    },
+    "settings.permission.grant" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlauben…"
+          }
+        }
+      }
+    },
+    "settings.permission.microphone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To hear you."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um dich zu hören."
+          }
+        }
+      }
+    },
+    "settings.permission.screenRecording" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To see the screen while it works for you."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um den Bildschirm zu sehen, während es für dich arbeitet."
+          }
+        }
+      }
+    },
+    "settings.permission.systemAudio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So that it never reacts to itself or to a video."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Damit es nie auf sich selbst oder ein Video reagiert."
           }
         }
       }
@@ -3914,33 +4509,101 @@
     "settings.privacy" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Daten"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Data"
+            "value" : "Privacy"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datenschutz"
           }
         }
       }
     },
-    "settings.switches" : {
+    "settings.setup" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schalter"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Switches"
+            "value" : "Setup"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einrichtung"
+          }
+        }
+      }
+    },
+    "settings.speak" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speak answers"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten vorlesen"
+          }
+        }
+      }
+    },
+    "settings.speak.header" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answers"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten"
+          }
+        }
+      }
+    },
+    "settings.stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Gallium"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium stoppen"
+          }
+        }
+      }
+    },
+    "settings.stop.keys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press esc twice"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zweimal esc drücken"
           }
         }
       }
@@ -3965,33 +4628,16 @@
     "settings.updates.automatic" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatisch nach Updates suchen"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check for updates automatically"
+            "value" : "Check automatically"
           }
-        }
-      }
-    },
-    "settings.updates.text" : {
-      "extractionState" : "manual",
-      "localizations" : {
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sucht im Hintergrund nach neuen Versionen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Looks for new versions in the background."
+            "value" : "Automatisch suchen"
           }
         }
       }
@@ -4016,16 +4662,16 @@
     "settings.voice.text" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus zeigt Antworten nur als Text."
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Off shows answers as text only."
+            "value" : "Off shows them as text only."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus zeigt sie nur als Text."
           }
         }
       }
@@ -4043,40 +4689,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Your voice"
-          }
-        }
-      }
-    },
-    "settings.voices" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stimmen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voices"
-          }
-        }
-      }
-    },
-    "settings.window" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gallium-Einstellungen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gallium Settings"
           }
         }
       }
@@ -4591,19 +5203,121 @@
         }
       }
     },
-    "voice.automatic" : {
+    "talk.held" : {
       "extractionState" : "manual",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beste Stimme für die Sprache"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Best voice for the language"
+            "value" : "Hold, speak, let go."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halten, sprechen, loslassen."
+          }
+        }
+      }
+    },
+    "talk.micOff" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active, because the microphone is off."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiv, weil das Mikrofon aus ist."
+          }
+        }
+      }
+    },
+    "talk.resting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only needed when the microphone is off or Gallium asks."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur nötig, wenn das Mikrofon aus ist oder Gallium fragt."
+          }
+        }
+      }
+    },
+    "voice.automatic" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best for the language"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passend zur Sprache"
+          }
+        }
+      }
+    },
+    "voice.key.missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sounds more natural. Until a key is saved, a macOS voice speaks."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Klingt natürlicher. Bis ein Schlüssel gesichert ist, spricht eine Stimme von macOS."
+          }
+        }
+      }
+    },
+    "voice.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading voices…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stimmen werden geladen…"
+          }
+        }
+      }
+    },
+    "voice.missing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not in the list"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht in der Liste"
           }
         }
       }
@@ -4689,6 +5403,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS voices"
+          }
+        }
+      }
+    },
+    "voiceID.again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teach Again…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu anlernen…"
+          }
+        }
+      }
+    },
+    "voiceID.enrolled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium listens to everyone. For other voices it always asks before risky steps."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium hört auf alle. Bei anderen Stimmen fragt es vor riskanten Schritten immer nach."
+          }
+        }
+      }
+    },
+    "voiceID.everyone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium listens to everyone."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium hört auf alle."
+          }
+        }
+      }
+    },
+    "voiceID.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not learned yet"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nicht angelernt"
+          }
+        }
+      }
+    },
+    "voiceID.outdated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Better taught again: Gallium now learns German and English."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lerne sie am besten neu an: Gallium lernt jetzt Deutsch und Englisch."
+          }
+        }
+      }
+    },
+    "voiceID.start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teach My Voice…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stimme anlernen…"
+          }
+        }
+      }
+    },
+    "voiceID.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teach My Voice"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stimme anlernen"
           }
         }
       }

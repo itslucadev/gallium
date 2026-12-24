@@ -6,7 +6,6 @@ import Models
 import Pilot
 import SessionLive
 import Store
-import SwiftUI
 import UI
 import Voice
 
@@ -66,13 +65,13 @@ final class Composition {
     }
 
     /// Call it once.
-    func makeInterface(checksForUpdates: Binding<Bool>? = nil) -> GalliumInterface {
+    func makeInterface(app: AppDetails = AppDetails()) -> GalliumInterface {
         GalliumInterface(
             InterfaceParts(
                 session: session, settings: parts.settings, secrets: parts.secrets, setup: setup,
                 services: parts.services, voices: parts.voices, enrollment: parts.enrollment,
                 permissions: parts.permissions, microphoneLevels: hearing.levels(),
-                voiceLevels: parts.voiceLevels, checksForUpdates: checksForUpdates))
+                voiceLevels: parts.voiceLevels, app: app))
     }
 
     func start() async {

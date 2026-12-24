@@ -1,6 +1,7 @@
 import Combine
 import Sparkle
 import SwiftUI
+import UI
 
 /// Finds and installs new versions through Sparkle. Create one at launch and keep it: its creation starts the updater.
 ///
@@ -45,6 +46,19 @@ final class Updates: NSObject {
     /// Looks for a new version, or brings the one already found to the front.
     func check() {
         controller?.checkForUpdates(nil)
+    }
+}
+
+extension Updates {
+    /// For the settings; nil when this build does not look for updates.
+    var details: AppDetails.Updates? {
+        guard isAvailable else { return nil }
+        return AppDetails.Updates(
+            checksAutomatically: Binding {
+                self.checksAutomatically
+            } set: {
+                self.checksAutomatically = $0
+            }, canCheck: { self.canCheck }, check: check)
     }
 }
 

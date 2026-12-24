@@ -16,9 +16,13 @@ final class EnrollmentModel {
     }
 
     private(set) var phase = Phase.idle
+    /// Those of them that would profit from the newer sentences.
+    private(set) var outdated: Set<Microphone> = []
     /// Whether the voice is heard right now, and how many words of the sentence were understood.
     private(set) var isSpeaking = false
     private(set) var words = 0
+    /// The language of the sentences that the user may leave out now.
+    private(set) var skippable: Locale.Language?
     /// Set for a moment after a sentence was good.
     private(set) var isPraised = false
     @ObservationIgnored private var praising: Task<Void, Never>?
@@ -28,11 +32,12 @@ final class EnrollmentModel {
 
     init(
         enrollment: any VoiceEnrollment, phase: Phase = .idle, microphones: [Microphone] = [],
-        isSpeaking: Bool = false, words: Int = 0
+        isSpeaking: Bool = false, words: Int = 0, skippable: Locale.Language? = nil
     ) {
         self.enrollment = enrollment
         self.isSpeaking = isSpeaking
         self.words = words
+        self.skippable = skippable
         self.phase = phase
         self.microphones = microphones
     }
@@ -67,10 +72,13 @@ final class EnrollmentModel {
     func load() async {
         // A view that went away cancels this; what is known stays.
         if let enrolled = try? await enrollment.enrolledMicrophones() { microphones = enrolled }
+        if let old = try? await enrollment.outdatedMicrophones() { outdated = Set(old) }
     }
 
+    /// - Parameter language: Its sentences come first, then those of the other language.
     func start(in language: Locale.Language) {
         running?.cancel()
+        skippable = nil
         phase = .preparing(0)
         running = Task { [enrollment] in
             var hint: EnrollmentHint?
@@ -79,6 +87,7 @@ final class EnrollmentModel {
                     guard !Task.isCancelled else { return }
                     switch event {
                     case .preparing(let progress): phase = .preparing(progress)
+                    case .language(let language, let canSkip): skippable = canSkip ? language : nil
                     case .read(let sentence, let number, let count):
                         if case .reading(_, let last, _, _) = phase, number > last { praise() }
                         (isSpeaking, words) = (false, 0)
@@ -99,6 +108,12 @@ final class EnrollmentModel {
         }
     }
 
+    func skipLanguage() {
+        guard let language = skippable else { return }
+        skippable = nil
+        Task { await enrollment.skipSentences(in: language) }
+    }
+
     func cancel() {
         running?.cancel()
         phase = .idle
@@ -117,9 +132,11 @@ final class EnrollmentModel {
 public final class FakeVoiceEnrollment: VoiceEnrollment {
     private let events: [EnrollmentEvent]
     private let problem: Problem?
+    private let outdated: [Microphone]
 
-    public init(events: [EnrollmentEvent] = [], problem: Problem? = nil) {
+    public init(events: [EnrollmentEvent] = [], problem: Problem? = nil, outdated: [Microphone] = []) {
         self.events = events
+        self.outdated = outdated
         self.problem = problem
     }
 
@@ -129,6 +146,10 @@ public final class FakeVoiceEnrollment: VoiceEnrollment {
             continuation.finish(throwing: problem)
         }
     }
+
+    public func skipSentences(in language: Locale.Language) async {}
+
+    public func outdatedMicrophones() async throws -> [Microphone] { outdated }
 
     public func enrolledMicrophones() async throws -> [Microphone] {
         events.compactMap { if case .finished(let microphone) = $0 { microphone } else { nil } }
