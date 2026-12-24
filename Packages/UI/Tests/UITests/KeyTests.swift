@@ -207,6 +207,23 @@ struct TalkKeyTests {
         #expect(registrar.registrations[.micOff] == 1)
     }
 
+    /// Without it nobody could talk to Gallium while another app has the microphone.
+    @Test func handsFreeItIsActiveDuringADictation() async throws {
+        let (controller, model) = await session(showing: SessionSnapshot())
+        let center = center(FakeSettingsStore(.always), model)
+        controller.show(SessionSnapshot(state: .paused, hearing: .ready, pauses: [.dictation]))
+        #expect(await eventually { isRegistered })
+        #expect(!center.needsTalkKey)
+        press()
+        controller.show(SessionSnapshot())
+        #expect(await eventually { model.snapshot.pauses.isEmpty })
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(isRegistered, "a held key stays until it goes up")
+        letGo()
+        #expect(await eventually { !isRegistered })
+        #expect(await eventually { controller.commands == [.talk(true), .talk(false)] })
+    }
+
     @Test func itFollowsTheMode() async {
         let (_, model) = await session(showing: SessionSnapshot())
         let settings = FakeSettingsStore(.always)

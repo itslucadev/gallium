@@ -77,6 +77,24 @@ struct TalkKeyTests {
         #expect(!world.hearing.isListening)
     }
 
+    @Test func duringADictationTheKeyMeansGallium() async {
+        let world = await World()
+        world.hearing.change { $0.pause = .dictation }
+        await world.shows(.paused)
+        await world.session.send(.talk(true))
+        await world.say("open Notes")
+        _ = await world.run(1)
+        #expect(world.decider.requests.map(\.origin) == [.hotkey])
+        await world.session.send(.talk(false))
+        await world.session.send(.stop)
+
+        _ = await world.startTask()
+        let (_, reply) = await world.startConfirmation()
+        await world.session.send(.talk(true))
+        await world.say("yes", began: world.clock.now, voice: .notChecked)
+        #expect(await reply.value)
+    }
+
     /// With the switch off there is no other way to try again.
     @Test func theKeyTriesAgainAfterAFailure() async {
         let hearing = BrokenHearing()

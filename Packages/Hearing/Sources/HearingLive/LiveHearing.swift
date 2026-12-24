@@ -35,7 +35,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     let models: any HearingModelSource
     let voiceprints: any VoiceprintStore
     let rules: HearingRules
-    private let notCalls: Set<String>
+    private let known: KnownApps
     nonisolated let snapshot: Broadcast<ListeningSnapshot>
     nonisolated let level = Broadcast<Float>(0, keepsOnlyLatest: true)
     let inbox: AsyncStream<Input>.Continuation
@@ -54,6 +54,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     var situation: AudioSituation?
     private var watch: Task<Void, Never>?
     var calls: CallDetector
+    var dictations: DictationDetector
     var listensDuringCall = false
     var microphone: OpenMicrophone?
     /// The one in use is closed when this one delivers, and this one takes over when all audio of the other is
@@ -76,6 +77,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     var segmenter: SpeechSegmenter
     var recent: [Float] = []
     var speech: Speech?
+    /// Until its last word is over.
+    var dictation: Dictation?
     var isKeyDown = false
     var recognition: Task<Void, Never>?
     var isRecognizing = false
@@ -85,30 +88,33 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     /// - Parameters:
     ///   - folder: Where the models are kept, about 510 MB.
     ///   - voiceprintService: The name of the Keychain item with the voiceprints.
-    ///   - notCalls: Bundle identifiers of apps that record and play all the time without being a call.
+    ///   - notCalls: Bundle identifiers of more apps that record and play all the time without being a call.
     public init(
         mode: ListeningMode = .whileKeyHeld,
         folder: URL = .applicationSupportDirectory.appending(path: "Gallium/Models"),
         voiceprintService: String = "app.getgallium.Gallium.voice", notCalls: Set<String> = []
     ) {
+        var known = KnownApps.all
+        known.notCalls.formUnion(notCalls)
         self.init(
             mode: mode, audio: CoreAudioSystem(), models: FluidModels(store: ModelStore(folder: folder)),
             voiceprints: KeychainVoiceprintStore(service: voiceprintService), rules: HearingRules(),
-            notCalls: notCalls)
+            known: known)
     }
 
     init(
         mode: ListeningMode, audio: any AudioSystem, models: any HearingModelSource,
-        voiceprints: any VoiceprintStore, rules: HearingRules, notCalls: Set<String> = []
+        voiceprints: any VoiceprintStore, rules: HearingRules, known: KnownApps = KnownApps()
     ) {
         self.mode = mode
         self.audio = audio
         self.models = models
         self.voiceprints = voiceprints
         self.rules = rules
-        self.notCalls = notCalls
+        self.known = known
         snapshot = Broadcast(ListeningSnapshot(mode: mode))
-        calls = CallDetector(rules: rules, ignored: notCalls)
+        calls = CallDetector(rules: rules, ignored: known.notCalls)
+        dictations = DictationDetector(rules: rules, known: known)
         segmenter = SpeechSegmenter(rules: rules)
         let (inputs, inbox) = AsyncStream<Input>.makeStream()
         self.inbox = inbox
@@ -172,6 +178,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         toolkit = nil
         isKeyDown = false
         closeMicrophones()
+        dictation = nil
         enrollment?.close()
         endWatchIfIdle()
         publish()
@@ -222,6 +229,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
 
     public func listenDuringCall() {
         listensDuringCall = calls.isInCall
+        // The app of the call uses the microphone too.
+        if listensDuringCall { dictations.ignoreCurrent() }
         updateMicrophone()
     }
 
@@ -277,7 +286,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         watch?.cancel()
         watch = nil
         situation = nil
-        calls = CallDetector(rules: rules, ignored: notCalls)
+        calls = CallDetector(rules: rules, ignored: known.notCalls)
+        dictations = DictationDetector(rules: rules, known: known)
         listensDuringCall = false
     }
 
@@ -288,6 +298,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         if new.playsOnSpeakers || situation?.playsOnSpeakers == true { lastPlayed = new.time }
         situation = new
         calls.update(new)
+        dictations.update(new)
         if !calls.isInCall { listensDuringCall = false }
         // Nobody sees the key go up during sleep.
         if new.isAsleep { isKeyDown = false }
@@ -300,7 +311,9 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         guard mode == .always else { return nil }
         if calls.isInCall, !listensDuringCall { return .call }
         guard run != nil, let situation else { return nil }
-        return situation.isAsleep ? .asleep : situation.microphone == nil ? .noMicrophone : nil
+        if situation.isAsleep { return .asleep }
+        if situation.microphone == nil { return .noMicrophone }
+        return dictations.isDictating ? .dictation : nil
     }
 
     var echo: EchoHandling {

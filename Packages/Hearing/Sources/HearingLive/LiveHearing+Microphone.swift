@@ -5,7 +5,7 @@ extension LiveHearing {
     private var wantsMicrophone: Bool {
         guard run != nil, toolkit != nil, !isEnrolling, let situation, !situation.isAsleep, situation.microphone != nil
         else { return false }
-        return isKeyDown || speech?.isHeld == true || (isAlwaysOn && pause == nil)
+        return isKeyDown || speech?.isHeld == true || (isAlwaysOn && (pause == nil || pause == .dictation))
     }
 
     private var wantsReference: Bool {
@@ -19,6 +19,7 @@ extension LiveHearing {
     /// again with every situation, so at least once a second.
     func updateMicrophone() {
         defer { publish() }
+        followDictation()
         guard wantsMicrophone, let situation else { return closeMicrophones() }
         if let current = microphone {
             if current.microphone != situation.microphone || isStuck(current, at: situation) { changeMicrophone() }
@@ -84,6 +85,7 @@ extension LiveHearing {
         speech = nil
         chain = nil
         recent = []
+        dictation?.hasVoice = false
         segmenter = SpeechSegmenter(rules: rules)
         level.send(0)
     }

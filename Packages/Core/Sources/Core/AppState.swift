@@ -10,7 +10,7 @@ public enum AppState: String, Sendable, Codable, CaseIterable {
     case working
     /// An answer is audible.
     case speaking
-    /// The user took over the mouse, or a call holds the microphone.
+    /// The user took over the mouse, is in a call or dictates into another app.
     case paused
     /// The last request failed.
     case error
@@ -37,4 +37,6 @@ public enum PauseReason: Sendable, Hashable, CaseIterable {
     case takeover
     /// A call is running. Pauses the microphone, not a task; typed requests keep working.
     case call
+    /// The user dictates into another app. Nothing they say counts, except with the talk key. A task goes on.
+    case dictation
 }

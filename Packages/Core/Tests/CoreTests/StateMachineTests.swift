@@ -99,6 +99,24 @@ private func machine(after events: StateEvent...) -> StateMachine {
         #expect(machine.mayHear)
     }
 
+    @Test func aDictationIsShownOnlyAtRest() {
+        var machine = machine(after: .requestAccepted, .taskStarted, .paused(.dictation))
+        #expect(machine.state == .working)
+        machine.handle(.stopped)
+        #expect(machine.state == .paused)
+        machine.handle(.heldSpeechStarted)
+        #expect(machine.state == .listening)
+        machine.handle(.speechIgnored)
+        #expect(machine.state == .paused)
+        machine.handle(.resumed(.dictation))
+        #expect(machine.state == .idle)
+    }
+
+    @Test func speechFromJustBeforeADictationStillCounts() {
+        #expect(machine(after: .speechStarted, .paused(.dictation)).state == .listening)
+        #expect(machine(after: .speechStarted, .paused(.dictation), .requestAccepted).state == .thinking)
+    }
+
     @Test func stopEndsEverything() {
         let events: [StateEvent] = [.requestAccepted, .taskStarted, .answerStarted, .paused(.takeover), .stopped]
         var machine = StateMachine()

@@ -34,12 +34,21 @@ struct CoreAudioSystem: AudioSystem {
             situation.output = AudioOutput(isHeadphones: isHeadphones(output), isRunning: isRunningSomewhere(output))
         }
         situation.processes = ((try? system.processes) ?? []).compactMap { process in
-            guard (try? process.isRunning) == true, (try? process.pid) != own else { return nil }
+            guard (try? process.isRunning) == true, let pid = try? process.pid, pid != own else { return nil }
             return AudioProcess(
                 bundleID: (try? process.bundleID) ?? "", usesMicrophone: (try? process.isRunningInput) ?? false,
-                playsSound: (try? process.isRunningOutput) ?? false)
+                playsSound: (try? process.isRunningOutput) ?? false,
+                pid: pid)
         }
         return situation
+    }
+
+    /// Everything that uses a microphone right now, Gallium too.
+    static func recorders() -> Set<AudioObjectID> {
+        Set(
+            ((try? AudioHardwareSystem.shared.processes) ?? []).map(\.id).filter {
+                value(of: kAudioProcessPropertyIsRunningInput, in: $0) == 1
+            })
     }
 
     /// When in doubt these are speakers: cancelling an echo that is not there costs only processor time.
@@ -84,6 +93,8 @@ private final class SituationWatch: @unchecked Sendable {
     private let queue = DispatchQueue(label: "app.getgallium.hearing.situation")
     private let report: @Sendable (AudioSituation) -> Void
     private var timer: (any DispatchSourceTimer)?
+    private var recorderTimer: (any DispatchSourceTimer)?
+    private var recorders: Set<AudioObjectID> = []
     private var listeners: [(object: AudioObjectID, address: AudioObjectPropertyAddress)] = []
     private var watchedOutput: AudioObjectID?
     private var tokens: [any NSObjectProtocol] = []
@@ -119,6 +130,13 @@ private final class SituationWatch: @unchecked Sendable {
             timer.setEventHandler { [weak self] in self?.look() }
             timer.activate()
             self.timer = timer
+            let recorderTimer = DispatchSource.makeTimerSource(queue: queue)
+            recorderTimer.schedule(
+                deadline: .now(), repeating: HearingRules().dictationEndIsNoticedWithin / .seconds(1),
+                leeway: .milliseconds(20))
+            recorderTimer.setEventHandler { [weak self] in self?.lookForRecorders() }
+            recorderTimer.activate()
+            self.recorderTimer = recorderTimer
         }
     }
 
@@ -126,6 +144,8 @@ private final class SituationWatch: @unchecked Sendable {
         queue.async { [self] in
             timer?.cancel()
             timer = nil
+            recorderTimer?.cancel()
+            recorderTimer = nil
             for var listener in listeners {
                 AudioObjectRemovePropertyListenerBlock(listener.object, &listener.address, queue, changed)
             }
@@ -144,6 +164,14 @@ private final class SituationWatch: @unchecked Sendable {
             if let output { listen(to: kAudioDevicePropertyDeviceIsRunningSomewhere, of: output) }
         }
         report(CoreAudioSystem.situation(isAsleep: isAsleep))
+    }
+
+    /// Reads only this one flag of each app, because a look at everything takes longer.
+    private func lookForRecorders() {
+        let new = CoreAudioSystem.recorders()
+        guard new != recorders else { return }
+        recorders = new
+        look()
     }
 
     private func listen(to selector: AudioObjectPropertySelector, of object: AudioObjectID) {

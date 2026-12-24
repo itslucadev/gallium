@@ -608,7 +608,8 @@ import Testing
         #expect(ears.audio.captures.count == 1)
     }
 
-    @Test func worksBesideADictationApp() async throws {
+    /// It was open before Gallium looked, so it says nothing about a dictation.
+    @Test func worksBesideAnAppThatAlwaysHasTheMicrophoneOpen() async throws {
         let ears = Ears(.always)
         ears.audio.change { $0.processes = dictation }
         try await ears.listen()

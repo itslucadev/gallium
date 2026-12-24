@@ -205,6 +205,23 @@
         }
       }
     },
+    "pause.dictation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiet while you dictate"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still, solange du diktierst"
+          }
+        }
+      }
+    },
     "pause.noMicrophone" : {
       "extractionState" : "manual",
       "localizations" : {

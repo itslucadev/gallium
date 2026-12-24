@@ -4,6 +4,7 @@
 - Date: 23 Dec 2026
 - Changes: "Listening and speaking" in `docs/DECISIONS.md` and the hearing chain in `docs/plans/v0.1.md` (order, a new level gate, limits of voice ID).
 - Changed by: ADR 0005 (proposed). Voice ID no longer decides what is heard, except for sound the Mac itself may have played.
+- Changed by: ADR 0006. Gallium does not listen beside a dictation, only beside apps that hold the microphone all the time.
 - Changed on 24 Dec 2026: voice ID thresholds, enrollment and short commands, see "Second measurement".
 
 ## Decision
@@ -183,7 +184,7 @@ It takes 120 ms more in the median and at most 130 ms on a quiet M2 Pro. With ot
 
 - Real echo on built-in speakers at normal volume, and whether -50 dBFS suits the real microphone.
 - Timing between loopback and microphone in the combined device.
-- Listening while a dictation app holds the microphone.
+- Being quiet while another app dictates, and listening again right after it (ADR 0006).
 - A real second person in the room, distance, and keyboard noise.
 - True word error rate for the user, and processor load with live capture.
 
@@ -191,7 +192,7 @@ It takes 120 ms more in the median and at most 130 ms on a quiet M2 Pro. With ot
 
 - Gallium's voice, podcast and song: no window passes voice ID, and at most one detection per 25 s step.
 - Second person: at most 1 window in 10 accepted.
-- Enrolled user: at least 9 in 10 windows accepted, also beside the dictation app.
+- Enrolled user: at least 9 in 10 windows accepted.
 - Word error rate at most 10% without playback and 25% while Gallium speaks.
 
 If only the playback cases fail, always-on pauses while the Mac plays sound on speakers and works fully on headphones. If the enrolled voice fails too, push-to-talk becomes the default for v0.1.

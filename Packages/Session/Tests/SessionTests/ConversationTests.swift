@@ -330,6 +330,75 @@ import Testing
         await world.shows(.thinking)
     }
 
+    @Test func aDictationSilencesTheVoiceAndTheTaskGoesOn() async {
+        let world = await World(voiceOff: false)
+        let run = await world.startTask()
+        run.send(.text("I am looking for "))
+        await world.spoken(1).send(.started)
+        await world.shows(.speaking)
+        world.hearing.change { $0.pause = .dictation }
+        await until { world.voice.stops == 1 }
+        await world.shows(.working)
+        #expect(world.now.pauses == [.dictation])
+
+        run.send(.text("the address."))
+        await world.shows { $0.entries.last?.text.hasSuffix("the address.") == true }
+        world.hearing.change { $0.pause = nil }
+        await world.shows { $0.pauses.isEmpty }
+        // Nobody wants to hear the second half of a sentence.
+        run.send(.text(" Found it."))
+        await world.shows { $0.entries.last?.text.hasSuffix("Found it.") == true }
+        #expect(world.voice.spoken.count == 1 && world.now.state == .working)
+        // The next thing is said aloud again.
+        run.send(.acted(openNotes, ToolResult(.done, screen: mail)), .text("Now I write."))
+        _ = await world.spoken(2)
+    }
+
+    @Test func anAnswerDuringADictationIsText() async {
+        let world = await World(voiceOff: false)
+        world.hearing.change { $0.pause = .dictation }
+        await world.shows(.paused)
+        await world.type("hello there")
+        let run = await world.run(1)
+        run.send(.text("Hello."))
+        run.finish(as: .answered)
+        await world.shows(.done)
+        #expect(world.voice.spoken.isEmpty && world.lines.last == "Hello.")
+
+        world.hearing.change { $0.pause = nil }
+        await world.shows { $0.pauses.isEmpty }
+        await world.type("hello again")
+        await world.run(2).send(.text("Hello again."))
+        _ = await world.spoken(1)
+    }
+
+    @Test func stopWorksDuringADictation() async {
+        let world = await World()
+        _ = await world.startTask()
+        world.hearing.change { $0.pause = .dictation }
+        await world.shows { $0.pauses == [.dictation] }
+        #expect(world.now.state == .working)
+        world.brakes.continuation.yield()
+        await world.shows { $0.outcome == .stopped && $0.state == .paused }
+
+        _ = await world.startTask()
+        await world.session.send(.stop)
+        #expect(world.now.outcome == .stopped && world.now.state == .paused)
+    }
+
+    /// Hearing finishes what was said before the dictation. It is judged like any other speech, not like the talk key.
+    @Test func speechFromJustBeforeADictationIsNoTalkKey() async {
+        let world = await World()
+        world.decider.answer(.mainModel)
+        world.hearing.send(.speechStarted)
+        await world.shows(.listening)
+        world.hearing.change { $0.pause = .dictation }
+        await world.shows { $0.pauses == [.dictation] }
+        await world.says("open Notes")
+        _ = await world.run(1)
+        #expect(world.decider.requests.map(\.origin) == [.speech])
+    }
+
     @Test func hearingLearnsAboutTheOwnVoiceAndTheTalkKey() async {
         let world = await World(voiceOff: false)
         await world.type("hello there")

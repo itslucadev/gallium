@@ -174,7 +174,20 @@ public actor LiveSession: SessionController {
         }
     }
 
-    var maySpeak: Bool { !machine.switches.voiceOff && !pauses.contains(.call) }
+    /// Hearing leaves out what is dictated by itself. Speech from just before is still on its way, so it is not forgotten.
+    func setDictation(_ isRunning: Bool) {
+        guard isRunning != pauses.contains(.dictation) else { return }
+        machine.handle(isRunning ? .paused(.dictation) : .resumed(.dictation))
+        if isRunning {
+            pauses.insert(.dictation)
+            // The other app would write it down. The rest of the answer is text only.
+            interruptVoice()
+        } else {
+            pauses.remove(.dictation)
+        }
+    }
+
+    var maySpeak: Bool { !machine.switches.voiceOff && pauses.isDisjoint(with: [.call, .dictation]) }
 
     // MARK: End of a request
 

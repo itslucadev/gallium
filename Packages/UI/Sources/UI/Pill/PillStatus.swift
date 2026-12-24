@@ -38,7 +38,7 @@ struct PillStatus: Equatable {
         switch snapshot.state {
         case .thinking, .working, .speaking, .error: return true
         case .listening, .done: return false
-        // A call can last for hours, so its line waits for the pointer.
+        // A call can last for hours and a dictation happens all the time, so their line waits for the pointer.
         case .paused: return snapshot.pauses.contains(.takeover) || isOpen
         case .idle:
             switch snapshot.outcome {
@@ -46,7 +46,7 @@ struct PillStatus: Equatable {
             case .answered, .done, .stopped, nil: break
             }
             guard !snapshot.switches.micOff else { return false }
-            if snapshot.pauses.contains(.call) { return isOpen }
+            if snapshot.listeningPause != nil { return isOpen }
             return switch snapshot.hearing {
             case .preparing, .noMicrophone, .failed: true
             case .off, .starting, .ready: false
@@ -72,8 +72,8 @@ struct PillStatus: Equatable {
                     .normal)
             case .speaking: self.init(.ui("status.speaking"))
             case .paused:
-                if !snapshot.pauses.contains(.takeover), snapshot.pauses.contains(.call) {
-                    self.init(ListeningPause.call.text)
+                if !snapshot.pauses.contains(.takeover), let pause = snapshot.listeningPause {
+                    self.init(pause.text)
                 } else {
                     self.init(.ui("status.paused"))
                 }
@@ -100,8 +100,8 @@ struct PillStatus: Equatable {
             case .noMicrophone: self.init(ListeningPause.noMicrophone.text, .attention)
             case .failed: self.init(.ui("status.cannotHear"), .attention)
             case .off, .starting, .ready:
-                if snapshot.pauses.contains(.call) {
-                    self.init(ListeningPause.call.text)
+                if let pause = snapshot.listeningPause {
+                    self.init(pause.text)
                 } else {
                     self.init(.ui("status.invitation"), .invitation)
                 }
@@ -111,6 +111,11 @@ struct PillStatus: Equatable {
 }
 
 extension SessionSnapshot {
+    /// What keeps Gallium from listening by itself.
+    var listeningPause: ListeningPause? {
+        pauses.contains(.call) ? .call : pauses.contains(.dictation) ? .dictation : nil
+    }
+
     /// Whether Gallium cannot hear or work until something changes. While it is busy with a typed request it can.
     var isUnable: Bool {
         switch state {
@@ -121,10 +126,10 @@ extension SessionSnapshot {
             // Only this request went wrong; the next one may work.
             case .stuck, .unexpected, nil: false
             }
-        case .paused: return pauses.contains(.call) && !pauses.contains(.takeover)
+        case .paused: return listeningPause != nil && !pauses.contains(.takeover)
         case .idle:
             guard confirmation == nil, question == nil, !isMicrophoneOpen else { return false }
-            if switches.micOff || pauses.contains(.call) { return true }
+            if switches.micOff || listeningPause != nil { return true }
             return switch hearing {
             case .off, .starting, .preparing, .noMicrophone, .failed: true
             case .ready: false

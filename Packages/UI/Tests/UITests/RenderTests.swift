@@ -60,6 +60,7 @@ struct RenderTests {
         let others = [
             SessionSnapshot(state: .listening, hearing: .ready, isMicrophoneOpen: true, heard: Self.heard),
             SessionSnapshot(state: .paused, hearing: .ready, pauses: [.call]),
+            SessionSnapshot(state: .paused, hearing: .ready, isMicrophoneOpen: true, pauses: [.dictation]),
             SessionSnapshot(switches: Switches(micOff: true, voiceOff: true)),
             SessionSnapshot(hearing: .preparing(progress: 0.42)),
             SessionSnapshot(hearing: .ready, outcome: .unconfirmed),

@@ -5,6 +5,7 @@ extension ListeningPause {
     public var text: LocalizedStringResource {
         switch self {
         case .call: .hearing("pause.call")
+        case .dictation: .hearing("pause.dictation")
         case .noMicrophone: .hearing("pause.noMicrophone")
         case .asleep: .hearing("pause.asleep")
         }

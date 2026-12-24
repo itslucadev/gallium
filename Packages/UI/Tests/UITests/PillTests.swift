@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Foundation
+import Hearing
 import Session
 import Testing
 
@@ -72,6 +73,16 @@ struct PillTests {
         let call = SessionSnapshot(state: .paused, hearing: .ready, pauses: [.call])
         #expect(!isShown(call))
         #expect(isShown(call, isOpen: true))
+    }
+
+    @Test func aDictationIsNamedOnlyUnderThePointer() {
+        let dictation = SessionSnapshot(state: .paused, hearing: .ready, isMicrophoneOpen: true, pauses: [.dictation])
+        #expect(!isShown(dictation))
+        #expect(isShown(dictation, isOpen: true))
+        #expect(PillStatus(dictation).text == ListeningPause.dictation.text.string)
+        #expect(PillAction(dictation, hasDraft: false) == nil)
+        // A task that goes on can still be stopped with a click.
+        #expect(PillAction(SessionSnapshot(state: .working, pauses: [.dictation]), hasDraft: false) == .stop)
     }
 
     @Test func anHonestEndingStaysUntilItWasRead() {
@@ -197,6 +208,7 @@ struct OrbTests {
             SessionSnapshot(switches: Switches(micOff: true), hearing: .ready), SessionSnapshot(hearing: .noMicrophone),
             SessionSnapshot(hearing: .failed(.offline)), SessionSnapshot(hearing: .preparing(progress: 0.5)),
             SessionSnapshot(state: .paused, hearing: .ready, pauses: [.call]),
+            SessionSnapshot(state: .paused, hearing: .ready, isMicrophoneOpen: true, pauses: [.dictation]),
             SessionSnapshot(state: .error, problem: .notSignedIn(service: "Claude"), hearing: .ready),
         ]
         let able = [
@@ -205,6 +217,7 @@ struct OrbTests {
             SessionSnapshot(state: .working, switches: Switches(micOff: true), hearing: .ready),
             SessionSnapshot(state: .paused, hearing: .ready, pauses: [.takeover]),
             SessionSnapshot(state: .paused, hearing: .ready, pauses: [.takeover, .call]),
+            SessionSnapshot(state: .working, hearing: .ready, isMicrophoneOpen: true, pauses: [.dictation]),
         ]
         #expect(unable.allSatisfy(\.isUnable) && !able.contains { $0.isUnable })
         // Gray, but alive.

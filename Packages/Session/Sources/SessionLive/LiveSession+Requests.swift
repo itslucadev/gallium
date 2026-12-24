@@ -459,6 +459,8 @@ extension LiveSession {
             run.entry = show(piece, from: .assistant)
         }
         self.run = run
+        // Nobody wants to hear the second half of a sentence after the dictation.
+        if pauses.contains(.dictation) { output.isMuted = true }
         speak(text, for: run.id, in: run.request.language)
     }
 

@@ -81,7 +81,7 @@ final class HearingCheck: Sendable {
             "Someone else", "Stop the video. Someone else talks near the Mac.", 30, goal: "at most 1 in 10 accepted")
         await step(
             "Dictation app", "Start your dictation app so that it records, then read: \(Self.english)", 25,
-            said: Self.english, goal: "not paused, word errors at most 10 %")
+            goal: "0 detections, paused: dictation")
         await step(
             "Call", "Stop dictating. Start a FaceTime call or a call in the browser now.", 25, goal: "paused: call")
         await step("After the call", "Hang up.", 10, goal: "not paused, microphone open")

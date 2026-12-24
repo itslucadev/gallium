@@ -1,7 +1,7 @@
 import Foundation
 
 /// Tells a call from other apps that use audio, without any permission: in a call one app records and plays at the
-/// same time and keeps doing so. A dictation app only records, a video only plays.
+/// same time and keeps doing so. A video only plays, and an app that only records is for `DictationDetector`.
 struct CallDetector {
     private(set) var isInCall = false
     private let rules: HearingRules

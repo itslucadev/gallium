@@ -40,7 +40,9 @@ Just speak, or click the orb and type, in this order. With the microphone switch
 
 Settings > General > Asking first, also in the menu bar, decides when Gallium asks: "Always ask", "Ask when unclear" (only if you did not clearly order the step) or "Never ask".
 
-Gallium always listens, unless the microphone switch is off. Then it hears you only while you hold the talk key, and the microphone is released again afterwards. Settings > Listening limits it to the talk key for good. While Gallium listens by itself, Control-Option-Space belongs to other apps, except while Gallium asks you something.
+Gallium always listens, unless the microphone switch is off. Then it hears you only while you hold the talk key, and the microphone is released again afterwards. Settings > Listening limits it to the talk key for good. While Gallium listens by itself, Control-Option-Space belongs to other apps, except while Gallium asks you something or you dictate into another app.
+
+While you dictate into another app, Gallium is quiet and the orb is gray. What you say counts only while you hold the talk key. Afterwards Gallium listens again by itself.
 
 How long each step takes, without any content:
 

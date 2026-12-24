@@ -69,8 +69,8 @@ protocol HotkeyRegistrar: AnyObject {
 /// Registers the shortcuts from the settings and turns them into commands.
 ///
 /// The talk key is registered only while it has a use: Gallium listens only while it is held, the microphone is switched
-/// off, or Gallium asks something. A short yes is too short for voice ID, so the key must be there for it. The rest
-/// of the time other apps get the keys.
+/// off, the user dictates into another app, or Gallium asks something. A short yes is too short for voice ID, so the key
+/// must be there for it. The rest of the time other apps get the keys.
 @MainActor
 @Observable
 final class HotkeyCenter {
@@ -218,6 +218,7 @@ final class HotkeyCenter {
 
     private var isTalkUseful: Bool {
         needsTalkKey || model.snapshot.confirmation != nil || model.snapshot.question != nil
+            || model.snapshot.pauses.contains(.dictation)
     }
 
     private func updateTalkKey() {

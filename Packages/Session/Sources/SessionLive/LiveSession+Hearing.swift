@@ -104,6 +104,7 @@ extension LiveSession {
     func follow(_ listening: ListeningSnapshot) {
         isMicrophoneOpen = listening.isMicrophoneOpen
         setCall(listening.pause == .call)
+        setDictation(listening.pause == .dictation)
         if listening.pause == .noMicrophone, hearingStatus == .ready { hearingStatus = .noMicrophone }
         if listening.pause != .noMicrophone, hearingStatus == .noMicrophone { hearingStatus = .ready }
         publish()

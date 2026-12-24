@@ -63,9 +63,24 @@ struct HearingRules: Sendable {
     // Calls and devices
     /// The tap stays this long after the last sound, so that short sounds do not open and close it again and again.
     var referenceStaysFor = Duration.seconds(5)
-    /// Dictation apps play a short sound while they record; a call keeps both open.
+    /// Many apps play a short sound while they record; a call keeps both open.
     var callBeginsAfter = Duration.seconds(3)
     var callEndsAfter = Duration.seconds(2)
+
+    // Dictation in other apps
+    /// An app that has the microphone open for longer always has it open, so it is no reason to be quiet.
+    var longestDictation = Duration.seconds(300)
+    /// The same for apps that open it only to dictate. The longest limit known of one is 21 minutes.
+    var longestKnownDictation = Duration.seconds(1_500)
+    /// An app that always has the microphone open closes it this long for another device.
+    var permanentReopensWithin = Duration.seconds(10)
+    /// The user begins to speak up to this long before Gallium notices that an app records.
+    var dictationIsNoticedWithin = Duration.milliseconds(500)
+    /// So often is looked for apps that record, so the end is noticed up to this much late.
+    var dictationEndIsNoticedWithin = Duration.milliseconds(250)
+    /// The last words of a dictation are over after this long.
+    var dictatedWordsEndWithin = Duration.seconds(3)
+
     /// Without audio for this long the microphone is opened again.
     var microphoneIsStuckAfter = Duration.seconds(3)
     /// Gallium speaks on speakers and nothing arrives for this long: there is no access to system audio.

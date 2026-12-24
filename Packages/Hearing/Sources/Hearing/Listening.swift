@@ -19,10 +19,12 @@ public struct Microphone: Sendable, Codable, Hashable, Identifiable {
     }
 }
 
-/// Why always-on listening pauses by itself. The microphone is released meanwhile.
+/// Why always-on listening pauses by itself. The microphone is released meanwhile, except during a dictation.
 public enum ListeningPause: Sendable, Equatable {
     /// Stays until the call ends or the user chooses to listen anyway, also after `stop()`.
     case call
+    /// The user dictates into another app. Ends with it. Nothing is recognized meanwhile, only the talk key counts.
+    case dictation
     case noMicrophone
     case asleep
 }

@@ -64,6 +64,7 @@ extension LiveHearing {
     // MARK: Blocks
 
     func hear(_ block: HeardBlock) {
+        guard !isDictated(block) else { return }
         let change = segmenter.add(block.speechProbability, samples: block.audio.count)
         if speech == nil, change == .began {
             let new = Speech(audio: recent, isHeld: false)

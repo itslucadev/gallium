@@ -3,6 +3,7 @@
 - Status: proposed
 - Date: 24 Dec 2026
 - Changes: "Listening and speaking" and the safety gate in `docs/DECISIONS.md`, and the role of voice ID in ADR 0002.
+- Changed by: ADR 0006. During a dictation into another app only the held talk key is heard.
 
 ## Reason
 

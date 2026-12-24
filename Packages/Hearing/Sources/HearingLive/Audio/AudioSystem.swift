@@ -30,6 +30,8 @@ struct AudioProcess: Sendable, Equatable {
     let bundleID: String
     let usesMicrophone: Bool
     let playsSound: Bool
+    /// Tells apart those without a bundle identifier.
+    var pid: Int32 = 0
 }
 
 /// The audio devices and apps at one moment.
@@ -48,7 +50,8 @@ struct AudioSituation: Sendable, Equatable {
 protocol AudioSystem: Sendable {
     /// Asks the user the first time.
     func mayUseMicrophone() async -> Bool
-    /// The current situation first, then every change and at least one every second while someone listens.
+    /// The current situation first, then every change and at least one every second while someone listens. An app that
+    /// begins or ends to record is noticed within a quarter of a second.
     func situations() -> AsyncStream<AudioSituation>
     /// Opens the current microphone, with what the Mac plays recorded in the same clock if asked for.
     func open(withReference: Bool) throws -> any AudioCapture

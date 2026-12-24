@@ -18,17 +18,18 @@ Settled on 22 Dec 2026 before any code. Later changes get an ADR in `docs/adr/` 
   2. Echo cancellation, so Gallium never hears itself or media playing on the Mac.
   3. Voice ID: a local voiceprint, so Gallium knows whether it is the enrolled user. It is information, not a gate (ADR 0005). It is learned from three German and three English sentences, whatever the interface language; one of the languages can be skipped (ADR 0002).
   4. An addressee check by the fast decision model: is this utterance meant for Gallium? It alone decides that, for every voice.
-- While a voice is enrolled, a request in a voice that is not confirmed is untrusted: it may ask for anything, but every risky step needs a yes, in every confirmation mode. A spoken yes and the end of a pause need the confirmed voice or the held talk key; "no" and "stop" count from anyone (ADR 0005).
+- While a voice is enrolled, a request in a voice that is not confirmed is untrusted: it may ask for anything, but every risky step needs a yes, in every confirmation mode. A spoken yes and the end of a pause need the confirmed voice or the held talk key; "no" and "stop" count from anyone (ADR 0005), except during a dictation (ADR 0006).
 - Default hotkeys, all configurable: talk Control-Option-Space, Mic off Control-Option-M, Voice off Control-Option-V.
-- The talk key is active only while it has a use; the rest of the time other apps get the keys (Lucas, 24 Dec 2026): when Gallium listens only while it is held, when the microphone is switched off, and while a confirmation or question is open. The last one because a short "yes" is often under the half second that voice ID needs, so with an enrolled voice the key is the sure way to say it.
+- The talk key is active only while it has a use; the rest of the time other apps get the keys (Lucas, 24 Dec 2026): when Gallium listens only while it is held, when the microphone is switched off, while the user dictates into another app (ADR 0006), and while a confirmation or question is open. The last one because a short "yes" is often under the half second that voice ID needs, so with an enrolled voice the key is the sure way to say it.
 - At rest only the orb is on the screen. The switches appear while the pointer is over it, a field for typing after a click, status text only while there is something to say. Everything beside the orb turns light or dark with what lies behind it, not with the setting of the Mac.
-- When Gallium cannot hear or work (microphone off, a call, no sign-in, offline), the orb turns gray but keeps moving and can still be clicked (Lucas, 24 Dec 2026).
+- When Gallium cannot hear or work (microphone off, a call, a dictation, no sign-in, offline), the orb turns gray but keeps moving and can still be clicked (Lucas, 24 Dec 2026).
 - Gallium's own pointer is an amber arrowhead in a soft glow. It comes out of the orb, swings to its target on a curve with the tip ahead and rocks while the model thinks. With Reduce Motion it only jumps.
 - Two independent switches beside the orb, in the menu bar and as hotkeys:
   - **Mic off**: Gallium hears nothing and releases the microphone. Holding the talk key opens it for just that long, and the switch stays off.
   - **Voice off**: Gallium answers only as a text overlay (a café, a meeting room).
 - Order after the hearing prototype (ADR 0002): echo cancellation, a level gate, voice detection, voice ID, recognition, addressee check. Always-on is the default (Lucas, 24 Dec 2026), ahead of the live test; holding the talk key alone is a choice in the settings.
-- The mic pauses automatically during calls. Other apps holding the mic permanently (dictation tools) must not break listening.
+- The mic pauses automatically during calls.
+- While the user dictates into another app, Gallium is quiet (Lucas, 24 Dec 2026, ADR 0006): nothing said counts, nothing is said aloud, a running task goes on. It is told from the other app opening the microphone, never from what is said. The held talk key still means Gallium. Apps that hold the mic permanently must not break listening, and a browser never counts as dictating.
 - Speech recognition: Parakeet, on device. Speech under 1.5 s is also recognized after a short German and English clip, and the surest text counts. The system voices of the Mac make the clips in memory; none are shipped (ADR 0002).
 - Speech output: ElevenLabs by default, system voice as fallback; Fish Audio and OpenRouter voices follow in v0.2.
 

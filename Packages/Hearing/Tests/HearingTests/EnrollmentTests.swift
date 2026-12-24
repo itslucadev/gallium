@@ -234,7 +234,7 @@ import Testing
         #expect((german + english).allSatisfy { !$0.contains("enrollment.") })
 
         var resources = EnrollmentHint.allCases.map(\.text)
-        resources += [ListeningPause.call, .noMicrophone, .asleep].map(\.text)
+        resources += [ListeningPause.call, .dictation, .noMicrophone, .asleep].map(\.text)
         resources += [VoiceIDState.everyVoice, .enrolled, .enrolledElsewhere].map(\.text)
         resources += [EchoHandling.noSystemAudio.explanation].compactMap(\.self)
         for var resource in resources {

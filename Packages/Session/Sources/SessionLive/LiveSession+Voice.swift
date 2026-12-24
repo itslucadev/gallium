@@ -15,7 +15,7 @@ struct VoiceState {
     var segments: [Segment] = []
     var isAudible = false
     var endedAt: ContinuousClock.Instant?
-    /// The user spoke over this part of the answer; the rest of it is text only.
+    /// The user spoke over this part of the answer or began to dictate; the rest of it is text only.
     var isMuted = false
     /// Everything the voice was given since it was last silent, to recognize its echo.
     var script = ""
@@ -130,7 +130,7 @@ extension LiveSession {
         output.isBusy || output.endedAt.map { clock.now() - $0 < rules.echoTail } ?? false
     }
 
-    /// The user spoke over the answer: silent at once, and the main model learns how far it got.
+    /// The user spoke over the answer or dictates: silent at once, and the main model learns how far it got.
     func interruptVoice() {
         guard let segment = output.segments.first else { return }
         output.isMuted = true

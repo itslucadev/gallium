@@ -1843,13 +1843,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktiv, wenn Gallium nur beim Halten zuhört, wenn das Mikrofon aus ist und solange Gallium dich etwas fragt."
+            "value" : "Aktiv, wenn Gallium nur beim Halten zuhört, wenn das Mikrofon aus ist, während du in einer anderen App diktierst und solange Gallium dich etwas fragt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Active when Gallium listens only while you hold it, when the microphone is off, and while Gallium asks you something."
+            "value" : "Active when Gallium listens only while you hold it, when the microphone is off, while you dictate in another app, and while Gallium asks you something."
           }
         }
       }
@@ -2217,13 +2217,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Just speak. Pauses during calls."
+            "value" : "Just speak. Pauses during calls and while you dictate."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Einfach sprechen. Pausiert bei Anrufen."
+            "value" : "Einfach sprechen. Pausiert bei Anrufen und beim Diktieren."
           }
         }
       }

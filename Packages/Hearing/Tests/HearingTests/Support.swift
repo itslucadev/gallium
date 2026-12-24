@@ -284,12 +284,13 @@ final class Ears: Sendable {
     init(
         _ mode: ListeningMode, audio: FakeAudioSystem = FakeAudioSystem(), models: FakeModels = FakeModels(),
         source: (any HearingModelSource)? = nil, voiceprints: FakeVoiceprintStore = FakeVoiceprintStore(),
-        rules: HearingRules = HearingRules()
+        rules: HearingRules = HearingRules(), known: KnownApps = KnownApps()
     ) {
         self.audio = audio
         self.models = models
         hearing = LiveHearing(
-            mode: mode, audio: audio, models: source ?? models, voiceprints: voiceprints, rules: rules)
+            mode: mode, audio: audio, models: source ?? models, voiceprints: voiceprints, rules: rules,
+            known: known)
     }
 
     var events: [HearingEvent] { received.withLock { $0 } }

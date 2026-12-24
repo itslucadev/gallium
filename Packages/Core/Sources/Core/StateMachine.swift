@@ -55,7 +55,7 @@ public struct StateMachine: Sendable, Equatable {
         case .working: return .working
         case .done: return .done
         case .failed: return .error
-        case .none: return pauses.contains(.call) ? .paused : .idle
+        case .none: return pauses.isDisjoint(with: [.call, .dictation]) ? .idle : .paused
         }
     }
 
@@ -64,7 +64,8 @@ public struct StateMachine: Sendable, Equatable {
         if case .failed(let problem) = activity { problem } else { nil }
     }
 
-    /// Whether the microphone may be open without the talk key.
+    /// Whether the microphone may be open without the talk key. It may during a dictation: hearing leaves out what is
+    /// dictated, and what was said just before still counts.
     public var mayHear: Bool { !switches.micOff && !pauses.contains(.call) }
 
     /// Applies one event.
@@ -103,6 +104,8 @@ public struct StateMachine: Sendable, Equatable {
         case .paused(.call):
             pauses.insert(.call)
             hearsSpeech = false
+        case .paused(.dictation):
+            pauses.insert(.dictation)
         case .resumed(let reason):
             pauses.remove(reason)
         case .micOff(let isOff):

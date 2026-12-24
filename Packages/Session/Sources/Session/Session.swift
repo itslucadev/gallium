@@ -88,7 +88,8 @@ public struct SessionSnapshot: Sendable, Equatable {
     public var heard: String?
     /// The latest action of the running task.
     public var step: ToolCall?
-    /// Why Gallium pauses by itself. A call pauses only the microphone, so the state can be another one.
+    /// Why Gallium pauses by itself. A call or a dictation pauses only listening, so the state can be another
+    /// one.
     public var pauses: Set<PauseReason>
     public var outcome: RequestOutcome?
     /// Something the user should know although the request goes on, for example a rejected key. Shown until dismissed.
