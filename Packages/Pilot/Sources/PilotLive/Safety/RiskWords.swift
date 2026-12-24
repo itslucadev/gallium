@@ -107,6 +107,7 @@ enum RiskWords {
         FoldedText.readings(of: text).contains {
             !Set($0.words).isDisjoint(with: ["address", "adresse", "adress", "url", "location"])
                 || $0.words.starts(with: ["smart", "search"])
+                || $0.words.starts(with: ["intelligentes", "suchfeld"])
         }
     }
 

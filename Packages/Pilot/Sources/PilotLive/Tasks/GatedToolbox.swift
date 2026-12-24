@@ -108,6 +108,11 @@ final class GatedToolbox: Sendable {
 
     private func act(_ call: ToolCall, in run: Run, shown: ScreenState?) async throws -> Outcome {
         var (action, state) = try await prepare(call, in: run, shown: shown)
+        if case .type(_, let target) = call, let line = gate.addressLine(action, in: state) {
+            let typed = try await act(.type(line, into: target), in: run, shown: shown)
+            guard [.changed, .unchanged].contains(typed.effect), let screen = typed.screen else { return typed }
+            return try await act(.press("return"), in: run, shown: screen)
+        }
         var verdict = gate.verdict(for: action, in: state)
         // Settings are for the user's own requests. For anybody else every risky step needs a yes.
         let mode = run.trust == .trusted ? mode() : .ask
