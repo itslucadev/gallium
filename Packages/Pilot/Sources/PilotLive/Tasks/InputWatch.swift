@@ -113,7 +113,11 @@ final class InputWatch: Sendable {
             (state.detector.handle(input), Array(state.runs.values), Array(state.brakes.values))
         }
         switch signal {
-        case .takeOver: for run in runs { run.takeOver() }
+        case .takeOver:
+            for run in runs {
+                if input.kind == .click { run.userClicked() }
+                run.takeOver()
+            }
         case .stop:
             for run in runs { run.stop() }
             for brake in brakes { brake.yield() }

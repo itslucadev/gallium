@@ -76,7 +76,7 @@ final class GatedToolbox: Sendable {
             try await run.checkpoint()
             switch call {
             case .look:
-                let screen = try await reader.observe(withImage: true)
+                let screen = try await lookAgain(run)
                 run.visit(screen)
                 return Outcome(effect: .none, text: "", screen: screen)
             case .ask(let question):
@@ -96,7 +96,7 @@ final class GatedToolbox: Sendable {
                 return try await act(call, in: run, shown: shown)
             }
         } catch let failure as ActionFailure {
-            return Outcome(effect: .failed, text: failure.text, screen: try? await reader.observe(withImage: true))
+            return Outcome(effect: .failed, text: failure.text, screen: try? await lookAgain(run))
         } catch let problem as Problem {
             return Outcome(effect: .failed, text: "Not possible right now.", problem: problem)
         } catch is CancellationError {
@@ -113,6 +113,7 @@ final class GatedToolbox: Sendable {
             guard [.changed, .unchanged].contains(typed.effect), let screen = typed.screen else { return typed }
             return try await act(.press("return"), in: run, shown: screen)
         }
+        try requireNoClick(call, run)
         var verdict = gate.verdict(for: action, in: state)
         // Settings are for the user's own requests. For anybody else every risky step needs a yes.
         let mode = run.trust == .trusted ? mode() : .ask
@@ -168,6 +169,8 @@ final class GatedToolbox: Sendable {
                     await contact.confirm(confirmation)
                 } ?? false
             try await run.checkpoint()
+            // The click on yes. What else may have changed is compared below.
+            run.forgetClicks()
             guard isAgreed else {
                 run.remember(refusal: refusals + [question])
                 return Self.refused
@@ -175,6 +178,11 @@ final class GatedToolbox: Sendable {
             agreed = confirmation
         }
 
+        switch call {
+        // Before the last checks, since what these hit depends on the cursor and the selection.
+        case .press, .type: if try await executor.waitForMouse(run) { hasWaited = true }
+        default: break
+        }
         // While the user or the judge was thinking, the screen may have become another one.
         if hasWaited {
             try await run.checkpoint()
@@ -191,6 +199,7 @@ final class GatedToolbox: Sendable {
             (action, state) = (newAction, newState)
         }
 
+        try requireNoClick(call, run)
         state.imprint = shown?.imprint
         do {
             try await executor.perform(ApprovedCall(call), action, in: state, run: run)
@@ -300,6 +309,20 @@ final class GatedToolbox: Sendable {
             guard state.focus?.ref == stateBefore.focus?.ref else { throw ActionFailure.changed }
         default: break
         }
+    }
+
+    /// Keys go to whatever has the cursor or is selected. After a click of the user the model must decide again.
+    private func requireNoClick(_ call: ToolCall, _ run: Run) throws {
+        switch call {
+        case .press, .type(_, into: nil): if run.hasUserClicked { throw ActionFailure.changed }
+        default: break
+        }
+    }
+
+    /// The screen that the next step is decided on.
+    private func lookAgain(_ run: Run) async throws -> ScreenState {
+        run.forgetClicks()
+        return try await reader.observe(withImage: true)
     }
 
     // MARK: Asking
@@ -421,7 +444,7 @@ final class GatedToolbox: Sendable {
         if isSignedIn == true {
             return Outcome(
                 effect: .none, text: "Gallium never types passwords. The user took care of the login. Continue.",
-                screen: try? await reader.observe(withImage: true))
+                screen: try? await lookAgain(run))
         }
         return Outcome(
             effect: .refused, text: "Gallium never types passwords, and the user did not sign in. Stop and say so.")
@@ -467,7 +490,7 @@ final class GatedToolbox: Sendable {
             last = now
             if isResting, hasReacted || .now - start >= limits.effect { break }
         }
-        let after = try await reader.observe(withImage: true)
+        let after = try await lookAgain(run)
         return (after, !after.looksLike(before))
     }
 }

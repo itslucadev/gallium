@@ -13,6 +13,7 @@ final class Run: Sendable {
         var usesInput = false
         var ignoresMouseUntil: ContinuousClock.Instant
         var lastUserInput: ContinuousClock.Instant?
+        var hasUserClicked = false
         var waiting: [UUID: CheckedContinuation<Void, Never>] = [:]
         var stopHandlers: [UUID: @Sendable () -> Void] = [:]
         var refused: Set<String> = []
@@ -112,6 +113,12 @@ final class Run: Sendable {
 
     /// How long the user has left the mouse alone; nil if it was not used during this run.
     var userIsQuietFor: Duration? { state.withLock { $0.lastUserInput.map { .now - $0 } } }
+
+    /// Whether the user has clicked since Gallium last looked. Cursor and selection may be elsewhere then.
+    var hasUserClicked: Bool { state.withLock { $0.hasUserClicked } }
+    func userClicked() { state.withLock { $0.hasUserClicked = true } }
+    /// Call it right before looking, so that a click during the look still counts.
+    func forgetClicks() { state.withLock { $0.hasUserClicked = false } }
 
     /// The user moved the mouse.
     func takeOver() {

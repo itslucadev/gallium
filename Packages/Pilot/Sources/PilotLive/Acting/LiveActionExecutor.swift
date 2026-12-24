@@ -73,11 +73,9 @@ struct LiveActionExecutor: ActionExecutor {
             guard let target = action.target, let point = action.point else { throw ActionFailure.changed }
             try await click(target, hit: action.hit, at: point, kind, in: state, run: run)
         case .type(let text, _):
-            try await waitForMouse(run)
             try await run.usingInput { try await type(text, into: action, in: state, run: run) }
         case .press:
             guard let keys = action.keys else { throw ActionFailure(text: "Unknown key.") }
-            try await waitForMouse(run)
             try await run.usingInput { try await press(keys, in: state, run: run) }
         case .scroll(let direction, _):
             try await waitForMouse(run)
@@ -115,12 +113,17 @@ struct LiveActionExecutor: ActionExecutor {
 
     /// The user may work on while Gallium thinks, so a step must not get into the middle of a movement or a drag. Call
     /// it before the last checks: the user may have changed something.
-    private func waitForMouse(_ run: Run) async throws {
+    /// - Returns: Whether it had to wait.
+    @discardableResult
+    func waitForMouse(_ run: Run) async throws -> Bool {
+        var hasWaited = false
         let deadline = ContinuousClock.now + pace.quietLimit
         while input.isButtonDown || .now < deadline && run.userIsQuietFor.map({ $0 < pace.quiet }) == true {
+            hasWaited = true
             try await Task.sleep(for: pace.poll)
             try await run.checkpoint()
         }
+        return hasWaited
     }
 
     private func click(

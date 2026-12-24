@@ -531,6 +531,32 @@ extension Turn {
         #expect(mac[\.pressed] == ["next", "next"])
     }
 
+    /// The keys would hit what the user has just selected.
+    @Test(arguments: [false, true]) func keysAreDecidedAgainAfterAClick(whileWaiting: Bool) async {
+        let mac = FakeMac().add("note", AXNode(role: "AXTextArea", title: "Note"))
+        mac.setFocus("note")
+        let model = ThinkingModel { count, _, _ in
+            guard count < 3 else { return [.text("ok")] }
+            if count == 1 {
+                if whileWaiting { mac.change { $0.isButtonDown = true } } else { mac.input(.click, at: 1) }
+            }
+            return [ask("press", #"{"keys":"down"}"#)]
+        }
+        let task = Task { await collect(LiveTaskPilot(mac).run(request("Go"), on: .api(model))) }
+        if whileWaiting {
+            #expect(await eventually { mac[\.isButtonDown] })
+            try? await Task.sleep(for: .milliseconds(80))
+            #expect(mac[\.events].isEmpty)
+            mac.input(.click, at: 1)
+            mac.change { $0.isButtonDown = false }
+        }
+        let results = await task.value.events.compactMap { event -> ToolResult.Outcome? in
+            if case .acted(.press, let result) = event { result.outcome } else { nil }
+        }
+        #expect(results == [.failed, .done])
+        #expect(mac[\.events].count == 1)
+    }
+
     @Test func aStepWaitsUntilTheUserHasDroppedWhatTheyDrag() async {
         let mac = FakeMac().add("note", AXNode(role: "AXTextArea", title: "Note"))
         mac.setFocus("note")
