@@ -207,7 +207,8 @@ public final class JevDecisionModel: DecisionModel {
         _ call: ToolCall, _ kind: Confirmation.Kind, by request: String, on screen: ScreenView
     ) async throws -> Judgement<Bool> {
         // The model does not get to see everything. What it cannot know, it must not approve.
-        guard !request.isBlank, !questions.hidesPart(of: call), let step = questions.step(call, on: screen) else {
+        guard !request.isBlank, !questions.hidesPart(of: call, on: screen), let step = questions.step(call, on: screen)
+        else {
             return Judgement(false, confidence: 1)
         }
         return try await ask(.risk) { [questions] apps in

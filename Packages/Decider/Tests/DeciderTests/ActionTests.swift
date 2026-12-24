@@ -205,9 +205,16 @@ private let archive = ToolCall.click(.element("e2"), .single)
 /// What is kept from the model cannot be approved by it. None of these may even reach the network.
 @Test func anOrderIsNeverToldFromHalfTheStep() async throws {
     let model = JevDecisionModel(key: { throw Problem.offline }, apps: { [] }, report: { _ in })
-    let screen = ScreenView(elements: [ScreenElement(id: "f", role: "AXTextField", label: "Message", frame: .zero)])
+    let screen = ScreenView(elements: [
+        ScreenElement(id: "f", role: "AXTextArea", label: "Message", frame: .zero),
+        ScreenElement(
+            id: "long", role: "AXButton", label: "Send " + String(repeating: "a", count: 500) + " and pay", frame: .zero
+        ),
+    ])
     for call: ToolCall in [
         .press("return"), .press("cmd+return"), .type("Hello\n", into: .element("f")),
+        .type("a\tb", into: .element("f")), .type("a\u{3}", into: .element("f")), .click(.element("f"), .single),
+        .click(.element("long"), .single),
         .openURL(URL(string: "https://example.com/pay?to=x")!), .click(.element("gone"), .single),
     ] {
         #expect(try await model.isOrdered(call, .send, by: "Send it", on: screen).answer == false)

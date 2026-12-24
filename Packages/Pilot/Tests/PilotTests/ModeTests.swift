@@ -67,6 +67,10 @@ private struct Clicked {
         let yes: OrderJudge = { _, _, _, _ in true }
         #expect(await click("Confirm", .auto, orderJudge: yes).asked == 0)
         #expect(await click("Confirm", .auto, orderJudge: yes, around: "Order total 89 EUR, pay by card").asked == 1)
+        for label in ["Submit", "Send"] {
+            let result = await click(label, .auto, orderJudge: yes, around: "Order total 89 EUR, pay by card")
+            #expect(result.asked == 1, "\(label)")
+        }
         for judge: RiskJudge? in [nil, { @Sendable _, _ in .buy }, { @Sendable _, _ in throw Problem.offline }] {
             #expect(await click("Send", .auto, orderJudge: yes, judge: judge).asked == 1)
         }

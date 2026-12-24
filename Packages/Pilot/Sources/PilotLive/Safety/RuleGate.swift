@@ -93,9 +93,12 @@ struct RuleGate: SafetyGate {
         Judge(action: action, state: state).onlyCloses
     }
 
-    /// Whether the window speaks of buying or paying. "Confirm" does not say what it confirms.
-    func mentionsMoney(_ action: Action, in state: ScreenState) -> Bool {
-        [.buy, .pay].contains(Judge(action: action, state: state).kindOfSurroundings())
+    /// Whether the window speaks of buying or paying. "Confirm" and "Submit" do not say what they do. Only a mail app
+    /// may speak of money while it sends: there it is what the mails are about.
+    func mayCostMoney(_ action: Action, _ kind: Confirmation.Kind, in state: ScreenState) -> Bool {
+        let app = action.target?.app ?? state.app?.bundleIdentifier
+        if kind == .send, action.target?.isWeb == false, KnownApps.contains(KnownApps.mail, app) { return false }
+        return [.buy, .pay].contains(Judge(action: action, state: state).kindOfSurroundings())
     }
 }
 

@@ -215,13 +215,23 @@ struct Questions: Sendable {
         ]
     }
 
-    /// Whether `step` leaves out something that matters for an order: the page of an address, or a text that is sent.
-    func hidesPart(of call: ToolCall) -> Bool {
+    /// Whether `step` leaves out something that matters for an order: the page of an address, keys within a text, or a
+    /// part of the label.
+    func hidesPart(of call: ToolCall, on screen: ScreenView) -> Bool {
         switch call {
-        case .openURL(let url): !["", "/"].contains(url.path()) || url.query() != nil || url.fragment() != nil
-        case .type(let text, _): text.contains(where: \.isNewline)
-        default: false
+        case .openURL(let url): return !["", "/"].contains(url.path()) || url.query() != nil || url.fragment() != nil
+        case .type(let text, let target):
+            return text.unicodeScalars.contains {
+                CharacterSet.newlines.contains($0) || $0.properties.generalCategory == .control
+            } || target.map { hidesLabel(of: $0, on: screen) } == true
+        case .click(let target, _): return hidesLabel(of: target, on: screen)
+        default: return false
         }
+    }
+
+    private func hidesLabel(of target: ScreenTarget, on screen: ScreenView) -> Bool {
+        guard let element = element(at: target, on: screen) else { return true }
+        return element.sentLabel != element.label || element.label.count > rules.maxLabelLength
     }
 
     func aboutOrder() -> [String: JSONValue] {
@@ -265,15 +275,18 @@ struct Questions: Sendable {
 
     // MARK: Building blocks
 
+    private func element(at target: ScreenTarget, on screen: ScreenView) -> ScreenElement? {
+        switch target {
+        case .element(let id): screen.elements.first { $0.id == id }
+        // The smallest element at this place is the one that is hit; plain text passes the click on to its control.
+        case .point(let point):
+            screen.elements.filter { $0.frame.contains(point) && !["AXStaticText", "AXHeading"].contains($0.role) }
+                .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        }
+    }
+
     private func name(of target: ScreenTarget, on screen: ScreenView) -> String? {
-        let element: ScreenElement? =
-            switch target {
-            case .element(let id): screen.elements.first { $0.id == id }
-            // The smallest element at this place is the one that is hit; plain text passes the click on to its control.
-            case .point(let point):
-                screen.elements.filter { $0.frame.contains(point) && !["AXStaticText", "AXHeading"].contains($0.role) }
-                    .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
-            }
+        let element = element(at: target, on: screen)
         if case .point = target, element?.isControl != true { return nil }
         guard let element, !element.isSecure, !element.label.isBlank else { return nil }
         return spoken(element)

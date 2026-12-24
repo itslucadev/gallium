@@ -339,7 +339,7 @@ final class GatedToolbox: Sendable {
         _ action: Action, _ kind: Confirmation.Kind, in run: Run, state: ScreenState
     ) async -> Bool {
         guard let judge, let orderJudge, kind != .buy, kind != .pay, !run.order.isEmpty,
-            kind != .other || !gate.mentionsMoney(action, in: state)
+            !gate.mayCostMoney(action, kind, in: state)
         else { return false }
         let (call, view, order) = (action.call, state.view, run.order)
         return await run.wait(atMost: limits.judge) {
