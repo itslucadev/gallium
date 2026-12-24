@@ -76,6 +76,14 @@ private struct Clicked {
         }
     }
 
+    @Test func aWindowThatWasNotReadCompletelyMayCostMoney() {
+        var screen = ScreenState(view: ScreenView())
+        let press = Action(.press("cmd+return"))
+        #expect(!RuleGate().mayCostMoney(press, .send, in: screen))
+        screen.hasMoreElements = true
+        #expect(RuleGate().mayCostMoney(press, .send, in: screen))
+    }
+
     @Test func passwordsAndCommandLinesStayOffLimits() async {
         let mac = FakeMac().add("p", AXNode(role: "AXTextField", subrole: "AXSecureTextField", title: "Password"))
         let tools = LiveTaskPilot(mac, user: TestUser { _ in true }, mode: { .full }).tools
