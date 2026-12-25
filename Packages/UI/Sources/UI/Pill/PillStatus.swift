@@ -28,7 +28,7 @@ struct PillStatus: Equatable {
         self.tone = tone
     }
 
-    /// Whether there is something to read beside the orb. At rest the orb stands alone.
+    /// Whether there is something to read below the orb. At rest the orb stands alone.
     /// - Parameters:
     ///   - isOpen: The pointer is over the pill.
     ///   - wasRead: The answer that says how the request ended was closed.

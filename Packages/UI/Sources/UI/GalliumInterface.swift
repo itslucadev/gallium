@@ -213,10 +213,11 @@ private struct Overlay: View {
     @Environment(\.colorScheme) private var system
 
     var body: some View {
-        VStack(spacing: Space.small) {
+        PillWithCards {
             PillView(
                 model: interface.session, keyboard: keyboard, talkKeys: interface.hotkeys.name(of: .talk),
                 needsTalkKey: interface.hotkeys.needsTalkKey)
+        } cards: {
             CardStack(
                 model: interface.session, permissions: interface.permissions,
                 confirmationKeys: interface.hotkeys.canAgree ? HotkeyCenter.agree.displayName : nil,

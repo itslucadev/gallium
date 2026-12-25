@@ -35,4 +35,30 @@ struct PanelClickTests {
         #expect(await eventually { taken == 1 })
         #expect(await eventually { panel.frame.width > PillMetrics.typingWidth })
     }
+
+    @Test func theLineHangsBelowTheOrbWhichStaysWhereItIs() {
+        func size(line: Bool, switches: Bool) -> CGSize {
+            let layout = PillLayout(showsLine: line, showsSwitches: switches) {
+                Color.clear
+            } line: {
+                Color.clear.frame(width: PillMetrics.typingWidth)
+            } microphone: {
+                Color.clear
+            } voice: {
+                Color.clear
+            }
+            return NSHostingView(rootView: layout).fittingSize
+        }
+        let orb = PillMetrics.height
+        let switches = 2 * (PillMetrics.drop + PillMetrics.gap)
+        #expect(size(line: false, switches: false) == CGSize(width: orb, height: orb))
+        #expect(size(line: false, switches: true) == CGSize(width: orb + switches, height: orb))
+        // As wide as the line alone: nothing is beside the orb that could push it away from the middle.
+        #expect(
+            size(line: true, switches: false)
+                == CGSize(width: PillMetrics.typingWidth, height: orb + PillMetrics.drop))
+        #expect(
+            size(line: true, switches: true)
+                == CGSize(width: PillMetrics.typingWidth, height: orb + PillMetrics.drop))
+    }
 }

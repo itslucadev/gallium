@@ -92,8 +92,9 @@ struct RenderTests {
     // MARK: Views
 
     private func stack(_ model: SessionModel) -> some View {
-        VStack(spacing: Space.small) {
+        PillWithCards {
             PillView(model: model)
+        } cards: {
             CardStack(
                 model: model, permissions: nil, confirmationKeys: HotkeyCenter.agree.displayName,
                 talkKeys: AppSettings().talkHotkey.displayName, needsTalkKey: false, actions: InterfaceActions())
@@ -235,8 +236,9 @@ struct RenderTests {
                 VStack(spacing: 28) {
                     ForEach(columns[column].indices, id: \.self) { row in
                         let model = SessionModel(picture: columns[column][row], confirmationShown: now - 11)
-                        VStack(spacing: 8) {
+                        PillWithCards {
                             PillView(model: model)
+                        } cards: {
                             CardStack(
                                 model: model, permissions: nil, confirmationKeys: HotkeyCenter.agree.displayName,
                                 talkKeys: AppSettings().talkHotkey.displayName,

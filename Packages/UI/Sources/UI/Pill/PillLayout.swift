@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// How the parts of the pill are arranged. The bare orb is always there; the line comes out of it to the right, and the
-/// two switches appear at both ends.
+/// How the parts of the pill are arranged. The bare orb is always there and never moves; the line hangs below it, and
+/// the two switches appear on both sides.
 struct PillLayout<Orb: View, Line: View, Microphone: View, Voice: View>: View {
     let showsLine: Bool
     let showsSwitches: Bool
@@ -14,18 +14,20 @@ struct PillLayout<Orb: View, Line: View, Microphone: View, Voice: View>: View {
 
     var body: some View {
         // No container around the glass: it would draw over the orb.
-        HStack(spacing: PillMetrics.gap) {
-            if showsSwitches {
-                microphone.frame(width: PillMetrics.drop, height: PillMetrics.drop)
-                    .smallGlass(.circle).transition(entrance(from: .trailing))
+        VStack(spacing: 0) {
+            HStack(spacing: PillMetrics.gap) {
+                if showsSwitches {
+                    microphone.frame(width: PillMetrics.drop, height: PillMetrics.drop)
+                        .smallGlass(.circle).transition(entrance(from: .trailing))
+                }
+                orb.frame(width: PillMetrics.height, height: PillMetrics.height)
+                if showsSwitches {
+                    voice.frame(width: PillMetrics.drop, height: PillMetrics.drop)
+                        .smallGlass(.circle).transition(entrance(from: .leading))
+                }
             }
-            orb.frame(width: PillMetrics.height, height: PillMetrics.height)
             if showsLine {
-                line.frame(height: PillMetrics.drop).smallGlass(.capsule).transition(entrance(from: .leading))
-            }
-            if showsSwitches {
-                voice.frame(width: PillMetrics.drop, height: PillMetrics.drop)
-                    .smallGlass(.circle).transition(entrance(from: .leading))
+                line.frame(height: PillMetrics.drop).smallGlass(.capsule).transition(entrance(from: .top))
             }
         }
     }
@@ -52,5 +54,27 @@ enum PillMetrics {
         let font = NSFont.systemFont(ofSize: fontSize, weight: .medium)
         let width = (text as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 6
         return min(max(width, lineWidths.lowerBound), lineWidths.upperBound)
+    }
+}
+
+/// The pill and the cards below it. The cards make room when the line comes and goes, and glide there instead of
+/// jumping: the pill animates only what is in it.
+struct PillWithCards<Pill: View, Cards: View>: View {
+    @ViewBuilder let pill: Pill
+    @ViewBuilder let cards: Cards
+    @State private var pillHeight = PillMetrics.height
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            cards
+                .padding(.top, pillHeight + Space.small)
+                .animation(reducesMotion ? nil : .move, value: pillHeight)
+            pill.onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                pillHeight = $0
+            }
+        }
     }
 }
