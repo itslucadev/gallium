@@ -75,11 +75,12 @@ struct PillTests {
         #expect(isShown(call, isOpen: true))
     }
 
-    @Test func aDictationIsNamedOnlyUnderThePointer() {
+    @Test func aDictationOnlyTurnsTheOrbGray() {
         let dictation = SessionSnapshot(state: .paused, hearing: .ready, isMicrophoneOpen: true, pauses: [.dictation])
         #expect(!isShown(dictation))
-        #expect(isShown(dictation, isOpen: true))
-        #expect(PillStatus(dictation).text == ListeningPause.dictation.text.string)
+        #expect(!isShown(dictation, isOpen: true))
+        #expect(!isShown(SessionSnapshot(hearing: .ready, pauses: [.dictation]), isOpen: true))
+        #expect(dictation.isUnable)
         #expect(PillAction(dictation, hasDraft: false) == nil)
         // A task that goes on can still be stopped with a click.
         #expect(PillAction(SessionSnapshot(state: .working, pauses: [.dictation]), hasDraft: false) == .stop)

@@ -211,13 +211,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quiet while you dictate"
+            "value" : "Paused"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Still, solange du diktierst"
+            "value" : "Pausiert"
           }
         }
       }

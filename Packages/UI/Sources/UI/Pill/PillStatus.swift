@@ -38,15 +38,16 @@ struct PillStatus: Equatable {
         switch snapshot.state {
         case .thinking, .working, .speaking, .error: return true
         case .listening, .done: return false
-        // A call can last for hours and a dictation happens all the time, so their line waits for the pointer.
-        case .paused: return snapshot.pauses.contains(.takeover) || isOpen
+        // A call can last for hours, so its line waits for the pointer. A dictation has none: the user knows about it.
+        case .paused:
+            return snapshot.pauses.contains(.takeover) || snapshot.listeningPause != .dictation && isOpen
         case .idle:
             switch snapshot.outcome {
             case .unconfirmed, .notDone: return !wasRead
             case .answered, .done, .stopped, nil: break
             }
             guard !snapshot.switches.micOff else { return false }
-            if snapshot.listeningPause != nil { return isOpen }
+            if let pause = snapshot.listeningPause { return pause != .dictation && isOpen }
             return switch snapshot.hearing {
             case .preparing, .noMicrophone, .failed: true
             case .off, .starting, .ready: false
