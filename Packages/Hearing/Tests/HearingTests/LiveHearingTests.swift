@@ -170,10 +170,11 @@ import Testing
     }
 
     /// The key vouches only for what is said while it is held.
-    @Test func whatAStrangerSaidBeforeTheKeyIsNotTrusted() async throws {
+    @Test(arguments: [(Float(0), VoiceMatch.rejected), (0.09, .tooShort)])
+    func whatAnotherVoiceSaidBeforeTheKeyIsNotTrusted(likeTheUser: Float, voice: VoiceMatch) async throws {
         let ears = Ears(.always, voiceprints: .user())
         try await ears.listen()
-        ears.audio.hear(tone(.stranger, 3.2))
+        ears.audio.hear(zip(tone(.stranger, 3.2), tone(.user, 3.2, level: likeTheUser)).map { $0 + $1 })
         try await ears.processed(3.2)
         await ears.hearing.talk(true)
         ears.audio.hear(tone(.user, 1.6))
@@ -181,7 +182,7 @@ import Testing
         await ears.hearing.talk(false)
         ears.audio.hear(silence(1))
         try await until { ears.finals.count == 2 }
-        #expect(ears.finals.map(\.voice) == [.rejected, .notChecked])
+        #expect(ears.finals.map(\.voice) == [voice, .notChecked])
         let held = ears.finals[1]
         #expect(try #require(held.began).duration(to: try #require(held.ended)) < .seconds(1.8))
     }
