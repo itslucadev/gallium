@@ -3,7 +3,7 @@
 - Status: proposed
 - Date: 24 Dec 2026
 - Changes: "Listening and speaking" and the safety gate in `docs/DECISIONS.md`, and the role of voice ID in ADR 0002.
-- Changed by: ADR 0006. During a dictation into another app only the held talk key is heard. ADR 0007: ignored speech is kept in memory for up to 20 s, and a claimed request is untrusted.
+- Changed by: ADR 0006. During a dictation into another app only the held talk key is heard. ADR 0007: ignored speech is kept in memory for up to 20 s, and a claimed request is untrusted. ADR 0010: what counts while only Gallium itself can be heard.
 
 ## Reason
 

@@ -52,7 +52,10 @@ final class PretendedMac: Sendable {
                 case .key(let code, let modifiers):
                     self?.note(.key("\(modifiers.rawValue):\(code)"))
                     mac.change { $0.shade = $0.shade &- 20 }
-                case .text(let text): self?.note(.text(text))
+                    Self.react(mac, toKey: code, modifiers.contains(.command))
+                case .text(let text):
+                    self?.note(.text(text))
+                    mac.update("note") { $0.value += text }
                 case .click, .movePointer: break
                 }
             }
@@ -70,9 +73,53 @@ final class PretendedMac: Sendable {
             mac.update("line1") { $0.value = "1 Mail archiviert" }
         case "Reload": mac.update("line1") { $0.value = "Gerade neu geladen" }
         case "Als gelesen markieren": mac.update("line1") { $0.value = "Als gelesen markiert" }
+        case "Neue Notiz": addNote(mac)
+        case "Nächste Woche": mac.update("week") { $0.value = "Woche 1, Januar" }
         case let name?: mac.update("line1") { $0.value = "\(name) ist offen" }
         case nil: break
         }
+    }
+
+    private static func react(_ mac: FakeMac, toKey code: CGKeyCode, _ isCommand: Bool) {
+        switch mac[\.apps].first(where: { $0.process == mac[\.front] })?.bundleIdentifier {
+        case "com.apple.Notes" where isCommand && code == FakeMac.code("n"): addNote(mac)
+        case "com.apple.iCal" where code == 124: mac.update("week") { $0.value = "Woche 1, Januar" }
+        default: break
+        }
+    }
+
+    private static func addNote(_ mac: FakeMac) {
+        let window = mac.node(FakeMac.root(mac[\.front]))?.focusedWindow ?? "window"
+        mac.change { state in
+            state.nodes[window]?.children.removeAll { $0 == "note" }
+            state.stack.removeAll { $0 == "note" }
+        }
+        let frame = CGRect(x: 300, y: 80, width: 600, height: 600)
+        mac.add("note", AXNode(role: "AXTextArea", details: "Notiz", frame: frame), to: window)
+        mac.setFocus("note")
+    }
+
+    /// What an app shows when it is opened for the first time.
+    fileprivate static func fill(_ window: NodeRef, _ app: String, _ mac: FakeMac) {
+        func add(_ role: String, _ names: [String], x: CGFloat) {
+            for (index, name) in names.enumerated() {
+                let frame = CGRect(x: x, y: CGFloat(80 + index * 40), width: 200, height: 30)
+                mac.add(NodeRef(base: name), AXNode(role: role, title: name, frame: frame), to: window)
+            }
+        }
+        switch app {
+        case "com.apple.Notes": add("AXButton", ["Neue Notiz", "Ideen", "Rezepte"], x: 20)
+        case "com.apple.iCal":
+            add("AXButton", ["Heute", "Nächste Woche", "Vorherige Woche"], x: 20)
+            let frame = CGRect(x: 300, y: 80, width: 300, height: 30)
+            mac.add("week", AXNode(role: "AXStaticText", value: "Woche 52, Dezember", frame: frame), to: window)
+        default: break
+        }
+    }
+
+    /// Whether this can be read anywhere, also in a window behind others.
+    func shows(_ text: String) -> Bool {
+        mac[\.nodes].values.contains { $0.title.contains(text) || $0.value.contains(text) }
     }
 
     private static func deed(_ ref: NodeRef) -> Deed {
@@ -98,6 +145,11 @@ final class PretendedMac: Sendable {
             ownMark: FakeMac.mark, apps: WatchedApps(mac: mac) { [weak self] in self?.note($0) }, pointer: pointer,
             contact: contact, judge: judge, ownApp: FakeMac.ownApp)
     }
+}
+
+extension FakeMac {
+    /// The pretended keyboard has the ASCII code as the code of every key.
+    static func code(_ character: Character) -> CGKeyCode { CGKeyCode(character.asciiValue ?? 0) }
 }
 
 /// Every question to another app takes 0.35 ms, as measured with a real window.
@@ -151,15 +203,19 @@ private struct WatchedApps: AppControlling {
     }
     func bringToFront(_ app: RunningApp) async { await mac.bringToFront(app) }
     private func showWindow(of process: pid_t, title: String) {
+        let root = FakeMac.root(process)
+        let known = mac.node(root)?.focusedWindow
+        let window = known ?? NodeRef(base: "window\(process)")
         mac.change { state in
             state.shade = state.shade &- 20
-            let window = state.nodes[FakeMac.root(process)]?.focusedWindow ?? NodeRef(base: "window\(process)")
-            state.nodes[FakeMac.root(process)] = AXNode(role: "AXApplication", focusedWindow: window)
+            if known == nil { state.nodes[root] = AXNode(role: "AXApplication", focusedWindow: window) }
             var node =
                 state.nodes[window] ?? AXNode(role: "AXWindow", frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
             node.title = title
             state.nodes[window] = node
         }
+        let app = mac[\.apps].first { $0.process == process }?.bundleIdentifier ?? ""
+        if known == nil { PretendedMac.fill(window, app, mac) }
     }
     func isRunning(_ app: InstalledApp) async -> Bool { await mac.isRunning(app) }
     func quit(_ app: InstalledApp) async { await mac.quit(app) }

@@ -37,6 +37,8 @@ Just speak, or click the orb and type, in this order. With the microphone switch
 4. "Delete this note" - Gallium asks first. Without a click on yes nothing happens, and a typed yes does not count. While it asks, you can also hold the talk key and say yes.
 5. "Let's make a plan: open Notes, write a note with the word hello, open Mail, quit Safari. Then do it." - a checklist appears, and Gallium ticks off one item after the other.
 6. Any longer task, then Esc twice: everything stops.
+7. "Open Safari and look for the weather in Hamburg" in one breath - Safari opens while you still speak.
+8. "Tell me something about copper", and talk over the answer: Gallium falls silent at your first sound and follows your new sentence. After a cough it goes on. "Stop" also ends the task, "be quiet" only the talking.
 
 Settings > General > Asking first, also in the menu bar, decides when Gallium asks: "Always ask", "Ask when unclear" (only if you did not clearly order the step) or "Never ask".
 
@@ -47,8 +49,10 @@ While you dictate into another app, Gallium is quiet and the orb is gray. What y
 How long each step takes, without any content:
 
 ```sh
-/usr/bin/log stream --level debug --predicate 'subsystem == "app.getgallium.Gallium" AND category == "latency"'
+/usr/bin/log stream --predicate 'subsystem == "app.getgallium.Gallium" AND category IN {"latency", "hearing"}'
 ```
+
+The category "hearing" says why speech was dropped or held back. Afterwards `/usr/bin/log show --last 10m` with the same predicate shows it too. How to measure without a microphone: `docs/speed.md`.
 
 The same steps are signposts in Instruments (os_signpost, category "latency").
 

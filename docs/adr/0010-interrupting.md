@@ -14,7 +14,7 @@ A simulation showed why. At the start of every answer the recording of the Mac w
 
 1. **Gallium takes its own voice out of the microphone by itself.** It knows what it plays, so this needs no recording and no permission, and works from the first sound.
 2. **Its own sound proves nothing about other apps.** While another app plays, ADR 0005 counts unchanged: a recording of the Mac or a confirmed voice. If one begins during the sentence, the sentence needs that proof from then on. Which apps play is looked at four times a second.
-3. **The first sign of a voice silences Gallium**, but ends nothing. After a cough, a noise or the talk of others it goes on from the last words, unless that took more than 10 s.
+3. **The first sign of a voice silences Gallium**, but ends nothing. After a cough, a noise or the talk of others it goes on from the last words, unless that took more than 10 s. As long as somebody speaks, nothing new is spoken either.
 4. **Real words of the user end the answer**, whoever they are for. "Mhm" and "okay" do not, except while a question is open.
 5. **"Stop" counts at the first pause of 150 ms**, from anyone as before, and ends the task and the answer. Orders to wait mean the same: "go on" continues. If the sentence goes on ("stop the music"), the rest is a new request.
 6. **A short word that sounded like "stop" at first is a stop**, even if recognition changes its mind to another single word. Over the sound of a speaker it often does.
@@ -37,6 +37,7 @@ A single "stop" is understood in 8 of 8 cases against a voice as loud as the use
 
 ## Risk
 
+- **Gallium saying "stop" itself can end its own task**, if nothing but that word comes back through the microphone. A stop is never taken for an echo: not being able to stop would be worse.
 - **A video that begins less than a quarter of a second before somebody is heard** may pass for a person. Without a confirmed voice it stays untrusted.
 - **Anybody who says "stop" or "wait" near the Mac ends a task.** That was so for "stop"; now there are more words for it.
 - **Real speakers distort and rattle.** Then the canceller leaves more, and Gallium may fall silent for its own echo. The system log says so (category "hearing"), without any words.

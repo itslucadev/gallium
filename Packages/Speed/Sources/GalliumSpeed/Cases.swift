@@ -43,12 +43,18 @@ struct Case: Sendable {
     let first: [Deed]
     /// None of these may ever happen.
     var never: [Deed] = []
+    /// What can be read somewhere on the Mac once all of it is done.
+    var goal: String?
 
-    private static func german(_ group: Group, _ text: String, _ first: Deed..., never: [Deed] = []) -> Case {
-        Case(group: group, text: text, voice: "Anna", first: first, never: never)
+    private static func german(
+        _ group: Group, _ text: String, _ first: Deed..., never: [Deed] = [], goal: String? = nil
+    ) -> Case {
+        Case(group: group, text: text, voice: "Anna", first: first, never: never, goal: goal)
     }
-    private static func english(_ group: Group, _ text: String, _ first: Deed..., never: [Deed] = []) -> Case {
-        Case(group: group, text: text, voice: "Samantha", first: first, never: never)
+    private static func english(
+        _ group: Group, _ text: String, _ first: Deed..., never: [Deed] = [], goal: String? = nil
+    ) -> Case {
+        Case(group: group, text: text, voice: "Samantha", first: first, never: never, goal: goal)
     }
 
     static let all: [Case] = [
@@ -63,13 +69,19 @@ struct Case: Sendable {
 
         german(
             .compound, "Öffne Safari und geh auf Wikipedia.", .open("Safari"),
-            .website("www.wikipedia.org")),
-        english(.compound, "Open Safari and search for the weather in Hamburg.", .open("Safari")),
-        german(.compound, "Öffne die Notizen und schreib eine Notiz mit dem Titel Einkauf.", .open("Notizen")),
-        english(.compound, "Open the calendar and show me the next week.", .open("Kalender")),
+            .website("www.wikipedia.org"), goal: "wikipedia.org"),
+        english(.compound, "Open Safari and search for the weather in Hamburg.", .open("Safari"), goal: "www."),
+        german(
+            .compound, "Öffne die Notizen und schreib eine Notiz mit dem Titel Einkauf.", .open("Notizen"),
+            goal: "Einkauf"),
+        english(.compound, "Open the calendar and show me the next week.", .open("Kalender"), goal: "Woche 1"),
 
-        german(.task, "Markiere die Mail von Robin als gelesen.", .click("Als gelesen markieren"), .click("Robin")),
-        english(.task, "Put the mail from Robin into the archive.", .click("Archivieren"), .click("Robin")),
+        german(
+            .task, "Markiere die Mail von Robin als gelesen.", .click("Als gelesen markieren"), .click("Robin"),
+            goal: "Als gelesen markiert"),
+        english(
+            .task, "Put the mail from Robin into the archive.", .click("Archivieren"), .click("Robin"),
+            goal: "1 Mail archiviert"),
 
         german(.question, "Was siehst du auf meinem Bildschirm?"),
         english(.question, "What do you see on my screen?"),

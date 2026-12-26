@@ -14,9 +14,9 @@ Everything waited for the end of speech, which is certain only after 750 ms of s
 
 1. **Hearing tells what was said so far**: about four times a second, and at once when somebody pauses for 150 ms. The final text still needs 750 ms of silence.
 2. **Harmless first steps happen during the sentence**: open or bring forward an app, open a website in a new tab, scroll. Only if the words name such a step completely, and the decision model has judged exactly these words like a whole sentence: Gallium is meant, and it is harmless.
-3. **A pause starts the request on trial.** It thinks and looks, but everything that can be seen, heard or changed waits for the final text. If that is the same, from the same voice, the request goes on. If not, it is withdrawn without a trace, also in the memory of the main model.
+3. **A pause starts the request on trial.** It thinks and looks, but everything that can be seen, heard or changed waits for the final text. If that is the same, from the same voice, the request goes on. If not, it is withdrawn without a trace, also in the memory of the main model. One thing can be seen earlier: Gallium's own pointer may already fly to its target. It touches nothing.
 4. **Nothing else before the end of the sentence.** No click, no key, no text, no closing, no question to the user. The pilot itself refuses it (`Clearance`), in the same place where the safety gate sits, right before the action.
-5. **Nothing happens twice.** A first step that is part of the final sentence counts as done. If the sentence turns out not to be for Gallium, the app that was in front comes back.
+5. **Nothing happens twice.** A first step that is part of the final sentence counts as done. If the sentence turns out not to be for Gallium, the app that was in front comes back, also if the step was still on its way.
 6. **What is needed later is prepared earlier**: the look at the screen, the process of the main model and the connection to the voice.
 
 ## What stays the same
@@ -24,7 +24,7 @@ Everything waited for the end of speech, which is certain only after 750 ms of s
 - The addressee check judges first steps too. Without its answer nothing happens early.
 - Trust belongs to the voice. A request on trial never becomes more trusted than the final utterance.
 - During a dictation and in a call nothing is recognized, so nothing happens early.
-- While a task runs, a question is open or Gallium speaks, only whole sentences count, with one exception: a stop (ADR 0010).
+- While a task runs, a question is open or Gallium speaks, or an earlier sentence is still being judged, only whole sentences count, with one exception: a stop (ADR 0010).
 
 ## Risk
 
