@@ -725,6 +725,7 @@ private let area = element("AXTextArea", "Note")
         // A name with a dot or a mark is no end of a sentence.
         "By continuing, you agree to the Acme Inc. Terms of Service", "By continuing, you agree to Yahoo! Terms.",
         "By continuing, you agree to Acme Co. Ltd. Terms of Service.",
+        String(repeating: "About Acme Inc. ", count: 80) + "By continuing, you agree to Acme Inc. Terms of Service.",
         "Mit Fortfahren stimmst du der Muster GmbH & Co. Datenschutzerklärung zu.",
     ])
     func continuingOnAPageMayAgreeToTerms(text: String) {

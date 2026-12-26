@@ -142,6 +142,7 @@ private struct Clicked {
             await asks(
                 "By continuing, you agree to\nour cookies\nBy continuing, you agree to our Terms", at: window + 100))
         let long = String(repeating: "Some words about us. ", count: 150)
+        #expect(await asks(String(repeating: long, count: 10), at: window + 100), "too long to read")
         #expect(await asks(long + "By continuing, you agree to our Terms.", at: window + 100), "the end of a long text")
         #expect(await !asks("Terms of Service", at: window + 100))
     }

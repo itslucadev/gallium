@@ -151,8 +151,9 @@ actor LiveScreenReader: ScreenReader {
             // The label of a box is often a text inside it.
             let facts = elements.facts(of: node, ref: ref, in: top, owner: owner)
             // The facts are shortened and without line breaks, so the texts themselves count too.
-            state.hasTermsNearby = ([node.title, node.details, node.value] + facts.texts)
-                .contains(where: RiskWords.agreesToTerms)
+            // One that is too long to read in time is most likely a contract.
+            let texts = [node.title, node.details, node.value] + facts.texts
+            state.hasTermsNearby = texts.contains { $0.utf8.count > 20_000 || RiskWords.agreesToTerms($0) }
         }
 
         /// Looks for prices and terms in a row out of view. Long lists of apps are no reason to ask, long web pages may
