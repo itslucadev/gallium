@@ -609,6 +609,33 @@ import Testing
         #expect(ears.finals.isEmpty)
     }
 
+    /// The recording has not begun yet, and Gallium's own sound must not pass for it.
+    @Test func aVideoThatJoinsItsOwnVoiceIsNoPerson() async throws {
+        let audio = FakeAudioSystem()
+        audio.forbidTap()
+        let ears = Ears(.always, audio: audio, voiceprints: .user())
+        try await ears.listen()
+        audio.play(true)
+        await ears.hearing.played(OwnSound(samples: tone(.user, 8), sampleRate: 16_000, time: audio.now))
+        audio.hear(zip(Array(tone(.user, 8)[..<16_000]), tone(.stranger, 1)).map { $0 + $1 })
+        try await until { ears.events.contains(.speechStarted) }
+        audio.change { $0.processes = [AudioProcess(bundleID: "app.video", usesMicrophone: false, playsSound: true)] }
+        audio.hear(zip(Array(tone(.user, 8)[16_000...]), tone(.stranger, 4) + silence(3)).map { $0 + $1 })
+        try await until { ears.events.last == .speechDiscarded }
+        #expect(ears.finals.isEmpty)
+    }
+
+    @Test func itsOwnSoundIsNotKept() {
+        var own = OwnReference()
+        let start = ContinuousClock.now
+        for second in 0..<60 {
+            own.add(OwnSound(samples: tone(.user, 1), sampleRate: 16_000, time: start + .seconds(second)))
+        }
+        #expect(own.count <= 7 * 16_000)
+        let last = own.read(1_600, at: start + .seconds(59), sampleRate: 16_000)
+        #expect(zip(last, tone(.user, 0.1)).allSatisfy { abs($0 - $1) < 0.01 })
+    }
+
     /// macOS delivers only silence when the permission is missing.
     @Test func noticesThatItCanNotHearItsOwnVoice() async throws {
         let ears = Ears(.always, audio: FakeAudioSystem(playing: true))

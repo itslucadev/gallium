@@ -180,6 +180,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         loading?.cancel()
         loading = nil
         toolkit = nil
+        own = OwnReference()
         isKeyDown = false
         closeMicrophones()
         dictation = nil
@@ -232,7 +233,9 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     }
 
     /// What Gallium plays, so that it can take its own voice out of the microphone even without access to system audio.
-    public func played(_ sound: OwnSound) { own.add(sound) }
+    public func played(_ sound: OwnSound) {
+        if run != nil, mode == .always { own.add(sound) }
+    }
 
     public func listenDuringCall() {
         listensDuringCall = calls.isInCall

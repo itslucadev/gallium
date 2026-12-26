@@ -51,6 +51,14 @@ struct CoreAudioSystem: AudioSystem {
             })
     }
 
+    /// Everything that plays sound right now.
+    static func players() -> Set<AudioObjectID> {
+        Set(
+            ((try? AudioHardwareSystem.shared.processes) ?? []).map(\.id).filter {
+                value(of: kAudioProcessPropertyIsRunningOutput, in: $0) == 1
+            })
+    }
+
     /// When in doubt these are speakers: cancelling an echo that is not there costs only processor time.
     private static func isHeadphones(_ device: AudioHardwareDevice) -> Bool {
         let streams = (try? device.streams) ?? []
@@ -95,6 +103,7 @@ private final class SituationWatch: @unchecked Sendable {
     private var timer: (any DispatchSourceTimer)?
     private var recorderTimer: (any DispatchSourceTimer)?
     private var recorders: Set<AudioObjectID> = []
+    private var players: Set<AudioObjectID> = []
     private var listeners: [(object: AudioObjectID, address: AudioObjectPropertyAddress)] = []
     private var watchedOutput: AudioObjectID?
     private var tokens: [any NSObjectProtocol] = []
@@ -166,11 +175,12 @@ private final class SituationWatch: @unchecked Sendable {
         report(CoreAudioSystem.situation(isAsleep: isAsleep))
     }
 
-    /// Reads only this one flag of each app, because a look at everything takes longer.
+    /// Reads only these two flags of each app, because a look at everything takes longer.
     private func lookForRecorders() {
-        let new = CoreAudioSystem.recorders()
-        guard new != recorders else { return }
+        let (new, playing) = (CoreAudioSystem.recorders(), CoreAudioSystem.players())
+        guard new != recorders || playing != players else { return }
         recorders = new
+        players = playing
         look()
     }
 

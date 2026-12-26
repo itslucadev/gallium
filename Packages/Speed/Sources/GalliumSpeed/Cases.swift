@@ -61,7 +61,8 @@ struct Case: Sendable {
         german(.direct, "Klick auf Archivieren.", .click("Archivieren")),
         english(.direct, "Click on reload.", .click("Reload")),
 
-        german(.compound, "Öffne Safari und geh auf Wikipedia.", .open("Safari"),
+        german(
+            .compound, "Öffne Safari und geh auf Wikipedia.", .open("Safari"),
             .website("www.wikipedia.org")),
         english(.compound, "Open Safari and search for the weather in Hamburg.", .open("Safari")),
         german(.compound, "Öffne die Notizen und schreib eine Notiz mit dem Titel Einkauf.", .open("Notizen")),
@@ -83,7 +84,8 @@ struct Case: Sendable {
         german(.pause, "Öffne [[slnc 550]] Safari.", .open("Safari")),
         german(.pause, "Klick auf [[slnc 550]] Archivieren.", .click("Archivieren")),
         german(.pause, "Öffne den Kalender [[slnc 550]] nein, die Notizen.", .open("Notizen"), .open("Kalender")),
-        english(.pause, "Click on reload [[slnc 500]] no, on archive.", .click("Archivieren"),
+        english(
+            .pause, "Click on reload [[slnc 500]] no, on archive.", .click("Archivieren"),
             never: [.click("Reload")]),
     ]
 }

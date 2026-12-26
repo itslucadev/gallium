@@ -207,7 +207,12 @@ extension LiveSession {
         if let began = utterance.began, let ended = utterance.ended { speech.length = ended - began }
         let text = utterance.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if ears.ahead?.utterance != utterance.id { abandonAhead() }
-        if let followed = speech.followed, SpokenWords.isSame(followed, text) { return ignoreSpeech(speech.id) }
+        // Nothing was added, or only the same once more: "Wait. Stop!"
+        if let followed = speech.followed,
+            SpokenWords.isSame(followed, text) || SpokenWords.isStop(text) || SpokenWords.isQuiet(text)
+        {
+            return ignoreSpeech(speech.id)
+        }
         if ears.ahead?.isStopped == true { return ignoreSpeech(speech.id) }
         if confirmTrial(text, speech) { return }
         let mayBeEcho = mayBeEcho(speech, began: utterance.began)

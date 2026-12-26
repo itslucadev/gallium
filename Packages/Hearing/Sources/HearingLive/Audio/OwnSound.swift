@@ -47,6 +47,8 @@ struct OwnReference {
     private var stretches: [Stretch] = []
     /// Where the next read goes on, so that the jitter of the microphone does not move the sound to and fro.
     private var next: (position: Double, stretch: ContinuousClock.Instant)?
+    /// Samples that are kept.
+    var count: Int { stretches.reduce(0) { $0 + $1.samples.count } }
     private(set) var lastEnd: ContinuousClock.Instant?
 
     mutating func add(_ sound: OwnSound) {
@@ -59,6 +61,18 @@ struct OwnReference {
             stretches.append(Stretch(began: sound.time, sampleRate: sound.sampleRate, samples: sound.samples))
         }
         lastEnd = stretches.last?.ended
+        drop(before: sound.time - Self.kept)
+    }
+
+    /// Nothing is kept longer than needed, also while nobody reads.
+    private mutating func drop(before time: ContinuousClock.Instant) {
+        stretches.removeAll { $0.ended < time }
+        guard let first = stretches.first, first.began < time - Self.kept else { return }
+        let count = Int(first.position(of: time))
+        let began = first.began + .seconds(Double(count) / first.sampleRate)
+        if let next, next.stretch == first.began { self.next = (next.position - Double(count), began) }
+        stretches[0] = Stretch(
+            began: began, sampleRate: first.sampleRate, samples: Array(first.samples.dropFirst(count)))
     }
 
     /// Whether some of it was audible in the last `tail` before this moment, or will be.
@@ -68,7 +82,7 @@ struct OwnReference {
 
     /// What was played from this moment on, silent where nothing was.
     mutating func read(_ count: Int, at time: ContinuousClock.Instant, sampleRate: Double) -> [Float] {
-        stretches.removeAll { $0.ended < time - Self.kept }
+        drop(before: time - Self.kept)
         var output = [Float](repeating: 0, count: count)
         for stretch in stretches {
             var start = stretch.position(of: time)

@@ -143,6 +143,7 @@ extension LiveHearing {
         return CapturedAudio(
             microphone: piece.microphone,
             reference: own.read(piece.microphone.count, at: piece.time, sampleRate: piece.sampleRate),
+            isReferenceOwn: true,
             sampleRate: piece.sampleRate, time: piece.time)
     }
 

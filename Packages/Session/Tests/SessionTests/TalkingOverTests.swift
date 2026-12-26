@@ -130,6 +130,20 @@ import Testing
         #expect(next.lastMessage.hasSuffix("Stopp die Musik"))
     }
 
+    @Test func aStopSaidTwiceIsNoRequest() async {
+        let world = await World()
+        let run = await world.startTask()
+        let asked = world.decider.requests.count
+        let id = UUID()
+        world.hearing.send(.speechStarted)
+        await utter(world, "Wait", id: id, isPause: true)
+        await until { run.isCancelled }
+        await utter(world, "Wait, stop!", id: id, isFinal: true)
+        await world.settle()
+        #expect(world.decider.requests.count == asked)
+        #expect(world.now.outcome == .stopped)
+    }
+
     @Test func beingQuietIsNotStopping() async {
         let world = await World(voiceOff: false)
         let run = await world.startTask()

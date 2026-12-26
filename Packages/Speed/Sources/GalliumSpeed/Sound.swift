@@ -9,7 +9,8 @@ import Synchronization
 /// A sentence read by a system voice, straight into memory. Nothing is audible.
 struct SpokenSentence: Sendable {
     let samples: [Float]
-    /// Where the last word ends.
+    /// Where the first word begins and the last one ends.
+    let onset: Int
     let end: Int
 
     static let rate = 16_000
@@ -30,6 +31,7 @@ struct SpokenSentence: Sendable {
         try audio.read(into: buffer)
         guard let data = buffer.floatChannelData else { throw CocoaError(.fileReadCorruptFile) }
         samples = Array(UnsafeBufferPointer(start: data[0], count: Int(buffer.frameLength)))
+        onset = samples.firstIndex { abs($0) > 0.01 } ?? 0
         end = samples.lastIndex { abs($0) > 0.01 } ?? samples.count
     }
 }
@@ -128,9 +130,14 @@ final class FileMicrophone: AudioSystem {
 
 /// Takes the sound of the voice at the pace of a speaker, plays nothing and remembers when the first of it came.
 final class SilentSpeaker: VoiceLive.AudioOutput {
-    private let state = Mutex<(first: ContinuousClock.Instant?, task: Task<Void, Never>?)>((nil, nil))
+    private let state = Mutex<
+        (first: ContinuousClock.Instant?, loud: [ContinuousClock.Instant], task: Task<Void, Never>?)
+    >(
+        (nil, [], nil))
 
     var firstSound: ContinuousClock.Instant? { state.withLock { $0.first } }
+    /// Every 10 ms with sound.
+    var loud: [ContinuousClock.Instant] { state.withLock { $0.loud } }
 
     func start(_ source: @escaping SoundSource) async throws {
         let task = Task.detached(priority: .userInitiated) { [self] in
@@ -141,7 +148,12 @@ final class SilentSpeaker: VoiceLive.AudioOutput {
                     source(buffer, mach_absolute_time())
                     return buffer.contains { abs($0) > 0.01 }
                 }
-                if isLoud { state.withLock { $0.first = $0.first ?? .now } }
+                if isLoud {
+                    state.withLock {
+                        $0.first = $0.first ?? .now
+                        $0.loud.append(.now)
+                    }
+                }
                 next += .milliseconds(10)
                 try? await Task.sleep(until: next)
             }

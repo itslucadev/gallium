@@ -19,6 +19,8 @@ final class Speech {
     /// The Mac became audible meanwhile, or nobody knows whether its sound is taken out. Then another voice may be a
     /// video, while a voice that is too short to tell still counts.
     var mayBeMac = false
+    /// It counts because nothing but Gallium was audible.
+    var isOnlyOverGallium = false
     var began: ContinuousClock.Instant?
     var ended: ContinuousClock.Instant?
     var lastVoice = 0
@@ -117,6 +119,7 @@ extension LiveHearing {
             new.room =
                 stride(from: 0, through: recent.count - rules.pauseIsNoticedAfter, by: rules.pauseIsNoticedAfter)
                 .map { Sound.level(recent[$0..<$0 + rules.pauseIsNoticedAfter]) }.min() ?? 0
+            new.isOnlyOverGallium = isOnlyGalliumPlaying
             speech = new
             HearingLog.began(overOwnVoice: isOwnVoiceAudible, isProven: !new.needsProof, echo: echo)
         }
@@ -128,11 +131,16 @@ extension LiveHearing {
             segmenter = SpeechSegmenter(rules: rules)
             if segmenter.add(block.speechProbability, samples: block.audio.count) == .began {
                 speech = Speech(audio: recent, isHeld: false)
+                speech?.isOnlyOverGallium = isOnlyGalliumPlaying
             }
         }
         recent = Array((recent + block.audio).suffix(rules.keptBeforeSpeech))
         guard let speech else { return }
-        if !speech.isHeld, mayBeMac(block) { speech.mayBeMac = true }
+        if !speech.isHeld {
+            if mayBeMac(block) { speech.mayBeMac = true }
+            // Another app began to play as well.
+            if speech.isOnlyOverGallium, !isMacKnown(block) { speech.needsProof = true }
+        }
 
         speech.audio += block.audio
         speech.rest = []

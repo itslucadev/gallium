@@ -155,7 +155,8 @@ private struct WatchedApps: AppControlling {
             state.shade = state.shade &- 20
             let window = state.nodes[FakeMac.root(process)]?.focusedWindow ?? NodeRef(base: "window\(process)")
             state.nodes[FakeMac.root(process)] = AXNode(role: "AXApplication", focusedWindow: window)
-            var node = state.nodes[window] ?? AXNode(role: "AXWindow", frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
+            var node =
+                state.nodes[window] ?? AXNode(role: "AXWindow", frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
             node.title = title
             state.nodes[window] = node
         }

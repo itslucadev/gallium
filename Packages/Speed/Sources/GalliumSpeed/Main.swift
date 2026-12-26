@@ -53,6 +53,14 @@ struct GalliumSpeed {
             provider: arguments.contains("--openrouter") ? .openRouter : .claudeCode, model: value("--model"),
             isWarm: arguments.contains("--warm"))
 
+        if arguments.contains("--interrupt") {
+            for _ in 0..<repeats {
+                for item in Interruption.all { print(try await item.run(parts)) }
+            }
+            await parts.models.stop()
+            exit(0)
+        }
+
         var runs: [Run] = []
         for _ in 0..<repeats {
             for item in cases {
@@ -116,7 +124,8 @@ struct LastingParts {
         decisionKey = key
         voiceKey = try? Self.key("gallium-elevenlabs")
         models = LiveModels { provider, _ in
-            guard provider.id == ModelProvider.openRouter.id, let origin = APIOrigin(URL(string: "https://openrouter.ai")!)
+            guard provider.id == ModelProvider.openRouter.id,
+                let origin = APIOrigin(URL(string: "https://openrouter.ai")!)
             else { return nil }
             return BoundKey(key, for: origin)
         }
@@ -266,7 +275,9 @@ struct World {
         while .now < giveUp {
             try await Task.sleep(for: .milliseconds(100))
             guard let last = seen.withLock({ $0.last }) else { continue }
-            if let first = item.group == .question ? speaker.firstSound : nil, .now - first > .milliseconds(300) { break }
+            if let first = item.group == .question ? speaker.firstSound : nil, .now - first > .milliseconds(300) {
+                break
+            }
             guard .now - end > .seconds(2), .now - last.at > .seconds(0.8) else { continue }
             if [.idle, .done, .error].contains(last.snapshot.state) { break }
             // A question to the user: nobody will answer.
@@ -306,7 +317,7 @@ struct World {
         return run
     }
 
-    private func wait(_ limit: Duration, _ isTrue: () -> Bool) async throws {
+    func wait(_ limit: Duration, _ isTrue: () -> Bool) async throws {
         let giveUp = ContinuousClock.now + limit
         while !isTrue() {
             guard .now < giveUp else { throw Problem.unavailable(service: "bench") }

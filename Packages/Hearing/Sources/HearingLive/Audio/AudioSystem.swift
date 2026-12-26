@@ -5,6 +5,8 @@ struct CapturedAudio: Sendable {
     let microphone: [Float]
     /// What the Mac played at the same time, as many samples as the microphone. Nil if it was not recorded.
     let reference: [Float]?
+    /// The reference is only what Gallium itself played, so other apps may have been audible too.
+    var isReferenceOwn = false
     let sampleRate: Double
     /// When the first sample was recorded.
     let time: ContinuousClock.Instant

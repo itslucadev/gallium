@@ -49,7 +49,7 @@ actor ListeningChain {
         guard let piece = withoutOverlap(piece), let input = resample(piece) else { return [] }
         let ended = piece.time + .seconds(Double(piece.microphone.count) / piece.sampleRate)
         end = ended
-        referenceBegan = input.reference == nil ? nil : referenceBegan ?? position
+        referenceBegan = input.reference == nil || piece.isReferenceOwn ? nil : referenceBegan ?? position
         position += input.microphone.count
 
         let cleaned = await echo.process(input.microphone, played: input.reference)
@@ -88,6 +88,7 @@ actor ListeningChain {
         guard count < piece.microphone.count else { return nil }
         return CapturedAudio(
             microphone: Array(piece.microphone[count...]), reference: piece.reference.map { Array($0[count...]) },
+            isReferenceOwn: piece.isReferenceOwn,
             sampleRate: piece.sampleRate, time: end)
     }
 
