@@ -359,6 +359,7 @@ private struct Judge {
         {
             return kind
         }
+        if target.role == "AXButton", texts.contains(where: RiskWords.isPrice) { return .buy }
         if isStructure || !target.isWeb && target.role == "AXStaticText" { return nil }
         // A button with a picture only, next to a price, may be the one that buys.
         if !target.isNamed { return kindOfSurroundings().flatMap { [.buy, .pay].contains($0) ? $0 : nil } }

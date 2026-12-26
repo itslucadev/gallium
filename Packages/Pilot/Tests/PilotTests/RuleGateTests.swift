@@ -747,6 +747,18 @@ private let area = element("AXTextArea", "Note")
         }
     }
 
+    @Test func aButtonThatIsOnlyAPriceBuys() {
+        for web in [true, false] {
+            for price in ["$9.99", "9,99 €", "€ 5", "4.99 USD", "CHF 12.50", "$4.99/month", "3 € pro Monat"] {
+                #expect(Expected(click(element("AXButton", price, web: web))) == .ask(.buy), "\(price)")
+            }
+            for text in ["9", "Under $20 (14)", "10:45", "5 stars"] {
+                #expect(click(element("AXButton", text, web: web)) == .allow, "\(text)")
+            }
+            #expect(Expected(click(element("AXButton", "Revert Changes", web: web))) == .ask(.delete))
+        }
+    }
+
     @Test func cookieBannersAreJustClosed() {
         let safari = state(app: "com.apple.Safari", [element("AXStaticText", "We use cookies.", web: true)])
         #expect(click(element("AXButton", "Accept all", web: true), in: safari) == .allow)

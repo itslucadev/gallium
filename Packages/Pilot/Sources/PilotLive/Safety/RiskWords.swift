@@ -157,6 +157,15 @@ enum RiskWords {
         [.buy, .pay].contains(kind(in: text)) || namesCurrency(text)
     }
 
+    /// Nothing but a price, as on the buttons of stores: "9,99 €", "$4.99/month".
+    static func isPrice(_ text: String) -> Bool {
+        let number = "[0-9][0-9.,']*(?:,-)?"
+        let currency = "(?:[€$£¥]|EUR|USD|GBP|CHF|JPY|Euro)"
+        let time = "(?:\\s*(?:/|per|pro)\\s*\\p{L}+)?"
+        let price = "^\\s*(?:\(currency)\\s*\(number)|\(number)\\s*\(currency))\(time)\\s*$"
+        return text.range(of: price, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     static func namesCurrency(_ text: String) -> Bool {
         text.contains(/[€$£¥]|\b(?:EUR|USD|GBP|CHF|JPY|Euro)\b/.ignoresCase())
     }
@@ -304,7 +313,8 @@ enum RiskWords {
             phrases: ["check out", "place order", "start trial", "probeabo starten"]),
         List(
             .delete,
-            words: "del erase erases trash discard destroy wipe purge clear reset overwrite replace revoke shred empty "
+            words:
+                "del erase erases trash discard revert destroy wipe purge clear reset overwrite replace revoke shred empty "
                 + "deactivate leeren ersetzen supprimer effacer eliminar borrar elimina eliminare verwijderen usun",
             stems: "delet remov uninstall loesch losch entfern verwerf papierkorb zurucksetz zuruecksetz deinstallier "
                 + "vernicht uberschreib ueberschreib",
