@@ -346,6 +346,22 @@ import Testing
         #expect(ears.events == [.ready])
     }
 
+    /// The session stops hearing while the microphone is off and starts it again afterwards.
+    @Test func startingAgainDuringTheDictationHearsNothingEither() async throws {
+        let ears = try await listening()
+        try await dictate(ears)
+        await ears.hearing.stop()
+        ears.audio.change(after: 1)
+        try await ears.listen()
+        try await until { ears.snapshot.pause == .dictation }
+        ears.audio.hear(tone(.user, 1) + silence(1.5))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(ears.finals.isEmpty)
+        try await endDictation(ears)
+        ears.audio.hear(tone(.user, 1) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+    }
+
     @Test func anotherMicrophoneDuringTheDictationHearsNothingEither() async throws {
         let ears = try await listening()
         try await dictate(ears)

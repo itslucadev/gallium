@@ -169,6 +169,38 @@ import Testing
         try await until { ears.audio.open.isEmpty }
     }
 
+    /// The key vouches only for what is said while it is held.
+    @Test func whatAStrangerSaidBeforeTheKeyIsNotTrusted() async throws {
+        let ears = Ears(.always, voiceprints: .user())
+        try await ears.listen()
+        ears.audio.hear(tone(.stranger, 3.2))
+        try await ears.processed(3.2)
+        await ears.hearing.talk(true)
+        ears.audio.hear(tone(.user, 1.6))
+        try await ears.processed(4.8)
+        await ears.hearing.talk(false)
+        ears.audio.hear(silence(1))
+        try await until { ears.finals.count == 2 }
+        #expect(ears.finals.map(\.voice) == [.rejected, .notChecked])
+        let held = ears.finals[1]
+        #expect(try #require(held.began).duration(to: try #require(held.ended)) < .seconds(1.8))
+    }
+
+    /// The user often presses the key a little late.
+    @Test func whatTheUserSaidBeforeTheKeyStaysInTheSentence() async throws {
+        let ears = Ears(.always, voiceprints: .user())
+        try await ears.listen()
+        ears.audio.hear(tone(.user, 1.6))
+        try await ears.processed(1.6)
+        await ears.hearing.talk(true)
+        ears.audio.hear(tone(.user, 1.6))
+        try await ears.processed(3.2)
+        await ears.hearing.talk(false)
+        ears.audio.hear(silence(1))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.finals[0].voice == .notChecked)
+    }
+
     @Test func quickPressesEndWithAClosedMicrophone() async throws {
         let ears = try await ears(.always)
         for _ in 0..<20 {
@@ -588,6 +620,23 @@ import Testing
         ears.audio.change(after: 3)
         try await until { !ears.snapshot.isInCall }
         ears.audio.change { $0.processes = call }
+        ears.audio.change(after: 4)
+        try await until { ears.snapshot.pause == .call && ears.audio.open.isEmpty }
+    }
+
+    /// Hung up and called by someone else within the time that ends a call.
+    @Test func listeningAnywayCountsForOneCallOnly() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.change { $0.processes = call }
+        ears.audio.change(after: 4)
+        try await until { ears.snapshot.pause == .call }
+        await ears.hearing.listenDuringCall()
+        #expect(ears.snapshot.pause == nil)
+        ears.audio.change { $0.processes = [] }
+        ears.audio.change(after: 1) {
+            $0.processes = [AudioProcess(bundleID: "com.example.other", usesMicrophone: true, playsSound: true)]
+        }
         ears.audio.change(after: 4)
         try await until { ears.snapshot.pause == .call && ears.audio.open.isEmpty }
     }

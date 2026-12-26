@@ -42,6 +42,9 @@ extension LiveHearing {
         // Pressed while Gallium still gets ready: it counts as soon as it can hear.
         guard run != nil else { return }
         if isDown {
+            await leaveOutStranger()
+            // It went up or the microphone closed meanwhile.
+            guard isKeyDown else { return }
             if let speech, !speech.isHeld {
                 speech.isHeld = true
                 speech.needsProof = false
@@ -57,6 +60,18 @@ extension LiveHearing {
             if chain == nil { self.speech = nil }
         }
         updateMicrophone()
+    }
+
+    /// The key vouches for what is said while it is held. If someone else was speaking before, that stays their own.
+    private func leaveOutStranger() async {
+        guard let speech, !speech.isHeld, let embedder = toolkit?.embedder else { return }
+        let check = VoiceCheck(prints, microphone: microphone?.microphone, rules: rules)
+        guard check.isNeeded, let voice = try? await check.match(speech.spoken, with: embedder), voice == .rejected,
+            self.speech === speech
+        else { return }
+        finish(speech)
+        recent = []
+        segmenter = SpeechSegmenter(rules: rules)
     }
 
     func beginHeldSpeech() { speech = Speech(audio: recent, isHeld: true) }
