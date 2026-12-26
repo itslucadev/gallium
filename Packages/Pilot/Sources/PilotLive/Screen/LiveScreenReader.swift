@@ -174,12 +174,17 @@ actor LiveScreenReader: ScreenReader {
         let top = ElementReader.Surroundings()
         let owner = state.app?.owner ?? Owner()
 
-        func findTerms(_ node: AXNode, isWeb: Bool, clip: CGRect?, state: inout ScreenState) {
+        func findTerms(_ node: AXNode, ref: NodeRef, isWeb: Bool, clip: CGRect?, state: inout ScreenState) {
             guard isWeb, !state.hasTermsNearby, ["AXStaticText", "AXHeading", "AXCheckBox"].contains(node.role),
                 !node.frame.isEmpty,
                 clip.map({ $0.insetBy(dx: -Self.nearby, dy: -Self.nearby).intersects(node.frame) }) ?? true
             else { return }
-            state.hasTermsNearby = [node.title, node.details, node.value].contains(where: RiskWords.agreesToTerms)
+            // The label of a box is often a text inside it.
+            let facts = elements.facts(of: node, ref: ref, in: top, owner: owner)
+            // The facts are shortened and without line breaks, so the texts themselves count too.
+            // One that is too long to read in time is most likely a contract.
+            let texts = [node.title, node.details, node.value] + facts.texts
+            state.hasTermsNearby = texts.contains { $0.utf8.count > 20_000 || RiskWords.agreesToTerms($0) }
         }
 
         /// Looks for prices and terms in a row out of view. Long lists of apps are no reason to ask, long web pages may
@@ -195,7 +200,7 @@ actor LiveScreenReader: ScreenReader {
                 state.mayHideMoney = true
                 return
             }
-            findTerms(node, isWeb: isWeb, clip: clip, state: &state)
+            findTerms(node, ref: ref, isWeb: isWeb, clip: clip, state: &state)
             if [node.title, node.details, node.value].contains(where: RiskWords.namesMoney) {
                 state.mayHideMoney = true
             }
@@ -241,7 +246,7 @@ actor LiveScreenReader: ScreenReader {
                 state.mayHideMoney = (facts.texts + [facts.value])
                     .contains(where: isText ? RiskWords.namesMoney : RiskWords.namesCurrency)
             }
-            if !isVisible { findTerms(node, isWeb: place.isWeb, clip: clip, state: &state) }
+            if !isVisible { findTerms(node, ref: ref, isWeb: place.isWeb, clip: clip, state: &state) }
             // What is inside a control belongs to its label. Lists keep only what can be seen.
             if isTextEntry || node.role == "AXStaticText" || isControl && !hasMenu(node) { return }
             if !isVisible, ["AXRow", "AXCell"].contains(node.role) {
