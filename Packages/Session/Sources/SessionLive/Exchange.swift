@@ -87,6 +87,9 @@ struct Conversation: Sendable {
         }
     }
 
+    /// The main model and the pilot keep what belongs to a conversation. With a new id they know only what is in here.
+    mutating func forgetWhatOthersKeep() { id = UUID() }
+
     /// Whether something the main model may still continue needs a yes.
     var hasOpenRisk: Bool { !openRisks.isEmpty }
 

@@ -367,6 +367,11 @@ extension LiveSession {
                     before: current.firstSteps.first?.before?.frontApp?.untrusted(rules.maxTypedLength)))
         }
 
+        if maySpeak {
+            Task { [voice = parts.voice, language = current.request.language] in
+                await voice.prepare(language: language)
+            }
+        }
         do {
             let model = try await parts.mainModel()
             guard isCurrent(id) else { return }

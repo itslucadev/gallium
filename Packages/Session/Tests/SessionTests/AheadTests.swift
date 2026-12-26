@@ -207,7 +207,9 @@ private func world(_ route: @escaping @Sendable (String) -> Decision.Route) asyn
         await speaker.ends("Write to Anna, no wait")
         await until("cancelled") { first.isCancelled }
         await until("ready again") { world.pilot.prepared.count > prepared }
-        _ = await world.run(2)
+        let second = await world.run(2)
+        #expect(second.turn.conversation != first.turn.conversation, "nobody goes on with what was taken back")
+        #expect(world.pilot.prepared.last == second.turn.conversation)
     }
 
     @Test func anotherVoiceAtTheEndIsAnotherRequest() async {

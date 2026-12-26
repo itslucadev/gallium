@@ -6,8 +6,8 @@ import SessionLive
 import Synchronization
 import Voice
 
-/// How long each step takes, as signposts for Instruments and as a debug log. Steps are fixed names and there is no room
-/// for anything that was said or seen.
+/// How long each step takes, as signposts for Instruments and in the system log, which keeps it for some days. Steps are
+/// fixed names and there is no room for anything that was said or seen.
 ///
 /// How to read it: docs/first-run.md.
 final class Latency: Sendable {
@@ -18,6 +18,10 @@ final class Latency: Sendable {
         case decisionModel
         // From the acceptance of the request.
         case decided, firstText, firstSound, firstAction, finished, failed, cancelled
+        /// A harmless step that was done while the user was still speaking.
+        case firstStep
+        /// A request that began in a pause, although the user went on.
+        case withdrawn
     }
 
     private static let logger = Logger(subsystem: "app.getgallium.Gallium", category: "latency")
@@ -33,7 +37,7 @@ final class Latency: Sendable {
 
     @Sendable static func log(_ step: Step, _ duration: Duration) {
         let time = duration / .milliseconds(1)
-        logger.debug("\(step.rawValue, privacy: .public) \(time, format: .fixed(precision: 1), privacy: .public) ms")
+        logger.notice("\(step.rawValue, privacy: .public) \(time, format: .fixed(precision: 1), privacy: .public) ms")
         signposter.emitEvent("step", "\(step.rawValue, privacy: .public) \(time, privacy: .public) ms")
     }
 
@@ -49,8 +53,10 @@ final class Latency: Sendable {
         case .finished: step = .finished
         case .failed: step = .failed
         case .cancelled: step = .cancelled
+        case .firstStep: step = .firstStep
+        case .withdrawn: step = .withdrawn
         }
-        if step == .failed || step == .cancelled { accepted.withLock { $0 = nil } }
+        if [.failed, .cancelled, .withdrawn].contains(step) { accepted.withLock { $0 = nil } }
         record(step, timing.elapsed)
     }
 
@@ -102,6 +108,7 @@ struct MeasuredVoice: SpeechOutput {
         voice.speak(text, language: language).watched(by: latency.spoke)
     }
 
+    func prepare(language: Locale.Language?) async { await voice.prepare(language: language) }
     func stop() async { await voice.stop() }
 }
 

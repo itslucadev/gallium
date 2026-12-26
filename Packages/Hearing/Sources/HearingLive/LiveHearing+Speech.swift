@@ -29,6 +29,8 @@ final class Speech {
     var room: Float = 0
     /// Nobody has spoken for a moment.
     var isPausing = false
+    /// Where in the audio that began.
+    var quietFrom = 0
     /// Counts what ends a pause, so that a text never passes for more than what it was recognized from.
     var pause = 0
     /// What was said up to the pause that goes on. The final text, if nothing follows.
@@ -122,9 +124,10 @@ extension LiveHearing {
         speech.audio += block.audio
         speech.rest = []
         if block.speechProbability >= rules.speechOn {
-            // Someone went on, too quietly for `isQuiet`. The block that ends the last word began before the pause.
+            // Someone went on, too quietly for `isSoft`. The block that ends the last word began before the pause.
             if speech.isPauseRecognized, speech.audio.count - speech.lastPartial >= SpeechBlock.size {
                 speech.endPause()
+                speech.quietFrom = speech.audio.count
             }
             speech.loudest = max(speech.loudest, Sound.peakLevel(block.audio))
             speech.spoken += block.audio
@@ -153,13 +156,25 @@ extension LiveHearing {
     func follow() {
         guard let speech, speech.began != nil else { return }
         let rest = speech.rest
-        let isPausing = isQuiet(speech, rest)
+        let length = speech.audio.count + rest.count
+        let isSoft = isSoft(speech, rest)
+        // In a loud room only voice detection can tell.
+        let isPausing = isSoft || speech.audio.count - speech.lastVoice >= SpeechBlock.size
         if isPausing != speech.isPausing {
             speech.isPausing = isPausing
+            speech.quietFrom = isSoft ? length - rules.pauseIsNoticedAfter : speech.lastVoice
             speech.endPause()
         }
+        // Blocks are long, so the end would be noticed up to a quarter of a second late.
+        if isPausing, !speech.isHeld, speech.pauseText != nil, length - speech.quietFrom >= rules.pauseEndsSpeech,
+            isStill(speech, rest)
+        {
+            finish(speech)
+            segmenter = SpeechSegmenter(rules: rules)
+            updateMicrophone()
+            return
+        }
         guard !isRecognizing, !speech.isSilenced else { return }
-        let length = speech.audio.count + rest.count
         let isDue =
             length - speech.lastPartial
             >= (length < rules.frequentPartials ? rules.partialEvery : rules.laterPartialEvery)
@@ -169,13 +184,18 @@ extension LiveHearing {
         recognize(speech, rest: rest, isPausing ? .pause : .partial)
     }
 
-    private func isQuiet(_ speech: Speech, _ rest: [Float]) -> Bool {
+    private func isSoft(_ speech: Speech, _ rest: [Float]) -> Bool {
         let missing = max(0, rules.pauseIsNoticedAfter - rest.count)
         let end = speech.audio.suffix(missing) + rest.suffix(rules.pauseIsNoticedAfter)
         let quiet = max(speech.loudest * rules.quietShare, speech.room * rules.quietAboveRoom)
-        if Sound.level(end) <= min(quiet, speech.loudest * rules.loudestQuiet) { return true }
-        // In a loud room only voice detection can tell.
-        return speech.audio.count - speech.lastVoice >= SpeechBlock.size
+        return Sound.level(end) <= min(quiet, speech.loudest * rules.loudestQuiet)
+    }
+
+    /// Whether what voice detection has not judged yet is no louder than the pause before it. Someone may have gone on
+    /// very softly.
+    private func isStill(_ speech: Speech, _ rest: [Float]) -> Bool {
+        let pause = speech.audio.suffix(max(0, speech.audio.count - speech.quietFrom))
+        return !pause.isEmpty && Sound.level(rest) <= max(rules.gate, Sound.level(pause) * rules.quietAboveRoom)
     }
 
     /// Whether the Mac was audible on speakers without a recording of it that is known to work.

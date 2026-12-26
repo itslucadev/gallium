@@ -69,6 +69,11 @@ public final class LiveVoice: SpeechOutput, VoiceCatalog, PlayedAudioSource {
         }
     }
 
+    public func prepare(language: Locale.Language?) async {
+        guard case .elevenLabs(let voice) = choice(), let key = try? key(), !key.isEmpty, !isOut(key) else { return }
+        elevenLabs.prepare(voice: voice, key: key, language: language)
+    }
+
     public func stop() async {
         let task = current.withLock { current in
             player.silence()

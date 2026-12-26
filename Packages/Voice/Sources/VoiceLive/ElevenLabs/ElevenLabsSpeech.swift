@@ -35,6 +35,10 @@ struct ElevenLabsSpeech: Sendable {
         var silence = Duration.seconds(3)
         /// The server hangs up after 20 s without a message.
         var keepAlive = Duration.seconds(10)
+        /// How long a connection that was opened ahead is kept. Less than the 20 s of the server.
+        var standby = Duration.seconds(15)
+        /// It may have died unnoticed. Without a first sound by then, a new one is opened.
+        var standbySilence = Duration.seconds(1)
     }
 
     static let model = "eleven_v4_turbo"
@@ -42,6 +46,7 @@ struct ElevenLabsSpeech: Sendable {
     private let base: URL
     private let limits: Limits
     private let session: URLSession
+    private let standby = Standby()
 
     init(base: URL = URL(string: "wss://api.elevenlabs.io/v1/")!, limits: Limits = Limits()) {
         self.base = base
@@ -61,21 +66,37 @@ struct ElevenLabsSpeech: Sendable {
         return base.appending(path: "text-to-dialogue/stream-input").appending(queryItems: query)
     }
 
+    /// Opens the connection for the next answer, which otherwise costs it 160 to 410 ms.
+    func prepare(voice: String, key: String, language: Locale.Language?) {
+        let line = Standby.Line(voice: voice, key: key, address: address(language: language))
+        standby.keep(line, for: limits.standby) { connect(line) }
+    }
+
+    private func connect(_ line: Standby.Line) -> URLSessionWebSocketTask {
+        var request = URLRequest(url: line.address)
+        request.setValue(line.key, forHTTPHeaderField: "xi-api-key")
+        let socket = session.webSocketTask(with: request)
+        socket.maximumMessageSize = 16 << 20
+        socket.resume()
+        // Messages arrive in the order they were given to the socket. If this one fails, so does the next.
+        socket.send(.string(ElevenLabsMessages.open(voice: line.voice))) { _ in }
+        return socket
+    }
+
     /// Speaks the transcript from `progress` on and returns when the last sound of it has arrived. After an error,
     /// `progress` and the sound in the track end at the same word.
     func speak(
         _ transcript: Transcript, on track: Track, voice: String, key: String, language: Locale.Language?,
         progress: inout Progress, onSound: () -> Void
     ) async throws {
-        var request = URLRequest(url: address(language: language))
-        request.setValue(key, forHTTPHeaderField: "xi-api-key")
-        let socket = session.webSocketTask(with: request)
-        socket.maximumMessageSize = 16 << 20
-        socket.resume()
+        let line = Standby.Line(voice: voice, key: key, address: address(language: language))
+        let ready = standby.take(line)
+        let socket = ready ?? connect(line)
 
         let pending = Pending(sent: progress.sentence)
+        /// Whether this is a connection opened ahead that never said a word.
+        var isDead: Bool { ready != nil && !pending.hasSound && pending.isStalled(after: limits.standbySilence) }
         let sender = Task {
-            try await socket.send(.string(ElevenLabsMessages.open(voice: voice)))
             for await sentence in transcript.sentences(from: pending.sent) {
                 pending.send()
                 try await socket.send(.string(ElevenLabsMessages.say(sentence.spoken + " ", voice: voice)))
@@ -84,10 +105,13 @@ struct ElevenLabsSpeech: Sendable {
             pending.close()
             try await socket.send(.string(ElevenLabsMessages.close))
         }
-        let watchdog = Task { [limits] in
+        let watchdog = Task { [limits, isAhead = ready != nil] in
             var lastKeepAlive = ContinuousClock.now
             while !Task.isCancelled {
                 try await Task.sleep(for: min(limits.silence, limits.keepAlive) / 10)
+                if isAhead, !pending.hasSound, pending.isStalled(after: limits.standbySilence) {
+                    return socket.cancel()
+                }
                 if pending.isDone || pending.isStalled(after: limits.silence) { return socket.cancel() }
                 if ContinuousClock.now - lastKeepAlive >= limits.keepAlive, !pending.isClosed {
                     lastKeepAlive = .now
@@ -136,7 +160,7 @@ struct ElevenLabsSpeech: Sendable {
             // Nothing is owed any more, so it does not matter how the connection ended.
             if pending.isDone { return }
             progress.isWorthReconnecting =
-                track.position == reader.start && !pending.isStalled(after: limits.silence)
+                track.position == reader.start && (isDead || !pending.isStalled(after: limits.silence))
             // Another voice goes on after the last complete word.
             track.cut(to: reader.wordPosition)
             progress.offset = reader.wordOffset
@@ -145,6 +169,55 @@ struct ElevenLabsSpeech: Sendable {
             }
             throw ElevenLabsMessages.problem(error)
         }
+    }
+}
+
+/// One open connection that nobody speaks through yet.
+private final class Standby: Sendable {
+    struct Line: Equatable {
+        let voice: String
+        let key: String
+        let address: URL
+    }
+    private struct Kept {
+        let line: Line
+        let socket: URLSessionWebSocketTask
+        let end: Task<Void, Never>
+    }
+
+    private let kept = Mutex<Kept?>(nil)
+
+    deinit { kept.withLock { $0?.socket.cancel() } }
+
+    func keep(_ line: Line, for time: Duration, open: () -> URLSessionWebSocketTask) {
+        kept.withLock { kept in
+            if let kept, kept.line == line, kept.socket.state == .running { return }
+            kept?.end.cancel()
+            kept?.socket.cancel()
+            let socket = open()
+            let end = Task { [weak self] in
+                guard (try? await Task.sleep(for: time)) != nil else { return }
+                self?.drop(socket)
+            }
+            kept = Kept(line: line, socket: socket, end: end)
+        }
+    }
+
+    func take(_ line: Line) -> URLSessionWebSocketTask? {
+        kept.withLock { kept in
+            guard let ready = kept, ready.line == line else { return nil }
+            kept = nil
+            ready.end.cancel()
+            return ready.socket.state == .running ? ready.socket : nil
+        }
+    }
+
+    private func drop(_ socket: URLSessionWebSocketTask) {
+        kept.withLock { kept in
+            guard kept?.socket === socket else { return }
+            kept = nil
+        }
+        socket.cancel()
     }
 }
 
@@ -194,6 +267,7 @@ private final class Pending: Sendable {
         var sent: Int
         var finished: Int
         var isClosed = false
+        var hasSound = false
         var lastSign = ContinuousClock.now
     }
 
@@ -214,7 +288,13 @@ private final class Pending: Sendable {
     }
 
     func close() { state.withLock { $0.isClosed = true } }
-    func touch() { state.withLock { $0.lastSign = .now } }
+    var hasSound: Bool { state.withLock { $0.hasSound } }
+    func touch() {
+        state.withLock { state in
+            state.lastSign = .now
+            state.hasSound = true
+        }
+    }
 
     func finish() {
         state.withLock { state in

@@ -211,6 +211,7 @@ struct World {
     let session: LiveSession
     let sentence: SpokenSentence
     private let ears: WatchedHearing
+    let trace = Trace()
 
     init(_ item: Case, _ parts: LastingParts) throws {
         self.item = item
@@ -235,7 +236,7 @@ struct World {
                     elevenLabs: ElevenLabsSpeech(), transport: HTTPTransport()),
                 settings: FakeSettingsStore(AppSettings()), contact: contact,
                 mainModel: { MainModel(route: try models.route(for: choice), name: choice.model) }),
-            measure: { _ in })
+            measure: { [trace] in trace.note("session \($0.step.rawValue)") })
     }
 
     func run() async throws -> GalliumSpeed.Run {
@@ -272,6 +273,12 @@ struct World {
         watcher.cancel()
 
         func after(_ time: ContinuousClock.Instant?) -> Double? { time.map { ($0 - end) / .milliseconds(1) } }
+        if CommandLine.arguments.contains("--trace") {
+            let moments = trace.all + seen.withLock { $0 }.map { ("  state \($0.snapshot.state)", $0.at) }
+            for (what, at) in moments.filter({ $0.1 > began }).sorted(by: { $0.1 < $1.1 }) {
+                print(String(format: "%8.0f", after(at) ?? 0), what)
+            }
+        }
         var run = GalliumSpeed.Run(group: item.group.rawValue, text: item.text)
         let deeds = mac.deeds.filter { $0.at > began }
         run.finalText = after(ears.lastFinal.withLock { $0 })
@@ -301,4 +308,11 @@ struct World {
             try await Task.sleep(for: .milliseconds(5))
         }
     }
+}
+
+/// Where the time goes, for `--trace`.
+final class Trace: Sendable {
+    private let moments = Mutex<[(String, ContinuousClock.Instant)]>([])
+    var all: [(String, ContinuousClock.Instant)] { moments.withLock { $0 } }
+    func note(_ what: String) { moments.withLock { $0.append((what, .now)) } }
 }

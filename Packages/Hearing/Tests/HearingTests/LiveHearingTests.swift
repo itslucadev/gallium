@@ -284,9 +284,9 @@ import Testing
         #expect(ears.events.dropFirst().first == .speechStarted)
         #expect(ears.utterances.allSatisfy { $0.id == final.id })
         #expect(ears.snapshot.lastSpeech == SpeechSummary(began: began, ended: ended, voice: .notChecked))
-        // Half a second before the first word, the words, and a little after them.
+        // Half a second before the first word, the words, and a little after them: as much as shows that it is a pause.
         let longest = try #require(ears.models.calls.recognized.withLock { $0.max() })
-        #expect(abs(longest - 2.848) < 0.1)
+        #expect(longest > 2.548 + 0.1 && longest < 2.548 + 0.4)
     }
 
     @Test func silenceCallsNoModel() async throws {

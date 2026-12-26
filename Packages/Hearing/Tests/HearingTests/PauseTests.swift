@@ -47,6 +47,22 @@ import Testing
         #expect(ears.finals[0].text != first.text)
     }
 
+    /// Exactly as long as somebody has to be silent, and not up to a block longer. Shorter is not enough.
+    @Test(arguments: [0, 1_000, 2_000, 3_000]) func theEndDoesNotWaitForAFullBlock(offset: Int) async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.hear(silence(1) + [Float](repeating: 0, count: offset) + tone(.user, 1.5) + silence(0.3))
+        try await until { !ears.pauses.isEmpty }
+        ears.audio.hear(silence(0.4))
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(ears.finals.isEmpty)
+        ears.audio.hear(silence(0.2))
+        try await until { ears.finals.count == 1 }
+        // What follows is new.
+        ears.audio.hear(silence(0.5) + tone(.user, 1) + silence(1.2))
+        try await until { ears.finals.count == 2 }
+    }
+
     /// With noise as loud as in a car, voice detection alone tells the pause.
     @Test func aLoudRoomChangesNothing() async throws {
         func noise(_ seconds: Double) -> [Float] { silence(seconds).map { _ in Float.random(in: -0.03...0.03) } }

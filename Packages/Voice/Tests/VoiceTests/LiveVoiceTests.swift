@@ -286,3 +286,60 @@ struct LiveVoiceTests {
             SystemSpeech.voice(nil, for: Locale.Language(identifier: language))?.language.hasPrefix(language) == true)
     }
 }
+
+/// The connection for an answer is opened while the main model still thinks.
+@Suite struct StandbyTests {
+    @Test func theNextAnswerTakesTheOpenConnection() async throws {
+        let server = try await ScriptedServer()
+        let bench = Bench(server: server.base)
+        await bench.voice.prepare(language: nil)
+        await bench.voice.prepare(language: nil)
+        #expect(await eventually { server.keys.count == 1 })
+        _ = try await bench.say("One.")
+        _ = try await bench.say("Two.")
+        #expect(server.texts.map { $0.joined() } == ["One. ", "Two. "])
+        #expect(bench.problems.isEmpty)
+    }
+
+    @Test func anotherLanguageOrKeyNeedsAnotherConnection() async throws {
+        let server = try await ScriptedServer()
+        let bench = Bench(server: server.base)
+        await bench.voice.prepare(language: Locale.Language(identifier: "en"))
+        #expect(await eventually { server.keys.count == 1 })
+        _ = try await bench.say("Eins.", language: Locale.Language(identifier: "de"))
+        bench.use(key: "new-key")
+        _ = try await bench.say("Zwei.", language: Locale.Language(identifier: "en"))
+        #expect(server.keys == ["test-key", "test-key", "new-key"])
+        #expect(server.texts.first?.isEmpty == true)
+    }
+
+    @Test func aConnectionThatDiedMeanwhileCostsNoWord() async throws {
+        let server = try await ScriptedServer { number in
+            ScriptedServer.Script(fault: number == 0 ? (0, .drop) : nil)
+        }
+        let bench = Bench(server: server.base)
+        await bench.voice.prepare(language: nil)
+        #expect(await eventually { server.keys.count == 1 })
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(try await bench.say("One.").contains(.spoke("One.")))
+        #expect(bench.systemTexts.isEmpty)
+        #expect(bench.problems.isEmpty)
+    }
+
+    @Test func nobodyKeepsItForever() async throws {
+        let server = try await ScriptedServer()
+        let bench = Bench(server: server.base, limits: .init(standby: .milliseconds(50)))
+        await bench.voice.prepare(language: nil)
+        #expect(await eventually { server.keys.count == 1 })
+        try await Task.sleep(for: .milliseconds(150))
+        _ = try await bench.say("One.")
+        #expect(server.keys.count == 2)
+    }
+
+    @Test func withoutAKeyNothingIsOpened() async throws {
+        let server = try await ScriptedServer()
+        await Bench(server: server.base, key: nil).voice.prepare(language: nil)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(server.keys.isEmpty)
+    }
+}

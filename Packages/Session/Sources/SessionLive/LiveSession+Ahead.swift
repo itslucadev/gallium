@@ -26,6 +26,8 @@ final class Ahead {
     var words: [String] = []
     /// The step that was clear in the last text too, as long as nothing followed.
     var candidate: FirstStep?
+    /// The judgements about them, by their words.
+    var judgements: [String: Task<Decided, Never>] = [:]
     /// Something did not fit, so the rest waits for the end.
     var isOver = false
     /// The user stopped everything in the middle of the sentence.
@@ -142,11 +144,12 @@ extension LiveSession {
                 case .open: utterance.isPause
                 }
             ahead.candidate = step
+            // Judged at first sight, so that the answer is there once it is clear.
+            let judging = judge(step, speech, ahead)
             guard isClear, ahead.steps.last?.call != step.call else { return }
 
             // Exactly these words get the same judgement as a whole sentence: whether Gallium is meant, and the risk.
-            let decided = await decide(step.text, origin: speech.isHotkey ? .hotkey : .speech, screen: nil)
-            take(decided.decision)
+            let decided = await judging.value
             guard decided.decision.isJudged, decided.decision.route == .act(step.call) else {
                 ahead.isOver = true
                 return
@@ -172,6 +175,19 @@ extension LiveSession {
                 isLookFresh = true
             }
         }
+    }
+
+    private func judge(_ step: FirstStep, _ speech: Speech, _ ahead: Ahead) -> Task<Decided, Never> {
+        let origin: RequestOrigin = speech.isHotkey ? .hotkey : .speech
+        let key = "\(origin) \(step.text)"
+        if let known = ahead.judgements[key] { return known }
+        let task = Task {
+            let decided = await decide(step.text, origin: origin, screen: nil)
+            take(decided.decision)
+            return decided
+        }
+        ahead.judgements[key] = task
+        return task
     }
 
     /// Nobody wanted the first steps after all: "Open Safari ... not". A page stays open in its tab, the app that was
@@ -252,6 +268,8 @@ extension LiveSession {
         isLookFresh = false
         run.barrier?.close()
         run.task?.cancel()
+        // Perhaps nobody meant Gallium, or somebody else spoke. The next request must not go on with any of it.
+        conversation.forgetWhatOthersKeep()
         machine.handle(.stopped)
         if let speech = ears.speech { machine.handle(speech.isHotkey ? .heldSpeechStarted : .speechStarted) }
         time(.withdrawn, run)
