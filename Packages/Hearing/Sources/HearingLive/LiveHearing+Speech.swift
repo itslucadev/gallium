@@ -119,7 +119,7 @@ extension LiveHearing {
             new.room =
                 stride(from: 0, through: recent.count - rules.pauseIsNoticedAfter, by: rules.pauseIsNoticedAfter)
                 .map { Sound.level(recent[$0..<$0 + rules.pauseIsNoticedAfter]) }.min() ?? 0
-            new.isOnlyOverGallium = isOnlyGalliumPlaying
+            new.isOnlyOverGallium = isOnlyGalliumPlaying(block)
             speech = new
             HearingLog.began(overOwnVoice: isOwnVoiceAudible, isProven: !new.needsProof, echo: echo)
         }
@@ -131,7 +131,7 @@ extension LiveHearing {
             segmenter = SpeechSegmenter(rules: rules)
             if segmenter.add(block.speechProbability, samples: block.audio.count) == .began {
                 speech = Speech(audio: recent, isHeld: false)
-                speech?.isOnlyOverGallium = isOnlyGalliumPlaying
+                speech?.isOnlyOverGallium = isOnlyGalliumPlaying(block)
             }
         }
         recent = Array((recent + block.audio).suffix(rules.keptBeforeSpeech))
@@ -222,18 +222,20 @@ extension LiveHearing {
     /// Whether the Mac was audible on speakers without a recording of it that is known to work.
     private func mayBeMac(_ block: HeardBlock) -> Bool {
         let isPlaying = situation?.playsOnSpeakers == true || lastPlayed.map { block.began < $0 } == true
-        return isPlaying && !isOnlyGalliumPlaying && (!block.hasReference || echo == .noSystemAudio || !hasHeardMac)
+        return isPlaying && !isOnlyGalliumPlaying(block)
+            && (!block.hasReference || echo == .noSystemAudio || !hasHeardMac)
     }
 
     /// Whether everything the Mac plays was taken out of this.
     private func isMacKnown(_ block: HeardBlock) -> Bool {
-        isOnlyGalliumPlaying || block.hasReference && echo != .noSystemAudio
+        isOnlyGalliumPlaying(block) || block.hasReference && echo != .noSystemAudio
     }
 
-    /// Then its own sound is all there is, and that is known without any access.
-    private var isOnlyGalliumPlaying: Bool {
-        guard let situation, own.isAudible(at: situation.time, tail: rules.ownSoundEchoes) else { return false }
-        return toolkit?.canceller != nil && !situation.processes.contains(where: \.playsSound)
+    /// Then its own sound is all there is, and that is known without any access. Also when it has just fallen silent.
+    private func isOnlyGalliumPlaying(_ block: HeardBlock) -> Bool {
+        guard let situation, toolkit?.canceller != nil, own.lastEnd != nil else { return false }
+        return !situation.processes.contains(where: \.playsSound)
+            && lastPlayedByOthers.map { $0 <= block.began } ?? true
     }
 
     func finish(_ speech: Speech) {

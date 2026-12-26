@@ -592,6 +592,24 @@ import Testing
         #expect(ears.events[1] == .speechStarted)
     }
 
+    /// It falls silent when somebody speaks, and its speaker stays open meanwhile.
+    @Test(arguments: [true, false]) func aLongSentenceOutlastsItsOwnVoice(isEnrolled: Bool) async throws {
+        let audio = FakeAudioSystem()
+        audio.forbidTap()
+        let ears = Ears(.always, audio: audio, voiceprints: isEnrolled ? .user() : FakeVoiceprintStore())
+        try await ears.listen()
+        audio.play(true)
+        let own = tone(.stranger, 2)
+        await ears.hearing.played(OwnSound(samples: own, sampleRate: 16_000, time: audio.now))
+        audio.hear(zip(own, silence(1.5) + tone(.unclear, 0.5)).map { $0 + $1 })
+        audio.hear(tone(.unclear, 5) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+        #expect(!ears.events.contains(.speechDiscarded))
+        // The next sentence too.
+        audio.hear(tone(.unclear, 1) + silence(1.5))
+        try await until { ears.finals.count == 2 }
+    }
+
     /// Its own voice says nothing about a video that plays as well.
     @Test func itsOwnVoiceVouchesForNoVideo() async throws {
         let audio = FakeAudioSystem()

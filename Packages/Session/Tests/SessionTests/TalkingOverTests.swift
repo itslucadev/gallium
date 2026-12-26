@@ -144,6 +144,18 @@ import Testing
         #expect(world.now.outcome == .stopped)
     }
 
+    @Test func aStopAfterBeingQuietStillCounts() async {
+        let world = await World()
+        let run = await world.startTask()
+        let id = UUID()
+        world.hearing.send(.speechStarted)
+        await utter(world, "Ruhe", id: id, isPause: true)
+        #expect(!run.isCancelled)
+        await utter(world, "Ruhe. Stopp!", id: id, isFinal: true)
+        await until { run.isCancelled }
+        #expect(world.now.outcome == .stopped)
+    }
+
     @Test func beingQuietIsNotStopping() async {
         let world = await World(voiceOff: false)
         let run = await world.startTask()

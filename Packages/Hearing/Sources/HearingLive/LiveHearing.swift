@@ -61,6 +61,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     /// handled. So nothing is lost in between, however far behind Gallium is.
     var nextMicrophone: OpenMicrophone?
     var lastPlayed: ContinuousClock.Instant?
+    /// The same for other apps only.
+    var lastPlayedByOthers: ContinuousClock.Instant?
     var canTap = true
     var isOwnVoiceAudible = false
     var silentReference = 0
@@ -307,6 +309,9 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         guard watch != nil else { return }
         // It was audible up to this moment.
         if new.playsOnSpeakers || situation?.playsOnSpeakers == true { lastPlayed = new.time }
+        if (new.processes + (situation?.processes ?? [])).contains(where: \.playsSound) {
+            lastPlayedByOthers = new.time
+        }
         situation = new
         let lastCall = calls.number
         calls.update(new)

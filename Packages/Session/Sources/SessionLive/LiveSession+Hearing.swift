@@ -209,7 +209,8 @@ extension LiveSession {
         if ears.ahead?.utterance != utterance.id { abandonAhead() }
         // Nothing was added, or only the same once more: "Wait. Stop!"
         if let followed = speech.followed,
-            SpokenWords.isSame(followed, text) || SpokenWords.isStop(text) || SpokenWords.isQuiet(text)
+            SpokenWords.isSame(followed, text) || SpokenWords.isQuiet(text)
+                || SpokenWords.isStop(followed) && SpokenWords.isStop(text)
         {
             return ignoreSpeech(speech.id)
         }

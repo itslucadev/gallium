@@ -12,7 +12,7 @@ enum SpokenWords {
     }
 
     /// Also "nein, stopp stopp" and "warte mal": whoever wants to say something first can say "go on" later.
-    static func isStop(_ text: String) -> Bool { consists(text, of: stop) }
+    static func isStop(_ text: String) -> Bool { consists(text, of: stop, and: quiet) }
 
     /// Whether Gallium shall only stop talking.
     static func isQuiet(_ text: String) -> Bool { consists(text, of: quiet) }
@@ -23,15 +23,16 @@ enum SpokenWords {
     }
 
     /// Whether nothing is said but these phrases, once or several times, and words that change nothing about them.
-    private static func consists(_ text: String, of phrases: Set<String>) -> Bool {
+    private static func consists(_ text: String, of phrases: Set<String>, and others: Set<String> = []) -> Bool {
         var rest = normalized(text).split(separator: " ").map(String.init).filter { !fillers.contains($0) }[...]
         var isFound = false
         while !rest.isEmpty {
             // The longest first, so that no phrase is taken for the beginning of another one.
+            func phrase(_ count: Int) -> String { rest.prefix(count).joined(separator: " ") }
             if let count = (1...min(4, rest.count)).last(where: {
-                phrases.contains(rest.prefix($0).joined(separator: " "))
+                phrases.contains(phrase($0)) || others.contains(phrase($0))
             }) {
-                isFound = true
+                isFound = isFound || phrases.contains(phrase(count))
                 rest = rest.dropFirst(count)
             } else if let first = rest.first, besides.contains(first) || isName(first) {
                 rest = rest.dropFirst()
