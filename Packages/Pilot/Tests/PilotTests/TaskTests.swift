@@ -140,6 +140,19 @@ extension Turn {
         #expect(mac[\.pressed].count < 10)
     }
 
+    /// A "+" whose number is nowhere in the list.
+    @Test func theSameClickWithAnEffectMayBeNeededOften() {
+        func stuckAfter(_ effect: Outcome.Effect) -> Int? {
+            var progress = ProgressMonitor()
+            return (1...20).first { _ in
+                progress.record(.click(.element("e1"), .single), effect, before: ScreenState())
+                return progress.isStuck
+            }
+        }
+        #expect(stuckAfter(.changed) == 8)
+        #expect(stuckAfter(.unchanged) == 4)
+    }
+
     @Test func aLongTaskStaysSmall() async {
         let mac = FakeMac().add("next", button("Next 0"))
         mac.change { state in

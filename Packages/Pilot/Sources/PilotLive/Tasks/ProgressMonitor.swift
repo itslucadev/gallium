@@ -4,7 +4,10 @@ import Pilot
 /// Notices when a task goes in circles, and whether its last step was ever checked.
 struct ProgressMonitor {
     private static let maxWithoutEffect = 6
-    private static let maxRepeats = 4
+    /// What the same action on the same looking screen may cost: it is over with the fourth time. Again and again in a
+    /// row and with an effect it may be a "+" that has to be clicked often, so that is cheaper.
+    private static let maxCost = 10
+    private static let cost = (usual: 3, inARow: 1)
     private static let maxLooks = 6
     private static let maxSteps = 150
 
@@ -17,6 +20,7 @@ struct ProgressMonitor {
     private(set) var needsCheck = false
     private(set) var actions = 0
     private var lastEffect: Outcome.Effect?
+    private var lastAction: ToolCall?
     /// In a few words, for a task that is continued later.
     private(set) var log: [String] = []
 
@@ -34,12 +38,14 @@ struct ProgressMonitor {
             lastEffect = effect
             withoutEffect = effect == .changed || effect == .none ? 0 : withoutEffect + 1
             needsCheck = effect == .unchanged || effect == .failed
-            seen["\(call)|\(Self.key(before))", default: 0] += 1
+            seen["\(call)|\(Self.key(before))", default: 0] +=
+                effect == .changed && call == lastAction ? Self.cost.inARow : Self.cost.usual
+            lastAction = call
             log = Array((log + ["\(call.summary): \(effect)"]).suffix(20))
         }
         isStuck =
             isStuck || withoutEffect >= Self.maxWithoutEffect || looksInARow >= Self.maxLooks
-            || steps >= Self.maxSteps || seen.values.contains { $0 >= Self.maxRepeats }
+            || steps >= Self.maxSteps || seen.values.contains { $0 >= Self.maxCost }
     }
 
     mutating func markChecked() { needsCheck = false }
