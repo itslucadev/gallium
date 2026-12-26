@@ -722,6 +722,10 @@ private let area = element("AXTextArea", "Note")
         "By continuing you accept cookies and our privacy policy.",
         "Mit dem Klick auf Weiter oder der Nutzung stimmst du den AGB zu.",
         "By continuing, you agree to Example.com's terms",
+        // A name with a dot or a mark is no end of a sentence.
+        "By continuing, you agree to the Acme Inc. Terms of Service", "By continuing, you agree to Yahoo! Terms.",
+        "By continuing, you agree to Acme Co. Ltd. Terms of Service.",
+        "Mit Fortfahren stimmst du der Muster GmbH & Co. Datenschutzerklärung zu.",
     ])
     func continuingOnAPageMayAgreeToTerms(text: String) {
         for role in ["AXStaticText", "AXHeading", "AXCheckBox"] {
@@ -771,6 +775,7 @@ private let area = element("AXTextArea", "Note")
         "Wir akzeptieren Kreditkarten. Es gelten die AGB.", "Experts agree with the study",
         "We use cookies. By continuing you agree to their use.", "By continuing you accept our cookie policy.",
         "By continuing you accept our cookies. Read our privacy policy.",
+        "By continuing you accept our cookies. Privacy Policy", "We hope you agree. See our return policy.",
         "Your use of this site means you agree to the Terms.", "Mit Fortfahren akzeptierst du die Cookie-Richtlinie.",
     ])
     func continuingOnAnOrdinaryPageIsFree(text: String) {

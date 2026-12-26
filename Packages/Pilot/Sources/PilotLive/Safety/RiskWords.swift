@@ -65,10 +65,30 @@ enum RiskWords {
     /// enough, and neither is a rule for everyone who uses the site, which stands at the foot of all its pages.
     static func agreesToTerms(_ text: String) -> Bool {
         // Every sentence for itself, or a harmless one would hide the next. "Example.com" is no end of a sentence.
-        text.split(separator: /[.!?;:]\s+(?=\p{Lu})|\n+/).contains { sentence in
-            FoldedText.readings(of: String(sentence)).contains { agreesToTerms($0.words) }
+        let sentences = text.split(separator: /[.!?;:]\s+(?=\p{Lu})|\n+/).map(String.init)
+        var whole = ""
+        return sentences.contains { sentence in
+            // "You agree to the Acme Inc. Terms" and "to Yahoo! Terms" are one sentence.
+            whole = isCutOff(whole, before: sentence) ? whole + " " + sentence : sentence
+            return [sentence, whole].contains { FoldedText.readings(of: $0).contains { agreesToTerms($0.words) } }
         }
     }
+
+    private static func isCutOff(_ start: String, before rest: String) -> Bool {
+        FoldedText.readings(of: start).contains { reading in
+            let words = reading.words
+            if words.last.map(abbreviations.contains) == true { return true }
+            return !reader.isDisjoint(with: words) && !words.contains { $0.hasPrefix("cookie") }
+                && FoldedText.readings(of: rest).contains { $0.words.prefix(2).contains(where: namesTerms) }
+        }
+    }
+
+    private static func namesTerms(_ word: String) -> Bool {
+        terms.contains(word) || policies.contains(word)
+            || (termsStems + ["privacy", "datenschutz", "richtlinie"]).contains(where: word.contains)
+    }
+
+    private static let abbreviations: Set<String> = ["inc", "ltd", "co", "corp", "llc", "plc", "gmbh"]
 
     private static func agreesToTerms(_ words: [String]) -> Bool {
         let verb = words.indices.first { index in
