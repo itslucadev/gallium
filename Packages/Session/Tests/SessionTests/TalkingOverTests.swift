@@ -118,6 +118,31 @@ import Testing
         #expect(world.pilot.runs.count == 1)
     }
 
+    @Test(arguments: ["Statement.", "Stoppen das Lied bitte"]) func aStopThatIsMisheardLaterStillCounts(text: String)
+        async
+    {
+        let world = await World()
+        let run = await world.startTask()
+        let id = UUID()
+        world.hearing.send(.speechStarted)
+        await utter(world, "Stop it.", id: id, voice: .rejected)
+        await utter(world, text, id: id, isPause: true, voice: .rejected)
+        #expect(run.isCancelled == (text == "Statement."), "more words are something else")
+        await utter(world, text, id: id, isFinal: true, voice: .rejected)
+        await world.settle()
+        #expect(world.pilot.runs.count == (text == "Statement." ? 1 : 2))
+    }
+
+    @Test func aStopThatIsLostInTheEndStillCounts() async {
+        let world = await World()
+        let run = await world.startTask()
+        world.hearing.send(.speechStarted)
+        await utter(world, "Stop.", voice: .tooShort)
+        #expect(!run.isCancelled)
+        world.hearing.send(.speechDiscarded)
+        await until { run.isCancelled }
+    }
+
     @Test func whatFollowsAStopIsARequest() async {
         let world = await World()
         let run = await world.startTask()

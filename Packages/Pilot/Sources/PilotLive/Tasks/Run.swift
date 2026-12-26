@@ -33,7 +33,8 @@ final class Run: Sendable {
     private let grace: Duration
 
     init(
-        caution: Caution = .standard, trust: Trust, clearance: Clearance = .given, request: String = "", order: String = "",
+        caution: Caution = .standard, trust: Trust, clearance: Clearance = .given, request: String = "",
+        order: String = "",
         isSingleCall: Bool = false, grace: Duration = .seconds(1),
         onPause: @escaping @Sendable (Bool) -> Void = { _ in }
     ) {

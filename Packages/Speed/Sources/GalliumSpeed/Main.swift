@@ -43,6 +43,10 @@ struct GalliumSpeed {
         func value(_ name: String) -> String? {
             arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         }
+        if arguments.contains("--small-model") {
+            let repeats = value("--repeat").flatMap(Int.init) ?? 1
+            return try await SmallModel.compare(key: LastingParts.key("gallium-openrouter"), repeats: repeats)
+        }
         let groups = value("--groups").map { $0.split(separator: ",").compactMap { Case.Group(rawValue: String($0)) } }
         let repeats = value("--repeat").flatMap(Int.init) ?? 1
         let only = value("--only")
@@ -148,7 +152,7 @@ struct LastingParts {
     }
 
     /// Read by the tool that stored it, so that macOS shows no prompt. Never printed.
-    private static func key(_ service: String) throws -> String {
+    static func key(_ service: String) throws -> String {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(filePath: "/usr/bin/security")

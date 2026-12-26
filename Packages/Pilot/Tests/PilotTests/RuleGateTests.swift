@@ -509,9 +509,11 @@ private let area = element("AXTextArea", "Note")
 
     @Test func longTextsAreJudgedQuickly() {
         for piece in ["rm a ", "sudo ", "| ", "curl -a ", "git push ", "a ", "find x "] {
-            let start = ContinuousClock.now
+            // Time of this thread only, so that a busy Mac changes nothing.
+            let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
             _ = type(String(repeating: piece, count: 20_000 / piece.count), in: state(focus: area))
-            #expect(.now - start < .seconds(2), "\(piece) took \(.now - start)")
+            let took = Duration.nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
+            #expect(took < .seconds(2), "\(piece) took \(took)")
         }
     }
 

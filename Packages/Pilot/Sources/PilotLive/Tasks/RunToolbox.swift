@@ -30,7 +30,8 @@ final class RunToolbox: Toolbox {
 
     init(
         core: GatedToolbox, run: Run, isWatched: Bool,
-        mayHaveClicked: @escaping @Sendable (ContinuousClock.Instant) -> Bool, emit: @escaping @Sendable (PilotEvent) -> Void
+        mayHaveClicked: @escaping @Sendable (ContinuousClock.Instant) -> Bool,
+        emit: @escaping @Sendable (PilotEvent) -> Void
     ) {
         self.mayHaveClicked = mayHaveClicked
         self.core = core
@@ -67,7 +68,10 @@ final class RunToolbox: Toolbox {
     /// Nil without the permission: a question can be answered without a screen, and an action will name the problem.
     /// - Parameter isFresh: Whether a look from right before the request will not do.
     func firstLook(isFresh: Bool = false) async throws -> ScreenView? {
-        let outcome = isFresh ? await core.perform(.look, in: run, shown: nil) : await core.firstLook(in: run, mayHaveClicked: mayHaveClicked)
+        let outcome =
+            isFresh
+            ? await core.perform(.look, in: run, shown: nil)
+            : await core.firstLook(in: run, mayHaveClicked: mayHaveClicked)
         if case .permissionMissing = outcome.problem { return nil }
         if let problem = outcome.problem { throw problem }
         state.withLock { state in

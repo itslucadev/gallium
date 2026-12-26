@@ -20,7 +20,9 @@ public struct FakeTaskPilot: TaskPilot {
         self.problem = problem
     }
 
-    public func tools(_ caution: Caution, for request: String, trust: Trust, clearance: Clearance) -> any Toolbox { toolbox }
+    public func tools(_ caution: Caution, for request: String, trust: Trust, clearance: Clearance) -> any Toolbox {
+        toolbox
+    }
 
     public func resume() {}
 

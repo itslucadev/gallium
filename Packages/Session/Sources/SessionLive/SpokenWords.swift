@@ -14,6 +14,8 @@ enum SpokenWords {
     /// Also "nein, stopp stopp" and "warte mal": whoever wants to say something first can say "go on" later.
     static func isStop(_ text: String) -> Bool { consists(text, of: stop, and: quiet) }
 
+    static func count(_ text: String) -> Int { normalized(text).split(separator: " ").count }
+
     /// Whether Gallium shall only stop talking.
     static func isQuiet(_ text: String) -> Bool { consists(text, of: quiet) }
 

@@ -20,7 +20,9 @@ struct Speech: Sendable {
     let beganInPause: Bool
     var isHotkey: Bool
     /// These words were an order to stop or be quiet, and it was followed before the end of speech.
-    var followed: String?
+    var followed: (text: String, isStop: Bool)?
+    /// How many words sounded like an order to stop before recognition may have changed its mind.
+    var stopWords = 0
     var voice = VoiceMatch.notChecked
     /// From the first to the last word. Nil if hearing did not measure it.
     var length: Duration?
@@ -141,7 +143,12 @@ extension LiveSession {
         case .ready: hearingStatus = .ready
         case .speechStarted: speechStarted()
         case .utterance(let utterance): heard(utterance)
-        case .speechDiscarded: ignoreSpeech(ears.speech?.id)
+        case .speechDiscarded:
+            // The last look at the words found none, but there was a "stop" before.
+            if let speech = ears.speech, speech.stopWords > 0, speech.followed == nil {
+                _ = followFixedOrder("", speech)
+            }
+            ignoreSpeech(ears.speech?.id)
         }
         publish()
     }
@@ -195,9 +202,13 @@ extension LiveSession {
         // The user speaks, not somebody else or the Mac: the answer is over, whoever they talk to.
         let isMeant = !inquiries.isEmpty || SpokenWords.areMoreThanListening(utterance.text)
         if !isEcho, speech.trust == .trusted, isMeant, !utterance.text.isBlank { interruptVoice() }
+        if !isEcho, SpokenWords.isStop(utterance.text) {
+            speech.stopWords = SpokenWords.count(utterance.text)
+            ears.speech?.stopWords = speech.stopWords
+        }
         guard utterance.isFinal else {
             if utterance.isPause, !isEcho, followFixedOrder(utterance.text, speech) {
-                ears.speech?.followed = utterance.text
+                ears.speech?.followed = (utterance.text, !SpokenWords.isQuiet(utterance.text))
                 return
             }
             return goAhead(with: utterance, speech)
@@ -209,8 +220,8 @@ extension LiveSession {
         if ears.ahead?.utterance != utterance.id { abandonAhead() }
         // Nothing was added, or only the same once more: "Wait. Stop!"
         if let followed = speech.followed,
-            SpokenWords.isSame(followed, text) || SpokenWords.isQuiet(text)
-                || SpokenWords.isStop(followed) && SpokenWords.isStop(text)
+            SpokenWords.isSame(followed.text, text) || SpokenWords.isQuiet(text)
+                || followed.isStop && soundsLikeStop(text, speech)
         {
             return ignoreSpeech(speech.id)
         }
@@ -273,7 +284,7 @@ extension LiveSession {
     /// to end.
     private func followFixedOrder(_ text: String, _ speech: Speech) -> Bool {
         guard run != nil || output.isBusy || speech.interruptedVoice else { return false }
-        if SpokenWords.isStop(text) {
+        if soundsLikeStop(text, speech) {
             interruptVoice()
             stop()
             // The sentence may still go on, with another request.
@@ -284,6 +295,11 @@ extension LiveSession {
         output.quietRun = run?.id
         interruptVoice()
         return true
+    }
+
+    /// Recognition often turns a short word into another one when a speaker was loud, so the first one counts too.
+    private func soundsLikeStop(_ text: String, _ speech: Speech) -> Bool {
+        SpokenWords.isStop(text) || speech.stopWords > 0 && SpokenWords.count(text) <= speech.stopWords
     }
 
     func mayBeEcho(_ speech: Speech, began: ContinuousClock.Instant?) -> Bool {

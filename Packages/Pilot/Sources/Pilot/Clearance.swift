@@ -1,6 +1,6 @@
 /// Whether work may already have consequences. While the user is still speaking, everything can be got ready: looking,
 /// judging and thinking. What a call would do waits here, and so does every question to the user.
-/// See docs/adr/0010-acting-while-the-user-speaks.md.
+/// See docs/adr/0009-acting-while-the-user-speaks.md.
 public struct Clearance: Sendable {
     public enum Need: Sendable {
         /// A call that no rule objects to is about to act.
