@@ -126,12 +126,20 @@ final class SetupModel {
         let url = typedAddress
         if url != choices.customAddress, savedKeys.contains(.customAPI) { remove(.customAPI) }
         guard !savedKeys.contains(.customAPI) || url == choices.customAddress else { return }
+        let model = ModelChoice(provider: ModelProvider.custom.id, model: customModel(at: url), address: url)
         change {
-            let name = $0.customAddress == url ? $0.model?.model : nil
+            $0.model = model
             $0.customAddress = url
-            $0.model = ModelChoice(provider: ModelProvider.custom.id, model: name, address: url)
         }
         checkModelSoon()
+    }
+
+    /// The model chosen so far, which only this address knows.
+    private func customModel(at address: URL?) -> String? {
+        guard let model = choices.model, model.provider == ModelProvider.custom.id, model.address == address else {
+            return nil
+        }
+        return model.model
     }
 
     private var typedAddress: URL? { URL(string: address.trimmingCharacters(in: .whitespaces)) }
@@ -181,7 +189,9 @@ final class SetupModel {
                 billing = try await services.check(choice, newKey: key)
                 stored = try services.storedForm(of: key, for: choice)
             case .customAPI:
-                let choice = ModelChoice(provider: ModelProvider.custom.id, address: typedAddress)
+                let address = typedAddress
+                let choice = ModelChoice(
+                    provider: ModelProvider.custom.id, model: customModel(at: address), address: address)
                 billing = try await services.check(choice, newKey: key)
                 stored = try services.storedForm(of: key, for: choice)
                 change {
