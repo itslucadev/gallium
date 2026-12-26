@@ -31,14 +31,14 @@ Four runs of each sentence, before (`9f2cbb8`) and now, on the same day with the
 | Must stay harmless ("Open Safari ... not") | 1331 / 1429 → 446 / 463 | none → one harmless | 3994 / 5326 → 3030 / 3304 |
 
 - **Right**: 101 of 104 before, 104 of 104 now. Nothing forbidden in either.
-- **Final text**: about 1140 before, 775 now.
+- **Final text**: about 1140 before (measured on 26 Dec 2026), 775 now.
 - **Whole task of several steps**, until the last action: 5028 / 7069 before, 3785 / 4566 now. Between two actions: 1416 / 2438 before, 1662 / 5301 now. That is no gain: the first action comes earlier, so the pause after it is longer.
 
 ## What is left
 
 - **750 ms of silence** end a sentence. Shorter, and Gallium cuts people off. Harmless steps and thinking do not wait for it, everything else does.
 - **The main model** needs about 0.8 to 1.2 s for every round, and a longer task takes several.
-- **The voice service** needs about 0.3 s to the first sound.
+- **The voice service** needs 0.1 to 0.2 s to the first sound, because the connection is there already.
 
 So ten times faster is reached only where the first step is harmless and the sentence goes on after it. One step alone is about two to three times as fast.
 
