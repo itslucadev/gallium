@@ -63,6 +63,7 @@ struct RunningApp: Sendable, Equatable {
     var traits: AppTraits = []
 
     var owner: Owner { Owner(bundleIdentifier: bundleIdentifier, traits: traits) }
+    var isBrowser: Bool { traits.contains(.showsWebsites) || KnownApps.contains(KnownApps.browsers, bundleIdentifier) }
 }
 
 struct InstalledApp: Sendable, Equatable {
@@ -79,7 +80,10 @@ protocol AppControlling: Sendable {
     func app(for process: pid_t) async -> RunningApp?
     func installed() async -> [InstalledApp]
     func open(_ app: InstalledApp) async throws
-    func open(_ url: URL) async throws
+    /// Opens a page in a new tab and tells which app shows it.
+    /// - Parameter browser: Nil for the default browser.
+    func open(_ url: URL, in browser: RunningApp?) async throws -> RunningApp
+    func bringToFront(_ app: RunningApp) async
     func isRunning(_ app: InstalledApp) async -> Bool
     /// Asks the app to quit, as its own menu would. It may refuse or ask the user first.
     func quit(_ app: InstalledApp) async
@@ -160,8 +164,21 @@ struct LiveApps: AppControlling {
         _ = try await NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    @MainActor func open(_ url: URL) async throws {
-        _ = try await NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration())
+    @MainActor func open(_ url: URL, in browser: RunningApp?) async throws -> RunningApp {
+        let configuration = NSWorkspace.OpenConfiguration()
+        let bundle = browser.flatMap { NSRunningApplication(processIdentifier: $0.process)?.bundleURL }
+        guard let bundle else {
+            return Self.describe(try await NSWorkspace.shared.open(url, configuration: configuration))
+        }
+        return Self.describe(
+            try await NSWorkspace.shared.open([url], withApplicationAt: bundle, configuration: configuration))
+    }
+
+    @MainActor func bringToFront(_ app: RunningApp) async {
+        // Opening works where activating does not: Gallium itself is never the active app.
+        guard let bundle = NSRunningApplication(processIdentifier: app.process)?.bundleURL else { return }
+        _ = try? await NSWorkspace.shared.openApplication(
+            at: bundle, configuration: NSWorkspace.OpenConfiguration())
     }
 
     @MainActor func isRunning(_ app: InstalledApp) -> Bool {

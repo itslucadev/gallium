@@ -90,7 +90,8 @@ private func route(
         ("open YouTube", "https://www.youtube.com"), ("Geh auf GitHub", "https://github.com"),
         ("Mach ChatGPT auf", "https://chatgpt.com"), ("Kannst du Wikipedia öffnen?", "https://www.wikipedia.org"),
         ("Öffne die Seite heise.de", "https://heise.de"), ("open github dot com", "https://github.com"),
-        ("Ruf Google Maps auf", "https://maps.google.com"),
+        ("Ruf Google Maps auf", "https://maps.google.com"), ("Okay, öffne Google.", "https://www.google.com"),
+        ("Und dann öffne bitte YouTube", "https://www.youtube.com"), ("Ähm, geh auf GitHub", "https://github.com"),
     ])
     func aWebsiteOpensAtOnce(text: String, address: String) async throws {
         // What the model said to "Öffne Google": another assistant, or an app with a similar name.

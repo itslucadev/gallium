@@ -27,6 +27,10 @@ struct PhraseBook: Sendable {
         ("beende ", ""), ("mach ", " zu"), ("can you close ", ""), ("can you quit ", ""), ("kannst du ", " schließen"),
         ("kannst du ", " beenden"), ("kannst du ", " zumachen"),
     ]
+    private static let beginnings: Set = [
+        "please", "bitte", "okay", "ok", "so", "also", "und", "and", "then", "dann", "jetzt", "now", "ähm", "äh", "um",
+        "uh",
+    ]
     // Longer ones first.
     private static let articles = [
         "the website ", "die webseite ", "die website ", "die seite ", "the ", "den ", "die ", "das ",
@@ -60,11 +64,11 @@ struct PhraseBook: Sendable {
         return matches.count == 1 ? matches[0] : nil
     }
 
-    /// Lower case, without the punctuation around it and without "please".
+    /// Lower case, without the punctuation around it, "please" and what people say before they get to the point.
     private func plain(_ text: String) -> String {
         let edges = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
         var words = text.lowercased().trimmingCharacters(in: edges).split(whereSeparator: \.isWhitespace)
-        if let first = words.first, ["please", "bitte", "please,", "bitte,"].contains(first) { words.removeFirst() }
+        while words.count > 1, Self.beginnings.contains(words[0].trimmingCharacters(in: edges)) { words.removeFirst() }
         if let last = words.last, ["please", "bitte"].contains(last) { words.removeLast() }
         // "Öffne bitte mal Google": right after the verb they name nothing.
         while words.count > 2, ["bitte", "mal"].contains(words[1]) { words.remove(at: 1) }

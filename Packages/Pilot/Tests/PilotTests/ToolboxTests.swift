@@ -192,6 +192,29 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(amounts.count == 6 && amounts.allSatisfy { $0 < 0 })
     }
 
+    @Test func aWebsiteOpensInTheBrowserInFront() async {
+        let site = ToolCall.openURL(URL(string: "https://example.com")!)
+        let other = RunningApp(process: 9, bundleIdentifier: "com.google.Chrome", name: "Chrome")
+        for (front, browser) in [("com.apple.Safari", "Example"), ("com.apple.Notes", "Chrome")] {
+            let mac = FakeMac(app: front)
+            mac.change { $0.defaultBrowser = other }
+            #expect(await LiveTaskPilot(mac).tools.run(site).outcome == .done)
+            #expect(mac[\.browsers] == [browser], "\(front)")
+        }
+    }
+
+    /// Otherwise it looks as if nothing had happened, and the page in front would be replaced.
+    @Test func aBrowserThatStaysBehindIsBroughtToTheFront() async {
+        let mac = FakeMac(app: "com.apple.Notes")
+        mac.change {
+            $0.defaultBrowser = RunningApp(process: 9, bundleIdentifier: "com.google.Chrome", name: "Chrome")
+            $0.staysBehind = true
+        }
+        let result = await LiveTaskPilot(mac).tools.run(.openURL(URL(string: "https://example.com")!))
+        #expect(result.outcome == .done && mac[\.front] == 9)
+        #expect(mac[\.openedURLs].count == 1)
+    }
+
     @Test func missingPermissionsAreNamed() async throws {
         let mac = FakeMac()
         mac.change { $0.canWatch = false }
