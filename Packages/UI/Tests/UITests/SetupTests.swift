@@ -137,6 +137,18 @@ struct SetupTests {
         #expect(setup.choices.model?.address?.host() == "two.example.com")
     }
 
+    @Test func aKeyForTheSameAddressKeepsTheModel() async throws {
+        let setup = model()
+        setup.address = "https://one.example.com/v1"
+        setup.useAddress()
+        setup.change { $0.model?.model = "small" }
+        #expect(await setup.save("sk-one", as: .customAPI))
+        #expect(setup.choices.model?.model == "small")
+        setup.address = "https://two.example.com/v1"
+        #expect(await setup.save("sk-two", as: .customAPI))
+        #expect(setup.choices.model?.model == nil)
+    }
+
     @Test func enrollmentShowsWhyASentenceHasToBeReadAgain() async {
         let microphone = Microphone(id: "1", name: "Mac")
         let enrollment = EnrollmentModel(

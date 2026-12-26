@@ -117,6 +117,8 @@ struct ScreenState: Sendable {
     var hasUnreadElements = false
     /// Whether text that is scrolled out of view speaks of money, or could not be read. The model is not told.
     var mayHideMoney = false
+    /// Just out of view a web page says that going on agrees to terms.
+    var hasTermsNearby = false
     /// Addresses of the web pages in the window, without the pages embedded in them.
     var pages: [URL] = []
     var filePanel: FilePanel?

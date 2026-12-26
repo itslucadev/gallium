@@ -113,7 +113,7 @@ struct AgreeingTests {
     @Test func aTypedNoStopAndCorrectionWork() async {
         let no = SessionCommand.confirm(confirmation.id, false)
         for (text, commands) in [
-            ("nein", [no]), ("Don't!", [no]), ("Stopp", [.stop]), ("cancel", [.stop]),
+            ("nein", [no]), ("Don't!", [no]), ("Stopp", [.stop]), ("Stopp bitte!", [.stop]), ("cancel", [.stop]),
             ("send it to Tom instead", [no, .submit("send it to Tom instead")]),
             // A yes in words nobody thought of is a no first.
             ("yes absolutely", [no, .submit("yes absolutely")]),

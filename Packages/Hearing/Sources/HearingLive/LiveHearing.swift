@@ -280,9 +280,10 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         }
     }
 
-    /// While a call runs it goes on, also after `stop`: someone has to notice the end.
+    /// While a call or dictation runs it goes on, also after `stop`: someone has to notice the end. A new watch would
+    /// take an app that already records for one that always does.
     private func endWatchIfIdle() {
-        guard run == nil, mode == .whileKeyHeld || !calls.isInCall else { return }
+        guard run == nil, mode == .whileKeyHeld || !calls.isInCall && !dictations.isDictating else { return }
         watch?.cancel()
         watch = nil
         situation = nil
@@ -297,9 +298,11 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         // It was audible up to this moment.
         if new.playsOnSpeakers || situation?.playsOnSpeakers == true { lastPlayed = new.time }
         situation = new
+        let lastCall = calls.number
         calls.update(new)
         dictations.update(new)
-        if !calls.isInCall { listensDuringCall = false }
+        // It was said about one call only.
+        if !calls.isInCall || calls.number != lastCall { listensDuringCall = false }
         // Nobody sees the key go up during sleep.
         if new.isAsleep { isKeyDown = false }
         if !new.playsOnSpeakers { canTap = true }

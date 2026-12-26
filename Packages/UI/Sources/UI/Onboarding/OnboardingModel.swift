@@ -92,8 +92,10 @@ final class OnboardingModel {
     /// Whether a real request has come to an end.
     var hasAnswer: Bool {
         let snapshot = session.snapshot
-        guard snapshot.entries.count > entriesBefore, session.latestAnswer != nil else { return false }
-        return snapshot.outcome == .answered || snapshot.outcome == .done || snapshot.state == .done
+        guard snapshot.entries.count > entriesBefore else { return false }
+        // What was simply done, such as opening an app, stays without a word.
+        if snapshot.outcome == .done || snapshot.state == .done { return true }
+        return snapshot.outcome == .answered && session.latestAnswer != nil
     }
 
     func goOn() {

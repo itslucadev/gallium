@@ -33,6 +33,8 @@ enum TypedAnswer: Equatable {
         "nein", "nee", "nein danke", "lieber nicht", "nein lieber nicht", "nicht", "mach das nicht",
         "nein mach das nicht")
     private static let stopWords = set(
-        "stop", "stop it", "stop that", "please stop", "cancel", "cancel that", "halt",
-        "stopp", "stopp das", "hör auf", "aufhören", "abbrechen", "brich ab", "brich das ab")
+        "stop", "stop it", "stop that", "stop now", "please stop", "stop please", "cancel", "cancel that", "halt",
+        "stopp", "stopp das", "stopp jetzt", "stopp bitte", "bitte stopp", "stop bitte", "bitte stop", "hör auf",
+        "hör bitte auf", "hör auf bitte", "bitte hör auf", "aufhören", "bitte aufhören", "abbrechen", "bitte abbrechen",
+        "brich ab", "brich bitte ab", "brich das ab")
 }
