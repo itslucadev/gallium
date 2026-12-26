@@ -154,6 +154,44 @@ struct LastingParts {
     }
 }
 
+/// Hearing that tells when the final text came.
+struct WatchedHearing: ListeningControl {
+    final class Moment: Sendable {
+        private let value = Mutex<ContinuousClock.Instant?>(nil)
+        func withLock<T>(_ body: (inout sending ContinuousClock.Instant?) -> sending T) -> sending T {
+            value.withLock(body)
+        }
+    }
+
+    let hearing: LiveHearing
+    let lastFinal = Moment()
+
+    func start() -> AsyncThrowingStream<HearingEvent, any Error> {
+        let (stream, continuation) = AsyncThrowingStream<HearingEvent, any Error>.makeStream()
+        let task = Task { [lastFinal, hearing] in
+            do {
+                for try await event in hearing.start() {
+                    if case .utterance(let utterance) = event, utterance.isFinal { lastFinal.withLock { $0 = .now } }
+                    continuation.yield(event)
+                }
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return stream
+    }
+    func stop() async { await hearing.stop() }
+    func snapshots() -> AsyncStream<ListeningSnapshot> { hearing.snapshots() }
+    func levels() -> AsyncStream<Float> { hearing.levels() }
+    func setMode(_ mode: ListeningMode) async { await hearing.setMode(mode) }
+    func setMicrophone(isOff: Bool) async { await hearing.setMicrophone(isOff: isOff) }
+    func talk(_ isDown: Bool) async { await hearing.talk(isDown) }
+    func ownVoice(isAudible: Bool) async { await hearing.ownVoice(isAudible: isAudible) }
+    func listenDuringCall() async { await hearing.listenDuringCall() }
+}
+
 /// The voice of one speaker, never saved.
 private struct OnePrint: VoiceprintStore {
     let print: Voiceprint?
@@ -172,12 +210,7 @@ struct World {
     let hearing: LiveHearing
     let session: LiveSession
     let sentence: SpokenSentence
-    private let watch = Watch()
-
-    /// When something was heard for the first time.
-    final class Watch: Sendable {
-        let final = Mutex<(text: String, at: ContinuousClock.Instant)?>(nil)
-    }
+    private let ears: WatchedHearing
 
     init(_ item: Case, _ parts: LastingParts) throws {
         self.item = item
@@ -186,6 +219,7 @@ struct World {
         hearing = LiveHearing(
             mode: .always, audio: microphone, models: parts.hearing,
             voiceprints: OnePrint(print: parts.prints[item.voice]), rules: HearingRules())
+        ears = WatchedHearing(hearing: hearing)
         let key = parts.decisionKey
         let decider = JevDecisionModel(
             key: { key },
@@ -195,7 +229,7 @@ struct World {
         let (voiceKey, choice, models) = (parts.voiceKey, parts.choice, parts.models)
         session = LiveSession(
             SessionParts(
-                hearing: hearing, decider: decider, pilot: mac.pilot(contact, judge: LiveTaskPilot.judge(decider)),
+                hearing: ears, decider: decider, pilot: mac.pilot(contact, judge: LiveTaskPilot.judge(decider)),
                 voice: LiveVoice(
                     key: { voiceKey }, choice: { .preselected }, report: { _ in }, output: speaker,
                     elevenLabs: ElevenLabsSpeech(), transport: HTTPTransport()),
@@ -216,7 +250,7 @@ struct World {
             try await wait(.seconds(30)) { seen.withLock { $0.last?.snapshot.state == .idle && $0.count > 6 } }
         }
         // As long as an app is usually open before somebody speaks to it.
-        try await Task.sleep(for: .seconds(4))
+        try await Task.sleep(for: .seconds(1))
         let warmEntries = seen.withLock { $0.last?.snapshot.entries.count ?? 0 }
         microphone.speak(sentence)
         try await wait(.seconds(20)) { microphone.ended != nil }
@@ -227,7 +261,7 @@ struct World {
             try await Task.sleep(for: .milliseconds(100))
             guard let last = seen.withLock({ $0.last }) else { continue }
             if let first = item.group == .question ? speaker.firstSound : nil, .now - first > .milliseconds(300) { break }
-            guard .now - end > .seconds(2.5), .now - last.at > .seconds(1.5) else { continue }
+            guard .now - end > .seconds(2), .now - last.at > .seconds(0.8) else { continue }
             if [.idle, .done, .error].contains(last.snapshot.state) { break }
             // A question to the user: nobody will answer.
             if last.snapshot.confirmation != nil || last.snapshot.question != nil { break }
@@ -240,7 +274,7 @@ struct World {
         func after(_ time: ContinuousClock.Instant?) -> Double? { time.map { ($0 - end) / .milliseconds(1) } }
         var run = GalliumSpeed.Run(group: item.group.rawValue, text: item.text)
         let deeds = mac.deeds.filter { $0.at > began }
-        run.finalText = after(all.last { $0.snapshot.state == .listening }?.at)
+        run.finalText = after(ears.lastFinal.withLock { $0 })
         run.firstSign = after(
             all.first { [.thinking, .working, .speaking].contains($0.snapshot.state) || $0.snapshot.step != nil }?.at)
         run.firstDeed = after(deeds.first?.at)

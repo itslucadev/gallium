@@ -39,9 +39,10 @@ final class PretendedMac: Sendable {
         mac.change { state in
             state.apps[0].name = "Mail"
             state.installed = Self.apps.map { InstalledApp($0.key, $0.value) }
+            state.defaultBrowser = RunningApp(process: 90, bundleIdentifier: "com.apple.Safari", name: "Safari")
             state.onPress = { [weak self] mac, ref in
                 self?.note(Self.deed(ref))
-                mac.change { $0.shade = $0.shade &- 20 }
+                Self.react(mac, to: ref)
             }
             state.onEvent = { [weak self] mac, event in
                 switch event {
@@ -55,6 +56,22 @@ final class PretendedMac: Sendable {
                 case .click, .movePointer: break
                 }
             }
+        }
+    }
+
+    /// What the window shows after a click, so that everybody can see that it worked.
+    private static func react(_ mac: FakeMac, to ref: NodeRef) {
+        mac.change { $0.shade = $0.shade &- 20 }
+        let robin = NodeRef(base: mails[0])
+        switch ref.base as? String {
+        case "Archivieren":
+            mac.change { $0.nodes["window"]?.children.removeAll { $0 == robin } }
+            mac.update("window") { $0.title = "Angebot für die Küche" }
+            mac.update("line1") { $0.value = "1 Mail archiviert" }
+        case "Reload": mac.update("line1") { $0.value = "Gerade neu geladen" }
+        case "Als gelesen markieren": mac.update("line1") { $0.value = "Als gelesen markiert" }
+        case let name?: mac.update("line1") { $0.value = "\(name) ist offen" }
+        case nil: break
         }
     }
 
@@ -124,22 +141,23 @@ private struct WatchedApps: AppControlling {
         note(.open(app.names[0]))
         try await Task.sleep(for: .milliseconds(60))
         try await mac.open(app)
-        let process = mac[\.front]
-        mac.change { state in
-            guard state.nodes[FakeMac.root(process)] == nil else { return }
-            let window = NodeRef(base: "window\(process)")
-            state.nodes[FakeMac.root(process)] = AXNode(role: "AXApplication", focusedWindow: window)
-            state.nodes[window] = AXNode(
-                role: "AXWindow", title: app.names[0], frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
-            state.shade = state.shade &- 20
-        }
+        showWindow(of: mac[\.front], title: app.names[0])
     }
-    func open(_ url: URL) async throws {
+    func open(_ url: URL, in browser: RunningApp?) async throws -> RunningApp {
         note(.website(url.host() ?? ""))
-        try await mac.open(url)
+        let shown = try await mac.open(url, in: browser)
+        showWindow(of: shown.process, title: url.host() ?? "")
+        return shown
+    }
+    func bringToFront(_ app: RunningApp) async { await mac.bringToFront(app) }
+    private func showWindow(of process: pid_t, title: String) {
         mac.change { state in
             state.shade = state.shade &- 20
-            state.nodes["window"]?.title = url.host() ?? ""
+            let window = state.nodes[FakeMac.root(process)]?.focusedWindow ?? NodeRef(base: "window\(process)")
+            state.nodes[FakeMac.root(process)] = AXNode(role: "AXApplication", focusedWindow: window)
+            var node = state.nodes[window] ?? AXNode(role: "AXWindow", frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
+            node.title = title
+            state.nodes[window] = node
         }
     }
     func isRunning(_ app: InstalledApp) async -> Bool { await mac.isRunning(app) }
