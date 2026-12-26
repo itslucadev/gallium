@@ -564,7 +564,7 @@ import Testing
         #expect(await world.run(2).lastMessage.contains("The user stopped the request \"write a mail to Anna\""))
     }
 
-    @Test(arguments: ["stop", "Stopp!", "Hör auf.", "abbrechen", "Cancel"])
+    @Test(arguments: ["stop", "Stopp!", "Hör auf.", "abbrechen", "Cancel", "Stopp bitte."])
     func aTypedStopStopsTheTask(word: String) async {
         let world = await World()
         let run = await world.startTask()

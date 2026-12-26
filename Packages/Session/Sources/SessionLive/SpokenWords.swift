@@ -106,6 +106,8 @@ enum SpokenWords {
         "versuch es noch mal", "versuch es nochmal", "versuch es noch einmal", "probier es noch mal",
         "probier es nochmal", "probier es noch einmal", "mach es noch mal", "mach es nochmal", "mach es noch einmal")
     private static let stop = set(
-        "stop", "stop it", "stop that", "please stop", "cancel", "cancel that", "halt",
-        "stopp", "stopp das", "hör auf", "aufhören", "abbrechen", "brich ab", "brich das ab")
+        "stop", "stop it", "stop that", "stop now", "please stop", "stop please", "cancel", "cancel that", "halt",
+        "stopp", "stopp das", "stopp jetzt", "stopp bitte", "bitte stopp", "stop bitte", "bitte stop", "hör auf",
+        "hör bitte auf", "hör auf bitte", "bitte hör auf", "aufhören", "bitte aufhören", "abbrechen", "bitte abbrechen",
+        "brich ab", "brich bitte ab", "brich das ab")
 }
