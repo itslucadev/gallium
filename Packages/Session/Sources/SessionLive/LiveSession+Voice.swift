@@ -52,7 +52,8 @@ extension LiveSession {
     /// Silent at once. What was not spoken yet stays readable as text.
     func silence() {
         guard output.isBusy else { return releaseVoice() }
-        output.heldSince = nil
+        // While somebody speaks, whatever is said next waits as well.
+        if ears.speech == nil { output.heldSince = nil }
         let segments = output.segments
         output.segments = []
         for segment in segments {
@@ -143,12 +144,18 @@ extension LiveSession {
         parts.voice.hold(true)
     }
 
-    /// It was nothing. After a long time nobody remembers what the answer was about, so it stays text.
+    /// Nobody speaks any more. After a long time nobody remembers what the answer was about, so it stays text.
     func releaseVoice() {
-        guard let since = output.heldSince else { return }
+        guard ears.speech == nil, let since = output.heldSince else { return }
         if clock.now() - since > rules.voiceWaits, output.isBusy { return interruptVoice() }
         output.heldSince = nil
-        parts.voice.hold(false)
+        guard !output.isBusy else { return parts.voice.hold(false) }
+        // What was just silenced must not be heard for another moment.
+        let previous = output.last
+        output.last = Task { [voice = parts.voice] in
+            await previous?.value
+            if output.heldSince == nil { voice.hold(false) }
+        }
     }
 
     /// The user spoke over the answer or dictates: silent at once, and the main model learns how far it got.

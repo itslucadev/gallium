@@ -181,9 +181,9 @@ public actor LiveSession: SessionController {
         machine.handle(isRunning ? .paused(.call) : .resumed(.call))
         if isRunning {
             pauses.insert(.call)
-            forgetSpeech()
-            // The others in the call must not hear Gallium either.
+            // The others in the call must not hear Gallium either. First, or the voice would go on for a moment.
             silence()
+            forgetSpeech()
         } else {
             pauses.remove(.call)
         }

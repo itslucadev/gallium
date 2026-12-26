@@ -124,6 +124,54 @@ private func world(_ route: @escaping @Sendable (String) -> Decision.Route) asyn
         #expect(world.now.state == .idle)
     }
 
+    @Test func aWebsiteNobodyWantedGoesToTheBackToo() async {
+        let (world, speaker) = await world(Self.routes)
+        world.pilot.onCall { ToolResult(.done, screen: $0 == wikipedia ? safari : mail) }
+        await speaker.pauses("and go to Wikipedia")
+        await until("opened") { world.pilot.actions.count == 1 }
+        world.hearing.send(.speechDiscarded)
+        await until("went back") { world.pilot.actions.map(\.call) == [wikipedia, .openApp("com.apple.mail")] }
+    }
+
+    @Test func aStepOnItsWayIsUndoneWhenItIsThere() async {
+        let (world, speaker) = await world(Self.routes)
+        let gate = AsyncStream<Void>.makeStream()
+        world.pilot.onCall { call in
+            // Not to be cancelled, like an app that is opening already.
+            if call == openSafari { await Task { for await _ in gate.stream { break } }.value }
+            return ToolResult(.done, screen: call == openSafari ? safari : mail)
+        }
+        await speaker.says("open Safari and")
+        await until("begun") { world.pilot.actions.count == 1 }
+        world.hearing.send(.speechDiscarded)
+        await world.settle()
+        #expect(world.pilot.actions.count == 1)
+        gate.continuation.yield()
+        await until("went back") { world.pilot.actions.map(\.call) == [openSafari, .openApp("com.apple.mail")] }
+    }
+
+    /// The older sentence would replace the newer request.
+    @Test func nothingGoesAheadWhileAnOlderSentenceIsJudged() async {
+        let (world, speaker) = await world { _ in .mainModel }
+        let gate = AsyncStream<Void>.makeStream()
+        world.decider.answer { request in
+            if request.text == "Write to Anna" { for await _ in gate.stream { break } }
+            return Decision(.mainModel, source: .model)
+        }
+        await speaker.ends("Write to Anna")
+        let next = Speaker(world: world)
+        next.begins()
+        await next.pauses("Write to Tom")
+        await world.settle()
+        #expect(world.pilot.runs.isEmpty)
+        gate.continuation.yield()
+        let old = await world.run(1)
+        #expect(old.lastMessage.hasSuffix("Write to Anna"))
+        await next.ends("Write to Tom")
+        let new = await world.run(2)
+        #expect(new.lastMessage.hasSuffix("Write to Tom") && old.isCancelled && !new.isCancelled)
+    }
+
     @Test(arguments: [Decision.Route.ignore, .chat, .mainModel, .askFirst(openSafari)])
     func onlyWhatIsMeantAndHarmlessIsDoneEarly(route: Decision.Route) async {
         let (world, speaker) = await world { _ in route }

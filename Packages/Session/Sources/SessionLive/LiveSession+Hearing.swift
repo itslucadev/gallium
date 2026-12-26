@@ -48,6 +48,8 @@ struct HearingState {
     var keyInterruptedVoice = false
     /// Speech is judged one after the other.
     var judging: Task<Void, Never>?
+    /// How many sentences are still being judged. Until then nothing newer goes ahead, or the older one would replace it.
+    var unjudged = 0
     /// What was done about words before the speech was over.
     var ahead: Ahead?
     /// Changes when speech that is still being judged must not start anything any more.
@@ -173,7 +175,8 @@ extension LiveSession {
             interruptedVoice: output.isBusy || (ears.talkKeyIsDown && ears.keyInterruptedVoice),
             beganInPause: canAnswer && pauses.contains(.takeover), isHotkey: isHeld)
         ears.keyInterruptedVoice = false
-        if isHeld { interruptVoice() } else { holdVoice() }
+        if isHeld { interruptVoice() }
+        holdVoice()
         heard = nil
         machine.handle(isHeld ? .heldSpeechStarted : .speechStarted)
         prepareToDecide()
@@ -202,8 +205,16 @@ extension LiveSession {
         // The user speaks, not somebody else or the Mac: the answer is over, whoever they talk to.
         let isMeant = !inquiries.isEmpty || SpokenWords.areMoreThanListening(utterance.text)
         if !isEcho, speech.trust == .trusted, isMeant, !utterance.text.isBlank { interruptVoice() }
-        if !isEcho, SpokenWords.isStop(utterance.text) {
-            speech.stopWords = SpokenWords.count(utterance.text)
+        if isEcho {
+            SessionLog.echo(isFinal: utterance.isFinal, voice: utterance.voice)
+        } else {
+            // With more words it was the beginning of something else: "Wait for the download".
+            let count = SpokenWords.count(utterance.text)
+            if SpokenWords.isStop(utterance.text) {
+                speech.stopWords = count
+            } else if count > speech.stopWords {
+                speech.stopWords = 0
+            }
             ears.speech?.stopWords = speech.stopWords
         }
         guard utterance.isFinal else {
@@ -274,9 +285,11 @@ extension LiveSession {
         let epoch = ears.epoch
         let ahead = ears.ahead ?? Ahead(utterance.id)
         ears.ahead = nil
+        ears.unjudged += 1
         ears.judging = Task {
             await previous?.value
             await judge(text, utterance.language, speech, ahead, epoch)
+            if ears.epoch == epoch { ears.unjudged -= 1 }
         }
     }
 
@@ -312,7 +325,8 @@ extension LiveSession {
 
     /// Gallium's own voice is never the enrolled one, so there a few misheard words do not make it a person.
     private func isEcho(_ text: String, _ voice: VoiceMatch) -> Bool {
-        if voice == .confirmed, SpokenWords.isStop(text) || SpokenWords.isQuiet(text) { return false }
+        // Ending something by mistake is harmless, not being able to end it is not.
+        if SpokenWords.isStop(text) || SpokenWords.isQuiet(text) { return false }
         return SpokenWords.isEcho(text, of: output.script)
             || (voice == .rejected && SpokenWords.isNearlyEcho(text, of: output.script))
     }
@@ -393,6 +407,7 @@ extension LiveSession {
         } else {
             noteVoice(of: speech)
             interruptVoice()
+            releaseVoice()
             language = spokenIn ?? Phrases.language(of: text, otherwise: language)
             begin(Request(text: text, origin: origin, trust: speech.trust, language: language), decided, steps: steps)
         }
@@ -404,6 +419,7 @@ extension LiveSession {
         ears.epoch += 1
         ears.judging?.cancel()
         ears.judging = nil
+        ears.unjudged = 0
     }
 }
 

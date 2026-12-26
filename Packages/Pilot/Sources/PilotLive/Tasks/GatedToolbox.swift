@@ -579,7 +579,14 @@ final class GatedToolbox: Sendable {
             last = now
             if isResting, hasReacted || .now - start >= limits.effect { break }
         }
-        let after = try await reader.addPicture(to: last)
+        var after = last
+        do {
+            after = try await reader.addPicture(to: last)
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            // It is done, with or without a picture. Called a failure, it would be done twice.
+        }
         recent.withLock { [began] in $0 = (after, began) }
         return (after, !after.looksLike(before))
     }

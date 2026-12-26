@@ -22,7 +22,7 @@ selected=(${@:-$all})
 failed=0
 
 paths=(Packages/${^selected}/Package.swift Packages/${^selected}/Sources Packages/${^selected}/Tests)
-(( $# )) || paths+=(App UITests)
+(( $# )) || paths+=(App UITests Packages/Speed/Package.swift Packages/Speed/Sources)
 xcrun swift-format lint --strict --parallel --recursive $paths && print "passed format" || failed=1
 
 print -l $selected | xargs -n 1 -P ${JOBS:-2} $PWD/scripts/check --one || failed=1

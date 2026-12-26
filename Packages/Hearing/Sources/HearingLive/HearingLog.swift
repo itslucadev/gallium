@@ -28,6 +28,15 @@ enum HearingLog {
             """)
     }
 
+    /// Its words count only at the end of speech.
+    static func withheld(voice: VoiceMatch, overOwnVoice: Bool) {
+        logger.notice(
+            """
+            words held back until the end, the Mac may be audible: voice \(voice.rawValue, privacy: .public), \
+            own voice \(overOwnVoice, privacy: .public)
+            """)
+    }
+
     static func lost(_ loss: Loss, voice: VoiceMatch, seconds: Double, overOwnVoice: Bool) {
         logger.notice(
             """

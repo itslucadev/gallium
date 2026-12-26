@@ -207,16 +207,22 @@ struct SmallModel {
             + (text.isEmpty ? "" : "<|im_end|>\n<|im_start|>assistant\n<think></think>\n")
         struct Body: Encodable {
             let prompt: String
-            let n_predict: Int
+            let length: Int
             let temperature = 0
-            let cache_prompt = true
+            let isCached = true
+
+            enum CodingKeys: String, CodingKey {
+                case prompt, temperature
+                case length = "n_predict"
+                case isCached = "cache_prompt"
+            }
         }
         struct Answer: Decodable { let content: String }
         guard let url = URL(string: "http://127.0.0.1:8091/completion") else { return "" }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(Body(prompt: prompt, n_predict: text.isEmpty ? 0 : 40))
+        request.httpBody = try JSONEncoder().encode(Body(prompt: prompt, length: text.isEmpty ? 0 : 40))
         let (data, _) = try await session.data(for: request)
         return try JSONDecoder().decode(Answer.self, from: data).content.trimmingCharacters(in: .whitespacesAndNewlines)
     }

@@ -215,6 +215,15 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(mac[\.openedURLs].count == 1)
     }
 
+    /// Called a failure, it would be opened again.
+    @Test func whatIsDoneCountsWithoutAPictureToo() async {
+        let mac = FakeMac()
+        mac.change { $0.mayCapture = false }
+        let result = await LiveTaskPilot(mac).tools.run(.openURL(URL(string: "https://a.com")!))
+        #expect(result.outcome == .done && result.screen != nil && result.screen?.image == nil)
+        #expect(mac[\.openedURLs].count == 1)
+    }
+
     @Test func missingPermissionsAreNamed() async throws {
         let mac = FakeMac()
         mac.change { $0.canWatch = false }

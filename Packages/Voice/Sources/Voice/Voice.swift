@@ -25,5 +25,4 @@ public protocol SpeechOutput: Sendable {
 
 extension SpeechOutput {
     public func prepare(language: Locale.Language?) async {}
-    public func hold(_ isHeld: Bool) {}
 }

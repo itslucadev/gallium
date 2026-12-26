@@ -1,11 +1,13 @@
 import Foundation
 import Synchronization
 
-/// Voice for tests: silent, and "speaks" every piece of text as it arrives.
+/// Voice for tests: silent, and "speaks" every piece of text as it arrives, also while it is held.
 public final class FakeSpeechOutput: SpeechOutput {
     private let running = Mutex<Task<Void, Never>?>(nil)
 
     public init() {}
+
+    public func hold(_ isHeld: Bool) {}
 
     public func speak(
         _ text: AsyncStream<String>, language: Locale.Language?

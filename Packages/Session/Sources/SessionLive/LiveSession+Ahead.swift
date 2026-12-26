@@ -5,12 +5,12 @@ import Hearing
 import Pilot
 import Session
 
-/// What happens while somebody is still speaking, see ADR 0010.
+/// What happens while somebody is still speaking, see ADR 0009.
 ///
 /// Two things. *First steps* are harmless and easy to undo, and are done as soon as their words are said: "Open Safari"
 /// in "Open Safari and look for flights". And in every short pause the request so far *begins on trial*: it looks,
 /// judges and thinks, but whatever it would do or say waits for the end of the sentence. If the words stay the same, it
-/// simply goes on. If not, it vanishes without a trace.
+/// simply goes on. If not, it vanishes without a trace. Only Gallium's own pointer may already fly to its target.
 ///
 /// Belongs to one utterance and is used by the session only.
 final class Ahead {
@@ -32,6 +32,9 @@ final class Ahead {
     var isOver = false
     /// The user stopped everything in the middle of the sentence.
     var isStopped = false
+    /// Nobody wanted it. A step that was on its way then is undone when it is there.
+    var isAbandoned = false
+    var isStepping = false
     /// Texts are looked at one after the other.
     var work: Task<Void, Never>?
     /// The last judgement about a whole text; the same text is not judged twice.
@@ -111,7 +114,7 @@ extension LiveSession {
     }
 
     private func mayGoAhead(_ speech: Speech, _ utterance: Utterance) -> Bool {
-        run == nil && inquiries.isEmpty && pauses.isEmpty && !isListeningPaused
+        run == nil && ears.unjudged == 0 && inquiries.isEmpty && pauses.isEmpty && !isListeningPaused
             && !mayBeEcho(speech, began: utterance.began) && !SpokenWords.isFixed(utterance.text)
     }
 
@@ -158,10 +161,16 @@ extension LiveSession {
             guard current(ahead, utterance, epoch) != nil else { return }
             let start = clock.now()
             isLookFresh = false
+            ahead.isStepping = true
             let result = await parts.pilot.tools(
                 .standard, for: step.text, trust: speech.trust, clearance: .harmlessOnly
             ).run(step.call)
+            ahead.isStepping = false
             measure(SessionTiming(step: .firstStep, elapsed: clock.now() - start))
+            // Also if it was cut short: the app may be in front already.
+            if ahead.isAbandoned {
+                return undoFirstSteps(ahead.steps + [Ahead.Step(call: step.call, result: result, before: before)])
+            }
             guard result.outcome == .done else {
                 ahead.isOver = true
                 return
@@ -193,8 +202,14 @@ extension LiveSession {
     /// Nobody wanted the first steps after all: "Open Safari ... not". A page stays open in its tab, the app that was
     /// in front comes back.
     func undoFirstSteps(_ steps: [Ahead.Step]) {
-        guard let first = steps.first(where: { if case .openApp = $0.call { true } else { false } }),
-            let before = first.before?.frontApp, first.call != .openApp(before)
+        let first = steps.first {
+            switch $0.call {
+            case .openApp, .openURL: true
+            default: false
+            }
+        }
+        guard let first, let before = first.before?.frontApp, first.call != .openApp(before),
+            steps.last?.result.screen?.frontApp != before
         else { return }
         isLookFresh = false
         let tools = parts.pilot.tools(.standard, for: "", trust: .untrusted, clearance: .harmlessOnly)
@@ -266,6 +281,7 @@ extension LiveSession {
         }
         trialEnds?.cancel()
         ears.ahead = nil
+        releaseVoice()
         noteVoice(of: speech)
         language = run.request.language
         accept(run.request)
@@ -303,8 +319,9 @@ extension LiveSession {
         guard let ahead = ears.ahead else { return }
         withdrawTrial()
         ears.ahead = nil
+        ahead.isAbandoned = true
         ahead.work?.cancel()
-        undoFirstSteps(ahead.steps)
+        if !ahead.isStepping { undoFirstSteps(ahead.steps) }
     }
 
     // MARK: Getting ready

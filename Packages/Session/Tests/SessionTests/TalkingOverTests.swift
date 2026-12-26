@@ -133,6 +133,57 @@ import Testing
         #expect(world.pilot.runs.count == (text == "Statement." ? 1 : 2))
     }
 
+    /// The first words end the answer. What the task says next must not begin over the rest of the sentence.
+    @Test(arguments: [true, false]) func nothingIsSpokenOverWhoStillSpeaks(isHeld: Bool) async {
+        let (world, run, _) = await speaking()
+        let id = UUID()
+        if isHeld { await world.session.send(.talk(true)) }
+        world.hearing.send(.speechStarted)
+        await utter(world, "No that", id: id)
+        await until { world.voice.stops == 1 }
+        run.send(.text("It conducts."))
+        await world.settle()
+        #expect(world.voice.isHeld)
+        await utter(world, "No that is wrong", id: id, isFinal: true)
+        _ = await world.run(2)
+        await until("may speak again") { !world.voice.isHeld }
+    }
+
+    @Test func aRequestThatBeganInAPauseMaySpeak() async {
+        let world = await World(voiceOff: false)
+        world.decider.answer(.chat)
+        let id = UUID()
+        world.hearing.send(.speechStarted)
+        await utter(world, "tell me about copper", id: id, isPause: true)
+        _ = await world.run(1)
+        #expect(world.voice.isHeld)
+        await utter(world, "tell me about copper", id: id, isFinal: true)
+        await until("may speak") { !world.voice.isHeld }
+    }
+
+    @Test func aStopIsNoEchoAlsoIfGalliumSaidTheWord() async {
+        let world = await World(voiceOff: false)
+        let run = await world.startTask()
+        run.send(.text("Say stop to end it. "))
+        await world.spoken(1).send(.started)
+        await world.shows(.speaking)
+        world.hearing.send(.speechStarted)
+        await utter(world, "Stop", isPause: true, voice: .tooShort)
+        await until { run.isCancelled }
+    }
+
+    @Test func wordsThatOnlyBeganLikeAStopEndNothing() async {
+        let world = await World()
+        let run = await world.startTask()
+        let id = UUID()
+        world.hearing.send(.speechStarted)
+        await utter(world, "Wait", id: id)
+        await utter(world, "Wait for the download", id: id)
+        world.hearing.send(.speechDiscarded)
+        await world.settle()
+        #expect(!run.isCancelled)
+    }
+
     @Test func aStopThatIsLostInTheEndStillCounts() async {
         let world = await World()
         let run = await world.startTask()

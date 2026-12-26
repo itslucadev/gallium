@@ -39,6 +39,8 @@ final class Speech {
     var pauseText: String?
     var isPauseRecognized = false
     var isAnnounced = false
+    /// The log knows that nothing about it is told before its end.
+    var isWithheld = false
     var isAnnouncedLater = false
     /// Probably the sound of the Mac. Looked at once more at the end.
     var isSilenced = false
@@ -322,7 +324,11 @@ extension LiveHearing {
             // The voice says who it was, not whether it counts. It decides only about what the Mac may have played.
             let isPerson = speech.needsProof ? voice == .confirmed : !speech.mayBeMac || voice != .rejected
             // Something may be done about what is not final yet, so there nothing the Mac may have played gets through.
-            if !isFinal, isPerson, speech.mayBeMac, voice != .confirmed { return }
+            if !isFinal, isPerson, speech.mayBeMac, voice != .confirmed {
+                if !speech.isWithheld { HearingLog.withheld(voice: voice, overOwnVoice: isOwnVoiceAudible) }
+                speech.isWithheld = true
+                return
+            }
             if isFinal { publish(SpeechSummary(began: began, ended: ended, voice: voice)) }
             func log(_ loss: HearingLog.Loss) {
                 HearingLog.lost(
