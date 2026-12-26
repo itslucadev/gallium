@@ -69,7 +69,7 @@ enum RiskWords {
         var whole = ""
         return sentences.contains { sentence in
             // "You agree to the Acme Inc. Terms" and "to Yahoo! Terms" are one sentence.
-            whole = isCutOff(whole, before: sentence) ? whole + " " + sentence : sentence
+            whole = whole.utf8.count < 1000 && isCutOff(whole, before: sentence) ? whole + " " + sentence : sentence
             return [sentence, whole].contains { FoldedText.readings(of: $0).contains { agreesToTerms($0.words) } }
         }
     }

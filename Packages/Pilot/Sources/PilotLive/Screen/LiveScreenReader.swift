@@ -150,7 +150,9 @@ actor LiveScreenReader: ScreenReader {
             else { return }
             // The label of a box is often a text inside it.
             let facts = elements.facts(of: node, ref: ref, in: top, owner: owner)
-            state.hasTermsNearby = facts.texts.contains(where: RiskWords.agreesToTerms)
+            // The facts are shortened and without line breaks, so the texts themselves count too.
+            state.hasTermsNearby = ([node.title, node.details, node.value] + facts.texts)
+                .contains(where: RiskWords.agreesToTerms)
         }
 
         /// Looks for prices and terms in a row out of view. Long lists of apps are no reason to ask, long web pages may
