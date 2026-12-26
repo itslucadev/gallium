@@ -108,3 +108,51 @@ private final class Sentence: Sendable {
         #expect(mac[\.pressed] == ["b"])
     }
 }
+
+/// Reading a large window takes a second, so nothing is read twice without a reason.
+@Suite struct ReadingTests {
+    @Test func theJudgeAnswersWhileTheScreenIsRead() async {
+        let views = Mutex<[ScreenView]>([])
+        let mac = FakeMac().add("b", AXNode(role: "AXButton", title: "Archive"))
+        let tools = LiveTaskPilot(
+            mac,
+            judge: { _, view in
+                views.withLock { $0.append(view) }
+                return nil
+            }
+        ).tools(.standard, trust: .trusted)
+        _ = await tools.run(.look)
+        #expect(await tools.run(.click(.element("e1"), .single)).outcome == .done)
+        #expect(views.withLock { $0.count } == 1)
+        #expect(mac[\.pressed] == ["b"])
+    }
+
+    @Test func aScreenThatChangedIsJudgedAgain() async {
+        let labels = Mutex<[String]>([])
+        let mac = FakeMac().add("b", AXNode(role: "AXButton", title: "Archive"))
+            .add("t", AXNode(role: "AXStaticText", value: "One mail"))
+        let tools = LiveTaskPilot(
+            mac,
+            judge: { _, view in
+                labels.withLock { $0.append(view.elements.map(\.label).joined(separator: ", ")) }
+                return view.elements.contains { $0.label == "All mails" } ? .delete : nil
+            }
+        ).tools(.standard, trust: .trusted)
+        _ = await tools.run(.look)
+        mac.update("t") { $0.value = "All mails" }
+        // Nobody agrees, so it must not happen.
+        #expect(await tools.run(.click(.element("e1"), .single)).outcome == .refused)
+        #expect(labels.withLock { $0.last }?.contains("All mails") == true)
+        #expect(mac[\.pressed].isEmpty)
+    }
+
+    @Test func openingAnAppReadsNothingBefore() async {
+        let mac = FakeMac()
+        for number in 0..<200 { mac.add(NodeRef(base: "t\(number)"), AXNode(role: "AXStaticText", value: "Text")) }
+        mac.change { $0.installed = [InstalledApp("Notes", "com.apple.Notes")] }
+        let atOpening = Mutex(0)
+        mac.change { state in state.onOpen = { mac in atOpening.withLock { $0 = mac[\.reads] } } }
+        _ = await LiveTaskPilot(mac).tools(.standard, trust: .trusted).run(.openApp("Notes"))
+        #expect(atOpening.withLock { $0 } < 5)
+    }
+}

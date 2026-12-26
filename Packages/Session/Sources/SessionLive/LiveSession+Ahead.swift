@@ -209,7 +209,9 @@ extension LiveSession {
         guard let speech = current(ahead, utterance, epoch), heard == utterance.text,
             !ahead.isAllDone(utterance.text)
         else { return }
-        let decided = await decide(utterance.text, speech, ahead)
+        let judging = judgement(of: utterance.text, speech, ahead)
+        lookAgainIfQuick()
+        let decided = await judging.value
         guard current(ahead, utterance, epoch) != nil, heard == utterance.text, ahead.trial == nil,
             decided.decision.isJudged, speech.isHotkey || decided.decision.route != .ignore
         else { return }
@@ -227,18 +229,32 @@ extension LiveSession {
         publish()
     }
 
+    /// The main model gets the screen with the request, so it is read while the request is judged. In a large window
+    /// that takes longer than the judgement and would only be in the way.
+    private func lookAgainIfQuick() {
+        guard let times = lookTimes, let took = times.took, took < rules.quickLook,
+            clock.now() - times.began > rules.oldLook
+        else { return }
+        startLook()
+    }
+
     /// The judgement about a whole text. The words of a pause are often the final ones, and are not judged twice.
     func decide(_ text: String, _ speech: Speech, _ ahead: Ahead) async -> Decided {
+        await judgement(of: text, speech, ahead).value
+    }
+
+    private func judgement(of text: String, _ speech: Speech, _ ahead: Ahead) -> Task<Decided, Never> {
         let origin: RequestOrigin = speech.isHotkey ? .hotkey : .speech
-        if let known = ahead.decided, known.text == text, known.origin == origin { return await known.task.value }
+        if let known = ahead.decided, known.text == text, known.origin == origin { return known.task }
+        let look = run == nil ? isLookFresh ? lastLook : startLook() : nil
         let task = Task {
-            let screen = run == nil ? await (isLookFresh ? lastLook?.value : look()) : nil
+            let screen = await look?.value
             let decided = await decide(text, origin: origin, screen: screen)
             take(decided.decision)
             return decided
         }
         ahead.decided = (text, origin, task)
-        return await task.value
+        return task
     }
 
     /// The sentence is over. If the request on trial is the right one, it goes on.

@@ -32,6 +32,9 @@ final class GatedToolbox: Sendable {
         var poll = Duration.milliseconds(120)
         /// How long an action may take to show an effect.
         var effect = Duration.milliseconds(900)
+        /// How old the first screen of a request may be. It was read while the user finished the sentence, and every
+        /// action looks again before it does anything.
+        var recentLook = Duration.milliseconds(1500)
         var settling = Duration.milliseconds(2500)
         var loginPoll = Duration.seconds(1)
     }
@@ -49,6 +52,8 @@ final class GatedToolbox: Sendable {
     /// Gallium's own bundle identifier. Its windows are off limits, above all the one that asks for a yes.
     private let ownApp: String?
     private let turnstile = Turnstile()
+    /// The last look, until something is done.
+    private let recent = Mutex<(state: ScreenState, at: ContinuousClock.Instant)?>(nil)
     /// What was typed lately, per process.
     private let typed = Mutex<[pid_t: String]>([:])
 
@@ -66,6 +71,18 @@ final class GatedToolbox: Sendable {
         self.mode = mode
         self.ownApp = ownApp
         self.limits = limits
+    }
+
+    /// The screen as it was a moment ago, or a new look. For the first message of a request.
+    func firstLook(in run: Run) async -> Outcome {
+        await turnstile.enter()
+        let known = recent.withLock { $0 }
+        turnstile.leave()
+        if let known, .now - known.at < limits.recentLook, !run.isStopped {
+            run.visit(known.state)
+            return Outcome(effect: .none, text: "", screen: known.state)
+        }
+        return await perform(.look, in: run, shown: nil)
     }
 
     /// Runs one call. `shown` is the screen the call was decided on.
@@ -108,6 +125,10 @@ final class GatedToolbox: Sendable {
     }
 
     private func act(_ call: ToolCall, in run: Run, shown: ScreenState?) async throws -> Outcome {
+        recent.withLock { $0 = nil }
+        // The model has decided on this screen. If it still looks like that, so does the question.
+        let early = judgeEarly(call, in: run, shown: shown)
+        defer { early?.answer.cancel() }
         var (action, state) = try await prepare(call, in: run, shown: shown)
         if case .type(_, let target) = call, let line = gate.addressLine(action, in: state) {
             let typed = try await act(.type(line, into: target), in: run, shown: shown)
@@ -134,11 +155,16 @@ final class GatedToolbox: Sendable {
         if case .deny = verdict {} else if run.wasRefused(refusals) { return Self.refused }
         var hasWaited = false
         if mode != .full, case .allow = verdict, let judge, !gate.isHarmlessStep(action, in: state) {
-            hasWaited = true
             let view = state.view
+            let start = ContinuousClock.now
+            let known = early.flatMap { $0.view.shows(sameAs: view) ? $0.answer : nil }
             let answer: Confirmation.Kind?? = await run.wait(atMost: limits.judge) {
+                if let known { return await known.value }
                 do { return .some(try await judge(call, view)) } catch { return nil }
             }
+            // An answer that was there already took no time in which anything could change.
+            if .now - start > .milliseconds(5) { hasWaited = true }
+            PilotTiming.judge.took(since: start)
             try await run.checkpoint()
             // Closing loses nothing: the app asks itself.
             if let kind = answer ?? (isStrict ? .other : nil), isStrict || kind != .close {
@@ -213,15 +239,19 @@ final class GatedToolbox: Sendable {
 
         try requireNoClick(call, run)
         state.imprint = shown?.imprint
+        var start = ContinuousClock.now
         do {
             try await executor.perform(ApprovedCall(call), action, in: state, run: run)
         } catch let failure as ActionFailure where failure.isPartial {
             remember(action, state)
             throw failure
         }
+        PilotTiming.perform.took(since: start)
         remember(action, state)
         if let address = gate.writtenAddress(action, in: state) { run.opened(address, isAgreed: agreed != nil) }
+        start = .now
         let (after, isChanged) = try await settle(from: state, run: run)
+        PilotTiming.settle.took(since: start)
         switch call {
         case .openApp, .quitApp: return Outcome(effect: .changed, text: "Done.", screen: after)
         default: break
@@ -234,13 +264,32 @@ final class GatedToolbox: Sendable {
                 screen: after)
     }
 
+    /// Asks the judge while the screen is being read, which takes long in a large window.
+    private func judgeEarly(
+        _ call: ToolCall, in run: Run, shown: ScreenState?
+    ) -> (view: ScreenView, answer: Task<Confirmation.Kind??, Never>)? {
+        guard let judge, let shown, mode() != .full else { return nil }
+        // Everything else is harmless anyway or needs more than the last screen to tell.
+        guard case .click(.element(let id), _) = call, let target = shown.elements[id] else { return nil }
+        var action = Action(call)
+        action.target = target
+        guard gate.verdict(for: action, in: shown) == .allow, !gate.isHarmlessStep(action, in: shown),
+            !run.wasRefused(refusalKeys(action, in: shown))
+        else { return nil }
+        let view = shown.view
+        return (
+            view,
+            Task { do { return .some(try await judge(call, view)) } catch { return nil } }
+        )
+    }
+
     // MARK: Looking up
 
     /// `chosen` is the target the user has just agreed to.
     private func prepare(
         _ call: ToolCall, in run: Run, shown: ScreenState?, chosen: ElementFacts? = nil
     ) async throws -> (Action, ScreenState) {
-        var state = try await reader.observe(withImage: false)
+        var state = try await isSureWithoutReading(call) ? reader.glance() : reader.observe(withImage: false)
         // The menu closed when the user clicked on yes. Its item still exists and can be pressed.
         if case .click(.element(let id), .single) = call, let chosen, chosen.role == "AXMenuItem",
             state.elements[id] == nil, await reader.current(chosen)?.isSame(as: chosen) == true
@@ -277,6 +326,12 @@ final class GatedToolbox: Sendable {
         default: break
         }
         return (action, state)
+    }
+
+    /// Opening an app depends on nothing in the window in front, except in Finder, where leaving a name completes it.
+    private func isSureWithoutReading(_ call: ToolCall) async -> Bool {
+        guard case .openApp = call else { return false }
+        return await apps.frontmost().map { $0.bundleIdentifier?.lowercased() != KnownApps.finder } ?? false
     }
 
     /// The model decided on `shown`. If that spot or window means something else now, it must decide again.
@@ -346,7 +401,9 @@ final class GatedToolbox: Sendable {
     /// The screen that the next step is decided on.
     private func lookAgain(_ run: Run) async throws -> ScreenState {
         run.forgetClicks()
-        return try await reader.observe(withImage: true)
+        let state = try await reader.observe(withImage: true)
+        recent.withLock { $0 = (state, .now) }
+        return state
     }
 
     // MARK: Asking
@@ -505,16 +562,21 @@ final class GatedToolbox: Sendable {
     private func settle(from before: ScreenState, run: Run) async throws -> (ScreenState, isChanged: Bool) {
         let start = ContinuousClock.now
         var last = before
+        var next = start
         while .now - start < limits.settling {
-            try await Task.sleep(for: limits.poll)
+            // Reading a large window takes longer than the pause between two looks.
+            next = max(.now, next + limits.poll)
+            try await Task.sleep(until: next)
             try await run.checkpoint()
+            run.forgetClicks()
             let now = try await reader.observe(withImage: false)
             let isResting = now.looksLike(last)
             let hasReacted = !now.looksLike(before)
             last = now
             if isResting, hasReacted || .now - start >= limits.effect { break }
         }
-        let after = try await lookAgain(run)
+        let after = try await reader.addPicture(to: last)
+        recent.withLock { $0 = (after, .now) }
         return (after, !after.looksLike(before))
     }
 }

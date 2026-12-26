@@ -221,7 +221,11 @@ extension LiveSession {
             take(decided.decision)
         }
         // A look that began before the request must not change the controls under a direct action.
-        let newest = await lastLook?.value
+        var newest: ScreenView?
+        switch decided.decision.route {
+        case .act(.click), .askFirst(.click): newest = await lastLook?.value
+        default: break
+        }
         guard isCurrent(id), let run else { return }
         self.run?.screen = decided.screen
         time(.decided, run)
@@ -532,7 +536,11 @@ extension LiveSession {
         let previous = lastLook
         let look = Task { [clock, rules, parts] in
             _ = await previous?.value
-            return await clock.limit(rules.lookLimit) { await parts.pilot.tools.run(.look).screen }
+            let start = clock.now()
+            lookTimes = (start, nil)
+            let screen = await clock.limit(rules.lookLimit) { await parts.pilot.tools.run(.look).screen }
+            lookTimes = (start, clock.now() - start)
+            return screen
         }
         lastLook = look
         isLookFresh = true

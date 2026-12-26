@@ -175,6 +175,7 @@ final class Run: Sendable {
         let start = ContinuousClock.now
         let isGiven = await wait(atMost: .seconds(30)) { [clearance] in await clearance(need) } ?? false
         try await checkpoint()
+        if .now - start > .milliseconds(20) { PilotTiming.wait.took(since: start) }
         guard isGiven else { throw ActionFailure(text: "Not done: the user was still speaking.") }
         return .now - start > .milliseconds(20)
     }

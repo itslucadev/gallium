@@ -47,6 +47,7 @@ actor LiveScreenReader: ScreenReader {
         guard access.isTrusted else { throw Problem.permissionMissing(.accessibility) }
         if withImage, !capture.isPermitted { throw Problem.permissionMissing(.screenRecording) }
 
+        let start = ContinuousClock.now
         var state = ScreenState()
         state.app = await apps.frontmost()
         state.isSecureInputActive = access.isSecureInputActive
@@ -67,24 +68,10 @@ actor LiveScreenReader: ScreenReader {
             state.shortcuts = shortcuts(process: app.process, menuBar: node?.menuBar)
         }
 
-        var image: ScreenImage?
-        if withImage {
-            let picture: CapturedDisplay
-            do {
-                picture = try await capture.capture(around: windowFrame, hiding: KnownApps.secrets)
-            } catch let error as CancellationError {
-                throw error
-            } catch {
-                throw Problem.unexpected(
-                    detail: "screen capture: \((error as NSError).domain) \((error as NSError).code)")
-            }
-            let size = CGSize(width: picture.image.width, height: picture.image.height)
-            state.display = picture.frame
-            state.scale = size.width / max(picture.frame.width, 1)
-            state.imprint = Imprint(picture.image)
-            guard let data = try? picture.image.jpeg() else { throw Problem.unexpected(detail: "screenshot encoding") }
-            image = ScreenImage(data: data, format: .jpeg, size: size)
-        } else if let last {
+        PilotTiming.observe.took(since: start, count: found.count)
+
+        let image = withImage ? try await photograph(&state, around: windowFrame) : nil
+        if !withImage, let last {
             state.display = last.display
             state.scale = last.scale
         }
@@ -108,6 +95,50 @@ actor LiveScreenReader: ScreenReader {
             elements: list, image: image)
         last = state
         return state
+    }
+
+    /// Adds a picture to what was just read, without reading it all again.
+    func addPicture(to state: ScreenState) async throws -> ScreenState {
+        guard capture.isPermitted else { throw Problem.permissionMissing(.screenRecording) }
+        var state = state
+        let geometry = (state.display, state.scale)
+        let image = try await photograph(&state, around: state.window.flatMap(access.node)?.frame)
+        // The places in the list are measured in pixels of the picture.
+        guard geometry == (state.display, state.scale) else { return try await observe(withImage: true) }
+        state.view = ScreenView(
+            frontApp: state.view.frontApp, windowTitle: state.view.windowTitle, elements: state.view.elements,
+            image: image)
+        last = state
+        return state
+    }
+
+    /// Which app and window are in front, and nothing about what is in them. For steps that do not depend on it.
+    func glance() async throws -> ScreenState {
+        guard access.isTrusted else { throw Problem.permissionMissing(.accessibility) }
+        var state = ScreenState()
+        state.app = await apps.frontmost()
+        state.isSecureInputActive = access.isSecureInputActive
+        state.view = ScreenView(frontApp: state.app?.bundleIdentifier)
+        return state
+    }
+
+    private func photograph(_ state: inout ScreenState, around frame: CGRect?) async throws -> ScreenImage {
+        let start = ContinuousClock.now
+        defer { PilotTiming.picture.took(since: start) }
+        let picture: CapturedDisplay
+        do {
+            picture = try await capture.capture(around: frame, hiding: KnownApps.secrets)
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            throw Problem.unexpected(detail: "screen capture: \((error as NSError).domain) \((error as NSError).code)")
+        }
+        let size = CGSize(width: picture.image.width, height: picture.image.height)
+        state.display = picture.frame
+        state.scale = size.width / max(picture.frame.width, 1)
+        state.imprint = Imprint(picture.image)
+        guard let data = try? picture.image.jpeg() else { throw Problem.unexpected(detail: "screenshot encoding") }
+        return ScreenImage(data: data, format: .jpeg, size: size)
     }
 
     private struct Found {

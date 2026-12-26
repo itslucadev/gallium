@@ -9,6 +9,8 @@ final class RunToolbox: Toolbox {
         var shown: ScreenState?
         var problem: Problem?
         var callsAfterStuck = 0
+        /// When the model got the last result, or the first screen.
+        var lastResult = ContinuousClock.now
     }
 
     private struct Job {
@@ -58,11 +60,15 @@ final class RunToolbox: Toolbox {
 
     /// Looks without the model asking for it, and always returns the whole screen.
     /// Nil without the permission: a question can be answered without a screen, and an action will name the problem.
-    func firstLook() async throws -> ScreenView? {
-        let outcome = await core.perform(.look, in: run, shown: nil)
+    /// - Parameter isFresh: Whether a look from right before the request will not do.
+    func firstLook(isFresh: Bool = false) async throws -> ScreenView? {
+        let outcome = isFresh ? await core.perform(.look, in: run, shown: nil) : await core.firstLook(in: run)
         if case .permissionMissing = outcome.problem { return nil }
         if let problem = outcome.problem { throw problem }
-        state.withLock { $0.shown = outcome.screen }
+        state.withLock { state in
+            state.shown = outcome.screen
+            state.lastResult = .now
+        }
         return outcome.screen?.view
     }
 
@@ -82,6 +88,12 @@ final class RunToolbox: Toolbox {
         }
         guard !isStuck else { return ToolResult(.refused, text: PilotPrompt.stuck) }
 
+        let start = ContinuousClock.now
+        PilotTiming.model.took(since: state.withLock { $0.lastResult })
+        defer {
+            state.withLock { $0.lastResult = .now }
+            PilotTiming.call.took(since: start)
+        }
         let outcome =
             isWatched
             ? await core.perform(call, in: run, shown: shown)

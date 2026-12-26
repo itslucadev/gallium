@@ -194,3 +194,10 @@ struct Imprint: Sendable, Equatable {
         return !zip(cells, other.cells).dropFirst(Self.columns).contains { abs(Int($0) - Int($1)) > 6 }
     }
 }
+
+extension ScreenView {
+    /// Whether both show the same, whatever their pictures. What was judged about one holds for the other.
+    func shows(sameAs other: ScreenView) -> Bool {
+        frontApp == other.frontApp && windowTitle == other.windowTitle && elements == other.elements
+    }
+}

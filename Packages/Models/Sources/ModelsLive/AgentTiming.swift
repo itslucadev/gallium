@@ -6,16 +6,16 @@ enum AgentTiming {
     private static let logger = Logger(subsystem: "app.getgallium.Gallium", category: "agent")
 
     static func started(after duration: Duration) {
-        logger.info("start \(duration / .milliseconds(1), format: .fixed(precision: 0), privacy: .public) ms")
+        logger.notice("start \(duration / .milliseconds(1), format: .fixed(precision: 0), privacy: .public) ms")
     }
 
     /// From the message until the first word or tool of the answer.
     static func replied(after duration: Duration) {
-        logger.info("first reply \(duration / .milliseconds(1), format: .fixed(precision: 0), privacy: .public) ms")
+        logger.notice("first reply \(duration / .milliseconds(1), format: .fixed(precision: 0), privacy: .public) ms")
     }
 
     /// The provider did not answer, and the agent tries again.
     static func retried(attempt: Int, status: Int?) {
-        logger.info("retry \(attempt, privacy: .public) status \(status ?? 0, privacy: .public)")
+        logger.notice("retry \(attempt, privacy: .public) status \(status ?? 0, privacy: .public)")
     }
 }

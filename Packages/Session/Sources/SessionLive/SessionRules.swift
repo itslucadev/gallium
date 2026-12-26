@@ -16,6 +16,9 @@ struct SessionRules: Sendable {
     /// Longer than the decision model's own limit, which gives the better fallback.
     var decisionLimit = Duration.seconds(2)
     var lookLimit = Duration.seconds(1)
+    /// A look that takes less than this can be repeated while a request is judged, if the last one is that old.
+    var quickLook = Duration.milliseconds(400)
+    var oldLook = Duration.milliseconds(700)
     /// Before the second check of an action whose effect was not visible yet.
     var settleTime = Duration.milliseconds(300)
 

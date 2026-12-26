@@ -49,6 +49,8 @@ public actor LiveSession: SessionController {
     var isVoiceprintElsewhere = false
     /// The last reading of the screen; there is never more than one at a time.
     var lastLook: Task<ScreenView?, Never>?
+    /// When that began, and how long it took.
+    var lookTimes: (began: ContinuousClock.Instant, took: Duration?)?
     /// Ends a request on trial that nobody confirms.
     var trialEnds: Task<Void, Never>?
     /// Whether nothing has worked with the screen since `lastLook` began.

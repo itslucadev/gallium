@@ -175,7 +175,7 @@ struct TaskLoop: Sendable {
     }
 
     private func nudge(isEmpty: Bool) async throws -> Message {
-        let view = try await tools.firstLook()
+        let view = try await tools.firstLook(isFresh: true)
         if let view { tools.reportCheck(view) }
         return Message(.user, [.text(isEmpty ? PilotPrompt.empty : PilotPrompt.check)] + screenParts(view))
     }

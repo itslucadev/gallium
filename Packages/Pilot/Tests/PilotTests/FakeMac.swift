@@ -48,11 +48,14 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var handler: (@Sendable (RawInput) -> Void)?
         var shade: UInt8 = 200
         var captures = 0
+        /// How many elements were read.
+        var reads = 0
         var pressResult = PressResult.pressed
         var hidden: Set<String> = []
         /// What the apps do in response.
         var onPress: @Sendable (FakeMac, NodeRef) -> Void = { _, _ in }
         var onEvent: @Sendable (FakeMac, InputEvent) -> Void = { _, _ in }
+        var onOpen: @Sendable (FakeMac) -> Void = { _ in }
         /// Runs right before Gallium acts, after everything was judged.
         var onPointer: @Sendable (FakeMac) -> Void = { _ in }
     }
@@ -124,7 +127,12 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
     var isTrusted: Bool { self[\.isTrusted] }
     var isSecureInputActive: Bool { self[\.isSecure] }
     func application(_ process: pid_t) -> NodeRef { Self.root(process) }
-    func node(_ ref: NodeRef) -> AXNode? { state.withLock { $0.nodes[ref] } }
+    func node(_ ref: NodeRef) -> AXNode? {
+        state.withLock { state in
+            state.reads += 1
+            return state.nodes[ref]
+        }
+    }
     func selected(in ref: NodeRef) -> [NodeRef]? { self[\.selected][ref] }
     func element(at point: CGPoint) -> NodeRef? {
         state.withLock { state in state.stack.last { state.nodes[$0]?.frame.contains(point) == true } ?? "window" }
@@ -195,6 +203,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
     }
     func installed() async -> [InstalledApp] { self[\.installed] }
     func open(_ app: InstalledApp) async throws {
+        self[\.onOpen](self)
         state.withLock { state in
             let process =
                 state.apps.first { $0.bundleIdentifier == app.bundleIdentifier }?.process ?? pid_t(state.apps.count + 1)
