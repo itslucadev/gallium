@@ -87,7 +87,9 @@ public final class LiveTaskPilot: TaskPilot {
                 continuation.yield(isPaused ? .paused : .resumed)
                 Task { await pointer.think(!isPaused) }
             }
-            let tools = RunToolbox(core: core, run: run, isWatched: watch.add(run)) { continuation.yield($0) }
+            let tools = RunToolbox(
+                core: core, run: run, isWatched: watch.add(run), mayHaveClicked: { [watch] in watch.mayHaveClicked(since: $0) }
+            ) { continuation.yield($0) }
             Task { await tools.work() }
             let speech = Speech()
             let task = Task {

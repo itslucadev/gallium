@@ -52,6 +52,9 @@ final class InputWatch: Sendable {
         var runs: [ObjectIdentifier: Run] = [:]
         var brakes: [UUID: AsyncStream<Void>.Continuation] = [:]
         var isWatching = false
+        /// Since when every click was seen.
+        var watchesSince: ContinuousClock.Instant?
+        var lastClick: ContinuousClock.Instant?
     }
 
     private let source: any UserInputSource
@@ -95,10 +98,21 @@ final class InputWatch: Sendable {
         return stream
     }
 
+    /// Whether the user may have clicked since then. Cursor and selection may be elsewhere now.
+    func mayHaveClicked(since time: ContinuousClock.Instant) -> Bool {
+        state.withLock { state in
+            guard state.isWatching, let start = state.watchesSince, start <= time else { return true }
+            return state.lastClick.map { $0 >= time } ?? false
+        }
+    }
+
     func resume() { for run in state.withLock({ Array($0.runs.values) }) { run.resume() } }
 
     private func startWatching(_ state: inout State) -> Bool {
-        if !state.isWatching { state.isWatching = source.start { [weak self] in self?.receive($0) } }
+        if !state.isWatching {
+            state.isWatching = source.start { [weak self] in self?.receive($0) }
+            state.watchesSince = .now
+        }
         return state.isWatching
     }
 
@@ -110,7 +124,8 @@ final class InputWatch: Sendable {
 
     private func receive(_ input: RawInput) {
         let (signal, runs, brakes) = state.withLock { state in
-            (state.detector.handle(input), Array(state.runs.values), Array(state.brakes.values))
+            if input.kind == .click { state.lastClick = .now }
+            return (state.detector.handle(input), Array(state.runs.values), Array(state.brakes.values))
         }
         switch signal {
         case .takeOver:

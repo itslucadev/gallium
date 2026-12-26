@@ -165,13 +165,18 @@ struct WatchedHearing: ListeningControl {
 
     let hearing: LiveHearing
     let lastFinal = Moment()
+    let trace: Trace
 
     func start() -> AsyncThrowingStream<HearingEvent, any Error> {
         let (stream, continuation) = AsyncThrowingStream<HearingEvent, any Error>.makeStream()
-        let task = Task { [lastFinal, hearing] in
+        let task = Task { [lastFinal, hearing, trace] in
             do {
                 for try await event in hearing.start() {
                     if case .utterance(let utterance) = event, utterance.isFinal { lastFinal.withLock { $0 = .now } }
+                    if case .utterance(let utterance) = event {
+                        let kind = utterance.isFinal ? "final" : utterance.isPause ? "pause" : "partial"
+                        trace.note("    \(kind) \(utterance.voice): \(utterance.text)")
+                    }
                     continuation.yield(event)
                 }
                 continuation.finish()
@@ -220,7 +225,7 @@ struct World {
         hearing = LiveHearing(
             mode: .always, audio: microphone, models: parts.hearing,
             voiceprints: OnePrint(print: parts.prints[item.voice]), rules: HearingRules())
-        ears = WatchedHearing(hearing: hearing)
+        ears = WatchedHearing(hearing: hearing, trace: trace)
         let key = parts.decisionKey
         let decider = JevDecisionModel(
             key: { key },

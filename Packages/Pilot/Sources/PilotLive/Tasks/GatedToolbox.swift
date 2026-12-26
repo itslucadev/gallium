@@ -53,7 +53,7 @@ final class GatedToolbox: Sendable {
     private let ownApp: String?
     private let turnstile = Turnstile()
     /// The last look, until something is done.
-    private let recent = Mutex<(state: ScreenState, at: ContinuousClock.Instant)?>(nil)
+    private let recent = Mutex<(state: ScreenState, began: ContinuousClock.Instant)?>(nil)
     /// What was typed lately, per process.
     private let typed = Mutex<[pid_t: String]>([:])
 
@@ -74,11 +74,12 @@ final class GatedToolbox: Sendable {
     }
 
     /// The screen as it was a moment ago, or a new look. For the first message of a request.
-    func firstLook(in run: Run) async -> Outcome {
+    /// - Parameter mayHaveClicked: Whether the user may have changed something without a trace since a moment.
+    func firstLook(in run: Run, mayHaveClicked: (ContinuousClock.Instant) -> Bool) async -> Outcome {
         await turnstile.enter()
         let known = recent.withLock { $0 }
         turnstile.leave()
-        if let known, .now - known.at < limits.recentLook, !run.isStopped {
+        if let known, .now - known.began < limits.recentLook, !run.isStopped, !mayHaveClicked(known.began) {
             run.visit(known.state)
             return Outcome(effect: .none, text: "", screen: known.state)
         }
@@ -401,8 +402,9 @@ final class GatedToolbox: Sendable {
     /// The screen that the next step is decided on.
     private func lookAgain(_ run: Run) async throws -> ScreenState {
         run.forgetClicks()
+        let began = ContinuousClock.now
         let state = try await reader.observe(withImage: true)
-        recent.withLock { $0 = (state, .now) }
+        recent.withLock { $0 = (state, began) }
         return state
     }
 
@@ -563,12 +565,14 @@ final class GatedToolbox: Sendable {
         let start = ContinuousClock.now
         var last = before
         var next = start
+        var began = start
         while .now - start < limits.settling {
             // Reading a large window takes longer than the pause between two looks.
             next = max(.now, next + limits.poll)
             try await Task.sleep(until: next)
             try await run.checkpoint()
             run.forgetClicks()
+            began = .now
             let now = try await reader.observe(withImage: false)
             let isResting = now.looksLike(last)
             let hasReacted = !now.looksLike(before)
@@ -576,7 +580,7 @@ final class GatedToolbox: Sendable {
             if isResting, hasReacted || .now - start >= limits.effect { break }
         }
         let after = try await reader.addPicture(to: last)
-        recent.withLock { $0 = (after, .now) }
+        recent.withLock { [began] in $0 = (after, began) }
         return (after, !after.looksLike(before))
     }
 }

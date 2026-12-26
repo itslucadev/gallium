@@ -155,4 +155,27 @@ private final class Sentence: Sendable {
         _ = await LiveTaskPilot(mac).tools(.standard, trust: .trusted).run(.openApp("Notes"))
         #expect(atOpening.withLock { $0 } < 5)
     }
+
+    /// The look from while the user spoke is good enough for a request, unless they clicked since.
+    @Test(arguments: [false, true]) func aRequestBeginsWithTheLastLook(hasClicked: Bool) async throws {
+        let mac = FakeMac().add("b", AXNode(role: "AXButton", title: "Archive"))
+        let pilot = LiveTaskPilot(mac)
+        // The app always listens for the emergency brake.
+        let brakes = Task { for await _ in pilot.emergencyStops() {} }
+        while mac[\.handler] == nil { await Task.yield() }
+        _ = await pilot.tools(.standard, trust: .trusted).run(.look)
+        #expect(mac[\.captures] == 1)
+        if hasClicked { mac.input(.click, at: 1) }
+        for try await _ in pilot.run(request("What is this?"), on: .api(FakeModelAPI(replies: [[.text("A mail.")]]))) {}
+        #expect(mac[\.captures] == (hasClicked ? 2 : 1))
+        brakes.cancel()
+    }
+
+    @Test func withoutWatchingAClickCannotBeRuledOut() async throws {
+        let mac = FakeMac()
+        let pilot = LiveTaskPilot(mac)
+        _ = await pilot.tools(.standard, trust: .trusted).run(.look)
+        for try await _ in pilot.run(request("What is this?"), on: .api(FakeModelAPI(replies: [[.text("A mail.")]]))) {}
+        #expect(mac[\.captures] == 2)
+    }
 }
