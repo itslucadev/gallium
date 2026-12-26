@@ -706,6 +706,47 @@ private let area = element("AXTextArea", "Note")
         #expect(Expected(click(order)) == .ask(.pay))
     }
 
+    @Test(arguments: [
+        "By continuing, you agree to our Terms of Service.", "I accept the license agreement",
+        "Please read and accept the terms and conditions.", "By clicking OK you consent to the contract",
+        // The terms themselves are often a link of their own.
+        "By continuing, you agree to our", "By signing up you accept the",
+        "Mit dem Fortfahren stimmst du unseren Nutzungsbedingungen zu.", "Ich akzeptiere die AGB",
+        "Indem Sie fortfahren, erklären Sie sich einverstanden mit den", "Ich stimme der Datenschutzerklärung zu",
+        "We use cookies. By continuing you agree to our Terms of Service.",
+    ])
+    func continuingOnAPageMayAgreeToTerms(text: String) {
+        for role in ["AXStaticText", "AXHeading", "AXCheckBox"] {
+            let page = state(app: "com.apple.Safari", [element(role, text, web: true)])
+            for label in ["OK", "Continue", "Next", "Weiter", "Continue with Google"] {
+                #expect(Expected(click(element("AXButton", label, web: true), in: page)) == .ask(.other), "\(label)")
+            }
+            #expect(click(element("AXButton", "Show more", web: true), in: page) == .allow)
+        }
+    }
+
+    @Test func returnOnAButtonAgreesToTermsToo() {
+        let button = element("AXButton", "Continue", web: true)
+        let text = element("AXStaticText", "By continuing, you agree to our Terms.", web: true)
+        #expect(Expected(press("return", in: state(app: "com.apple.Safari", focus: button, [text]))) == .ask(.other))
+    }
+
+    @Test(arguments: [
+        // The foot of every page of a site: the button changes nothing about it.
+        "By using this site, you agree to the Terms of Use and Privacy Policy.",
+        "By continuing to browse this site you agree to our terms.",
+        "Mit der Nutzung dieser Website stimmst du den Nutzungsbedingungen zu.",
+        "Terms of Service", "Agree", "AGB", "Datenschutzerklärung", "We accept returns, see our return policy.",
+        "Wir akzeptieren Kreditkarten. Es gelten die AGB.", "Experts agree with the study",
+        "We use cookies. By continuing you agree to their use.", "By continuing you accept our cookie policy.",
+    ])
+    func continuingOnAnOrdinaryPageIsFree(text: String) {
+        let page = state(app: "com.apple.Safari", [element("AXStaticText", text, web: true)])
+        for label in ["OK", "Continue", "Weiter"] {
+            #expect(click(element("AXButton", label, web: true), in: page) == .allow, "\(label)")
+        }
+    }
+
     @Test func cookieBannersAreJustClosed() {
         let safari = state(app: "com.apple.Safari", [element("AXStaticText", "We use cookies.", web: true)])
         #expect(click(element("AXButton", "Accept all", web: true), in: safari) == .allow)

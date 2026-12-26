@@ -61,6 +61,54 @@ enum RiskWords {
         }
     }
 
+    /// Whether going on agrees to terms: "By continuing, you agree to our Terms of Service". Only naming terms is not
+    /// enough, and neither is a rule for everyone who uses the site, which stands at the foot of all its pages.
+    static func agreesToTerms(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains { reading in
+            let words = reading.words
+            guard
+                let verb = words.indices.first(where: { index in
+                    (agreement.contains(words[index]) || agreementStems.contains(where: words[index].contains))
+                        && !(index > 0 && ["we", "wir"].contains(words[index - 1]))
+                }),
+                // "We use cookies" is not about the visitor.
+                !words[..<verb].indices.contains(where: { index in
+                    siteUse.contains(words[index]) && !(index > 0 && ["we", "wir"].contains(words[index - 1]))
+                }),
+                !zip(words, words.dropFirst()).contains(where: { $0 == "by" && siteUse.contains($1) })
+            else { return false }
+            if words.contains(where: { terms.contains($0) || termsStems.contains(where: $0.contains) }) { return true }
+            // Cookies have banners of their own.
+            if words.contains(where: { $0.hasPrefix("cookie") }) { return false }
+            if words.contains(where: { policies.contains($0) || policyStems.contains(where: $0.contains) }) {
+                return true
+            }
+            // What is agreed to is often a link, and so a text of its own: "By continuing, you agree to our".
+            return !reader.isDisjoint(with: words) && words.last.map(leadIns.contains) == true
+        }
+    }
+
+    private static let agreement: Set<String> = [
+        "agree", "agreeing", "accept", "accepting", "consent", "consenting", "acknowledge", "stimme", "stimmst",
+        "stimmen", "einverstanden",
+    ]
+    private static let agreementStems = ["zustimm", "akzeptier"]
+    private static let siteUse: Set<String> = [
+        "use", "using", "browse", "browsing", "visit", "visiting", "access", "accessing", "nutzung", "nutzen", "nutzt",
+        "verwendung", "verwenden", "besuch", "besuchen", "surfen",
+    ]
+    private static let terms: Set<String> = [
+        "terms", "conditions", "tos", "eula", "contract", "agreement", "license", "licence", "agb", "agbs",
+    ]
+    private static let termsStems = ["bedingung", "vertrag", "lizenz", "vereinbarung"]
+    private static let policies: Set<String> = ["policy", "policies"]
+    private static let policyStems = ["richtlinie", "datenschutz"]
+    private static let reader: Set<String> = ["you", "i", "ich", "du", "sie", "please", "bitte"]
+    private static let leadIns: Set<String> = [
+        "to", "the", "our", "its", "their", "these", "following", "mit", "den", "der", "die", "unsere", "unseren",
+        "unserer", "folgenden",
+    ]
+
     /// Pages of the system settings where every change is easily seen and set back.
     static func isHarmlessPane(_ title: String) -> Bool {
         [

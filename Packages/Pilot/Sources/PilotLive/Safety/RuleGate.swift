@@ -547,7 +547,15 @@ private struct Judge {
         // A page is full of "Sign out" and "Agree" that have nothing to do with the button. A dialog is not.
         guard action.target?.isWeb == true || state.focus?.isWeb == true else { return Self.worst(kinds) }
         return Self.worst(kinds.filter { $0 != .close && $0 != .other })
-            ?? (texts.contains(where: RiskWords.asksForAccess) ? .other : nil)
+            ?? (texts.contains(where: RiskWords.asksForAccess) || agreesToTerms ? .other : nil)
+    }
+
+    /// Whether the page says that going on agrees to something. A box beside the button may be ticked already.
+    private var agreesToTerms: Bool {
+        state.elements.values.contains {
+            $0.isWeb && ["AXStaticText", "AXHeading", "AXCheckBox"].contains($0.role)
+                && $0.texts.contains(where: RiskWords.agreesToTerms)
+        }
     }
 
     private static func worst(_ kinds: [Confirmation.Kind]) -> Confirmation.Kind? {
