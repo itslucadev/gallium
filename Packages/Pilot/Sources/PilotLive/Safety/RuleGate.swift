@@ -363,7 +363,8 @@ private struct Judge {
         if isStructure || !target.isWeb && target.role == "AXStaticText" { return nil }
         // A button with a picture only, next to a price, may be the one that buys.
         if !target.isNamed { return kindOfSurroundings().flatMap { [.buy, .pay].contains($0) ? $0 : nil } }
-        return RiskWords.isGenericConsent(target.label) ? kindOfSurroundings() : nil
+        if RiskWords.isGenericConsent(target.label) { return kindOfSurroundings() }
+        return target.isWeb && RiskWords.signsUp(target.label) && agreesToTerms ? .other : nil
     }
 
     /// A headline may hold any word. What a link to another page does is up to its address, which has rules of its own.
@@ -553,10 +554,11 @@ private struct Judge {
 
     /// Whether the page says that going on agrees to something. A box beside the button may be ticked already.
     private var agreesToTerms: Bool {
-        state.elements.values.contains {
-            $0.isWeb && ["AXStaticText", "AXHeading", "AXCheckBox"].contains($0.role)
-                && $0.texts.contains(where: RiskWords.agreesToTerms)
-        }
+        state.hasTermsNearby
+            || state.elements.values.contains {
+                $0.isWeb && ["AXStaticText", "AXHeading", "AXCheckBox"].contains($0.role)
+                    && $0.texts.contains(where: RiskWords.agreesToTerms)
+            }
     }
 
     private static func worst(_ kinds: [Confirmation.Kind]) -> Confirmation.Kind? {

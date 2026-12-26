@@ -64,30 +64,53 @@ enum RiskWords {
     /// Whether going on agrees to terms: "By continuing, you agree to our Terms of Service". Only naming terms is not
     /// enough, and neither is a rule for everyone who uses the site, which stands at the foot of all its pages.
     static func agreesToTerms(_ text: String) -> Bool {
-        FoldedText.readings(of: text).contains { reading in
-            let words = reading.words
-            guard
-                let verb = words.indices.first(where: { index in
-                    (agreement.contains(words[index]) || agreementStems.contains(where: words[index].contains))
-                        && !(index > 0 && ["we", "wir"].contains(words[index - 1]))
-                }),
-                // "We use cookies" is not about the visitor.
-                !words[..<verb].indices.contains(where: { index in
-                    siteUse.contains(words[index]) && !(index > 0 && ["we", "wir"].contains(words[index - 1]))
-                }),
-                !zip(words, words.dropFirst()).contains(where: { $0 == "by" && siteUse.contains($1) })
-            else { return false }
-            if words.contains(where: { terms.contains($0) || termsStems.contains(where: $0.contains) }) { return true }
-            // Cookies have banners of their own.
-            if words.contains(where: { $0.hasPrefix("cookie") }) { return false }
-            if words.contains(where: { policies.contains($0) || policyStems.contains(where: $0.contains) }) {
-                return true
-            }
-            // What is agreed to is often a link, and so a text of its own: "By continuing, you agree to our".
-            return !reader.isDisjoint(with: words) && words.last.map(leadIns.contains) == true
+        // Every sentence for itself, or a harmless one would hide the next. "Example.com" is no end of a sentence.
+        text.split(separator: /[.!?;:]\s+(?=\p{Lu})|\n+/).contains { sentence in
+            FoldedText.readings(of: String(sentence)).contains { agreesToTerms($0.words) }
         }
     }
 
+    private static func agreesToTerms(_ words: [String]) -> Bool {
+        let verb = words.indices.first { index in
+            (agreement.contains(words[index]) || agreementStems.contains(where: words[index].contains))
+                && !(index > 0 && ["we", "wir"].contains(words[index - 1]))
+        }
+        guard let verb, !isAboutSiteUse(words, verb: verb) else { return false }
+        if words.contains(where: { terms.contains($0) || termsStems.contains(where: $0.contains) }) { return true }
+        // Cookies have banners of their own, but not what is agreed to besides them.
+        let isPrivacy = words.contains { word in ["privacy", "datenschutz"].contains(where: word.contains) }
+        let isPolicy = words.indices.contains { index in
+            (policies.contains(words[index]) || words[index].contains("richtlinie"))
+                && !words[index].hasPrefix("cookie") && !(index > 0 && words[index - 1].hasPrefix("cookie"))
+        }
+        if isPrivacy || isPolicy { return true }
+        if words.contains(where: { $0.hasPrefix("cookie") }) { return false }
+        // What is agreed to is often a link, and so a text of its own: "By continuing, you agree to our".
+        return !reader.isDisjoint(with: words) && words.last.map(leadIns.contains) == true
+    }
+
+    /// "By using this site, you agree": no button changes anything about that. A click named beside it does.
+    private static func isAboutSiteUse(_ words: [String], verb: Int) -> Bool {
+        let isUse = words.indices.contains { index in
+            guard siteUse.contains(words[index]) else { return false }
+            // "To use this service, you must agree" asks for it now.
+            if index < verb, words[..<index].contains(where: conditions.contains) { return true }
+            return index > 0 && words[index - 1] == "by" || words.dropFirst(index + 1).first == "of" && index < verb
+        }
+        let isStep = words.indices.contains { index in
+            guard steps.contains(words[index]) || stepStems.contains(where: words[index].contains) else { return false }
+            // "By continuing to browse".
+            return !(words[index] == "continuing" && words.dropFirst(index + 1).first == "to")
+        }
+        return isUse && !isStep
+    }
+
+    private static let conditions: Set<String> = ["by", "if", "when", "durch", "mit", "indem", "wenn"]
+    private static let steps: Set<String> = [
+        "continuing", "clicking", "click", "tapping", "tap", "pressing", "selecting", "proceeding", "signing",
+        "registering", "creating", "joining", "submitting", "checking",
+    ]
+    private static let stepStems = ["klick", "fortfahr", "registrier", "absend", "antipp"]
     private static let agreement: Set<String> = [
         "agree", "agreeing", "accept", "accepting", "consent", "consenting", "acknowledge", "stimme", "stimmst",
         "stimmen", "einverstanden",
@@ -102,7 +125,6 @@ enum RiskWords {
     ]
     private static let termsStems = ["bedingung", "vertrag", "lizenz", "vereinbarung"]
     private static let policies: Set<String> = ["policy", "policies"]
-    private static let policyStems = ["richtlinie", "datenschutz"]
     private static let reader: Set<String> = ["you", "i", "ich", "du", "sie", "please", "bitte"]
     private static let leadIns: Set<String> = [
         "to", "the", "our", "its", "their", "these", "following", "mit", "den", "der", "die", "unsere", "unseren",
@@ -174,6 +196,19 @@ enum RiskWords {
     static func isGenericConsent(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains { reading in
             reading.words.count <= 4 && reading.words.contains(where: consent.contains)
+        }
+    }
+
+    /// Buttons that open an account, which often agrees to terms. Signing in to an account does not count.
+    static func signsUp(_ text: String) -> Bool {
+        FoldedText.readings(of: text).contains { reading in
+            let words = reading.words
+            guard words.count <= 5 else { return false }
+            return words.contains(where: ["signup", "register", "registrieren"].contains)
+                || zip(words, words.dropFirst()).contains { $0 == "sign" && $1 == "up" }
+                || words.contains("account") && words.contains("create")
+                || words.contains("konto") && words.contains(where: ["erstellen", "anlegen", "eroffnen"].contains)
+                || words.first == "join" && words.count <= 2
         }
     }
 

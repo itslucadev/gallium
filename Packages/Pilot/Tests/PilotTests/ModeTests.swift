@@ -116,6 +116,28 @@ private struct Clicked {
         #expect(await !asksBeside("Imprint", role: role))
     }
 
+    @Test(arguments: [true, false]) func termsJustBelowTheVisiblePartAsk(inRow: Bool) async {
+        func asks(_ text: String, at y: CGFloat) async -> Bool {
+            let below = CGRect(x: 10, y: y, width: 200, height: 30)
+            let mac = FakeMac()
+                .add("page", AXNode(role: "AXWebArea", frame: CGRect(x: 0, y: 0, width: 1000, height: 9000)))
+                .add("b", button("Continue"), to: "page")
+            // A price out of view must not end the search.
+            mac.add("price", AXNode(role: "AXStaticText", title: "9 €", frame: below), to: "page")
+            if inRow { mac.add("row", AXNode(role: "AXRow", frame: below), to: "page") }
+            mac.add("t", AXNode(role: "AXStaticText", title: text, frame: below), to: inRow ? "row" : "page")
+            let user = TestUser { _ in false }
+            let tools = LiveTaskPilot(mac, user: user, mode: { .ask }).tools(.standard, trust: .trusted)
+            _ = await tools.run(.look)
+            _ = await tools.run(.click(.element("e1"), .single))
+            return !user.confirmations.isEmpty
+        }
+        let window = FakeMac()[\.nodes]["window"]?.frame.maxY ?? 0
+        #expect(await asks("By continuing, you agree to our Terms.", at: window + 100))
+        #expect(await !asks("By continuing, you agree to our Terms.", at: window + 3000), "a form at the foot")
+        #expect(await !asks("Terms of Service", at: window + 100))
+    }
+
     @Test func passwordsAndCommandLinesStayOffLimits() async {
         let mac = FakeMac().add("p", AXNode(role: "AXTextField", subrole: "AXSecureTextField", title: "Password"))
         let tools = LiveTaskPilot(mac, user: TestUser { _ in true }, mode: { .full }).tools(.standard, trust: .trusted)

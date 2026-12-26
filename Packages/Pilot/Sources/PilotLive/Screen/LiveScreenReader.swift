@@ -11,6 +11,8 @@ actor LiveScreenReader: ScreenReader {
     private static let maxNodes = 3000
     /// For rows out of view, which are only searched for prices.
     private static let maxHiddenNodes = 500
+    /// How far out of view terms still belong to a button that can be seen. Forms at the foot of a page do not.
+    private static let nearby: CGFloat = 400
     private static let timeLimit = Duration.seconds(1.5)
 
     private let queue = DispatchSerialQueue(label: "app.getgallium.screen", qos: .userInitiated)
@@ -141,9 +143,18 @@ actor LiveScreenReader: ScreenReader {
         let top = ElementReader.Surroundings()
         let owner = state.app?.owner ?? Owner()
 
-        /// Looks for prices in a row out of view. Long lists of apps are no reason to ask, long web pages may be a cart.
-        func searchHidden(_ ref: NodeRef, isWeb: Bool, depth: Int, state: inout ScreenState) {
-            guard !state.mayHideMoney else { return }
+        func findTerms(_ node: AXNode, isWeb: Bool, clip: CGRect?, state: inout ScreenState) {
+            guard isWeb, !state.hasTermsNearby, ["AXStaticText", "AXHeading", "AXCheckBox"].contains(node.role),
+                !node.frame.isEmpty,
+                clip.map({ $0.insetBy(dx: -Self.nearby, dy: -Self.nearby).intersects(node.frame) }) ?? true
+            else { return }
+            state.hasTermsNearby = [node.title, node.details, node.value].contains(where: RiskWords.agreesToTerms)
+        }
+
+        /// Looks for prices and terms in a row out of view. Long lists of apps are no reason to ask, long web pages may
+        /// be a cart.
+        func searchHidden(_ ref: NodeRef, isWeb: Bool, clip: CGRect?, depth: Int, state: inout ScreenState) {
+            guard !state.mayHideMoney || isWeb && !state.hasTermsNearby else { return }
             guard hiddenBudget > 0, depth < 80, ContinuousClock.now < deadline else {
                 if isWeb { state.mayHideMoney = true }
                 return
@@ -153,11 +164,13 @@ actor LiveScreenReader: ScreenReader {
                 state.mayHideMoney = true
                 return
             }
+            findTerms(node, isWeb: isWeb, clip: clip, state: &state)
             if [node.title, node.details, node.value].contains(where: RiskWords.namesMoney) {
                 state.mayHideMoney = true
-                return
             }
-            for child in node.children { searchHidden(child, isWeb: isWeb, depth: depth + 1, state: &state) }
+            for child in node.children {
+                searchHidden(child, isWeb: isWeb, clip: clip, depth: depth + 1, state: &state)
+            }
         }
 
         func walk(
@@ -197,10 +210,11 @@ actor LiveScreenReader: ScreenReader {
                 state.mayHideMoney = (facts.texts + [facts.value])
                     .contains(where: isText ? RiskWords.namesMoney : RiskWords.namesCurrency)
             }
+            if !isVisible { findTerms(node, isWeb: place.isWeb, clip: clip, state: &state) }
             // What is inside a control belongs to its label. Lists keep only what can be seen.
             if isTextEntry || node.role == "AXStaticText" || isControl && !hasMenu(node) { return }
             if !isVisible, ["AXRow", "AXCell"].contains(node.role) {
-                searchHidden(ref, isWeb: place.isWeb, depth: depth, state: &state)
+                searchHidden(ref, isWeb: place.isWeb, clip: clip, depth: depth, state: &state)
                 return
             }
             let clip =

@@ -714,6 +714,14 @@ private let area = element("AXTextArea", "Note")
         "Mit dem Fortfahren stimmst du unseren Nutzungsbedingungen zu.", "Ich akzeptiere die AGB",
         "Indem Sie fortfahren, erklären Sie sich einverstanden mit den", "Ich stimme der Datenschutzerklärung zu",
         "We use cookies. By continuing you agree to our Terms of Service.",
+        // Something harmless in the same text hides nothing.
+        "By using this site you see ads. By clicking Continue, you agree to our Terms.",
+        "By clicking Continue or using our service, you agree to our Terms.",
+        "To use this service, you must agree to our Terms.",
+        "By continuing, you agree to our Privacy Policy and Cookie Policy.",
+        "By continuing you accept cookies and our privacy policy.",
+        "Mit dem Klick auf Weiter oder der Nutzung stimmst du den AGB zu.",
+        "By continuing, you agree to Example.com's terms",
     ])
     func continuingOnAPageMayAgreeToTerms(text: String) {
         for role in ["AXStaticText", "AXHeading", "AXCheckBox"] {
@@ -722,6 +730,29 @@ private let area = element("AXTextArea", "Note")
                 #expect(Expected(click(element("AXButton", label, web: true), in: page)) == .ask(.other), "\(label)")
             }
             #expect(click(element("AXButton", "Show more", web: true), in: page) == .allow)
+        }
+    }
+
+    @Test(arguments: [
+        "Sign up", "Signup", "Sign up with Google", "Register", "Register now", "Create account",
+        "Create your free account", "Join", "Join now", "Registrieren", "Jetzt kostenlos registrieren",
+        "Konto erstellen", "Neues Konto anlegen", "Mit Google registrieren",
+    ])
+    func signingUpAsksOnlyWhereItAgreesToTerms(label: String) {
+        let button = element("AXButton", label, web: true)
+        let text = element("AXStaticText", "By signing up, you agree to our Terms.", web: true)
+        let foot = element("AXStaticText", "By using this site, you agree to the Terms of Use.", web: true)
+        #expect(Expected(click(button, in: state(app: "com.apple.Safari", [text]))) == .ask(.other))
+        #expect(click(button, in: state(app: "com.apple.Safari", [foot])) == .allow)
+    }
+
+    @Test func otherButtonsBesideTermsAreFree() {
+        let text = element("AXStaticText", "By signing up, you agree to our Terms.", web: true)
+        for label in [
+            "Sign in", "Log in", "Anmelden", "Create group", "Account", "Konto", "Join the discussion on our forum",
+        ] {
+            let button = element("AXButton", label, web: true)
+            #expect(click(button, in: state(app: "com.apple.Safari", [text])) == .allow, "\(label)")
         }
     }
 
@@ -739,6 +770,8 @@ private let area = element("AXTextArea", "Note")
         "Terms of Service", "Agree", "AGB", "Datenschutzerklärung", "We accept returns, see our return policy.",
         "Wir akzeptieren Kreditkarten. Es gelten die AGB.", "Experts agree with the study",
         "We use cookies. By continuing you agree to their use.", "By continuing you accept our cookie policy.",
+        "By continuing you accept our cookies. Read our privacy policy.",
+        "Your use of this site means you agree to the Terms.", "Mit Fortfahren akzeptierst du die Cookie-Richtlinie.",
     ])
     func continuingOnAnOrdinaryPageIsFree(text: String) {
         let page = state(app: "com.apple.Safari", [element("AXStaticText", text, web: true)])
