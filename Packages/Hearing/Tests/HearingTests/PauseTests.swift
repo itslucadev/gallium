@@ -34,6 +34,19 @@ import Testing
         #expect(ears.finals[0].text != first.text)
     }
 
+    /// Words too quiet to end the pause still count: an old text must never pass for all that was said.
+    @Test func whatIsSaidQuietlyAfterAPauseIsNotLost() async throws {
+        let ears = Ears(.always)
+        try await ears.listen()
+        ears.audio.hear(silence(1) + tone(.user, 1.5, level: 0.6) + silence(0.4))
+        try await until { !ears.pauses.isEmpty }
+        // Below what counts as loud next to the words before it, but voice detection hears it.
+        ears.audio.hear(tone(.user, 0.8, level: 0.033) + silence(1.5))
+        try await until { ears.finals.count == 1 }
+        let first = try #require(ears.pauses.first)
+        #expect(ears.finals[0].text != first.text)
+    }
+
     /// With noise as loud as in a car, voice detection alone tells the pause.
     @Test func aLoudRoomChangesNothing() async throws {
         func noise(_ seconds: Double) -> [Float] { silence(seconds).map { _ in Float.random(in: -0.03...0.03) } }

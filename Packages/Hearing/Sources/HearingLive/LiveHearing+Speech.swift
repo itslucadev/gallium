@@ -29,6 +29,8 @@ final class Speech {
     var room: Float = 0
     /// Nobody has spoken for a moment.
     var isPausing = false
+    /// Counts what ends a pause, so that a text never passes for more than what it was recognized from.
+    var pause = 0
     /// What was said up to the pause that goes on. The final text, if nothing follows.
     var pauseText: String?
     var isPauseRecognized = false
@@ -40,6 +42,12 @@ final class Speech {
     init(audio: [Float], isHeld: Bool) {
         self.audio = audio
         self.isHeld = isHeld
+    }
+
+    func endPause() {
+        pause += 1
+        pauseText = nil
+        isPauseRecognized = false
     }
 }
 
@@ -114,6 +122,10 @@ extension LiveHearing {
         speech.audio += block.audio
         speech.rest = []
         if block.speechProbability >= rules.speechOn {
+            // Someone went on, too quietly for `isQuiet`. The block that ends the last word began before the pause.
+            if speech.isPauseRecognized, speech.audio.count - speech.lastPartial >= SpeechBlock.size {
+                speech.endPause()
+            }
             speech.loudest = max(speech.loudest, Sound.peakLevel(block.audio))
             speech.spoken += block.audio
             speech.lastVoice = speech.audio.count
@@ -144,8 +156,7 @@ extension LiveHearing {
         let isPausing = isQuiet(speech, rest)
         if isPausing != speech.isPausing {
             speech.isPausing = isPausing
-            speech.pauseText = nil
-            speech.isPauseRecognized = false
+            speech.endPause()
         }
         guard !isRecognizing, !speech.isSilenced else { return }
         let length = speech.audio.count + rest.count
@@ -210,11 +221,12 @@ extension LiveHearing {
         guard let run, let toolkit else { return }
         let previous = recognition
         let check = VoiceCheck(prints, microphone: microphone?.microphone, rules: rules)
+        let pause = speech.pause
         isRecognizing = true
         if isFinal { unfinished += 1 }
         let task = Task {
             await previous?.value
-            if self.run?.id == run.id { await judge(speech, rest, moment, run, toolkit, check) }
+            if self.run?.id == run.id { await judge(speech, rest, moment, pause, run, toolkit, check) }
             if isFinal { finished() }
         }
         recognition = task
@@ -235,7 +247,7 @@ extension LiveHearing {
     }
 
     private func judge(
-        _ speech: Speech, _ rest: [Float], _ moment: Moment, _ run: Run, _ toolkit: HearingToolkit,
+        _ speech: Speech, _ rest: [Float], _ moment: Moment, _ pause: Int, _ run: Run, _ toolkit: HearingToolkit,
         _ check: VoiceCheck
     ) async {
         let isFinal = moment == .final
@@ -274,7 +286,7 @@ extension LiveHearing {
             }
             guard self.run?.id == run.id, isFinal || self.speech === speech else { return }
             // Someone may have gone on meanwhile.
-            let isPause = moment == .pause && speech.isPausing
+            let isPause = moment == .pause && speech.pause == pause
             if isPause { speech.pauseText = text }
             guard !text.isEmpty else { return isFinal ? discard(speech) : () }
             guard isFinal || isPause || text != speech.lastText else { return }
