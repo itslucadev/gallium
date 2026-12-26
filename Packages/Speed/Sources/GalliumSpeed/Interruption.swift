@@ -22,11 +22,14 @@ struct Interruption {
             request: "Erkläre mir in fünf langen Sätzen, was Kupfer ist.", isAnswer: true,
             words: "Nein, öffne bitte den Kalender.", voice: "Anna"),
         Interruption(
-            request: "Öffne die Notizen und schreib eine Notiz mit dem Titel Einkauf und drei Zutaten.",
+            request:
+                "Öffne die Notizen und schreib eine Notiz mit dem Titel Einkauf und den Zutaten Mehl, Zucker und Eier.",
             isAnswer: false,
             words: "Stopp!", voice: "Anna"),
         Interruption(
-            request: "Open the notes and write a note with the title shopping and three ingredients.", isAnswer: false,
+            request:
+                "Open the notes and write a note with the title shopping and the ingredients flour, sugar and eggs.",
+            isAnswer: false,
             words: "Wait, stop!", voice: "Samantha"),
     ]
 
@@ -39,7 +42,18 @@ struct Interruption {
         await world.session.start()
         try await world.wait(.seconds(60)) { seen.withLock { $0.last?.snapshot.hearing == .ready } }
         await world.session.send(.submit(request))
-        try await world.wait(.seconds(30)) { isAnswer ? world.speaker.firstSound != nil : !world.mac.deeds.isEmpty }
+        do {
+            try await world.wait(.seconds(30)) {
+                isAnswer ? world.speaker.firstSound != nil : !world.mac.deeds.isEmpty
+            }
+        } catch {
+            let last = seen.withLock { $0.last?.snapshot }
+            await world.session.send(.stop)
+            await world.hearing.stop()
+            watcher.cancel()
+            return "nothing to interrupt, \(last?.state.rawValue ?? "?") | \(last?.question ?? "no question") | "
+                + "\(last?.entries.last?.text ?? "")"
+        }
         try await Task.sleep(for: .milliseconds(800))
         world.microphone.speak(world.sentence)
         try await world.wait(.seconds(20)) { world.microphone.ended != nil }

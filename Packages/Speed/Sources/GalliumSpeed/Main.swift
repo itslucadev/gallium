@@ -61,7 +61,9 @@ struct GalliumSpeed {
 
         if arguments.contains("--interrupt") {
             for _ in 0..<repeats {
-                for item in Interruption.all { print(try await item.run(parts)) }
+                for item in Interruption.all where only.map(item.request.contains) ?? true {
+                    print(try await item.run(parts))
+                }
             }
             await parts.models.stop()
             exit(0)
