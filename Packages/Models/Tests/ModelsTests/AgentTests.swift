@@ -299,6 +299,7 @@ private let stubborn = "trap '' TERM; (trap '' TERM; while :; do sleep 1; done) 
     for (driver, script, expected) in cases {
         let script = try ScriptedAgent(driver, script)
         defer { script.remove() }
+        try await script.warmUp()
         #expect(await script.agent().status() == expected)
         #expect(await script.leftNothing())
     }

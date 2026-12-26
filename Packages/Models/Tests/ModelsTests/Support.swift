@@ -86,9 +86,10 @@ struct ScriptedAgent {
     func remove() { try? FileManager.default.removeItem(at: folder) }
 }
 
-/// Waits up to ten seconds for something that happens in another process.
+/// Waits up to 30 seconds for something that happens in another process: macOS examines every new program before its
+/// first start, one after the other.
 func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<500 {
+    for _ in 0..<1_500 {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(20))
     }
