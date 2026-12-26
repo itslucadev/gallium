@@ -17,6 +17,8 @@ enum PilotPrompt {
           [goal reached: told] if the user asked to be told something, or has to know something the screen does not \
         show. Before it, write only that, not what you did.
           [goal not reached: reason] if the screen does not show that the goal is reached.
+        - Go to a website or search the web with open_url. It opens a new tab. Never replace a page that the user has \
+        open by typing an address over it, unless they ask for that tab.
         - To quit an app, use quit_app. Closing and quitting need no question; the app asks about unsaved changes.
         - Show a plan when the user asks for one, or when a task has three or more separate parts. Then work through it. \
         Tick off each step as soon as the screen shows that it is done, together with your next action. The user sees \

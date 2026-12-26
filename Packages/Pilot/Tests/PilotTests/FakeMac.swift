@@ -24,6 +24,12 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var events: [InputEvent] = []
         var pressed: [NodeRef] = []
         var openedURLs: [URL] = []
+        /// The first app if nil.
+        var defaultBrowser: RunningApp?
+        /// Where the addresses were opened.
+        var browsers: [String] = []
+        /// The browser opens a page without coming to the front.
+        var staysBehind = false
         /// By list, also rows that no look reaches.
         var selected: [NodeRef: [NodeRef]] = [:]
         /// By bundle identifier.
@@ -201,7 +207,17 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
             state.front = process
         }
     }
-    func open(_ url: URL) async throws { state.withLock { $0.openedURLs.append(url) } }
+    func open(_ url: URL, in browser: RunningApp?) async throws -> RunningApp {
+        state.withLock { state in
+            state.openedURLs.append(url)
+            guard let shown = browser ?? state.defaultBrowser else { return state.apps[0] }
+            state.browsers.append(shown.name)
+            if !state.apps.contains(shown) { state.apps.append(shown) }
+            if !state.staysBehind { state.front = shown.process }
+            return shown
+        }
+    }
+    func bringToFront(_ app: RunningApp) async { change { $0.front = app.process } }
 
     // MARK: Pointer
 
@@ -275,6 +291,7 @@ extension LiveTaskPilot {
         var pace = LiveActionExecutor.Pace()
         pace.poll = .milliseconds(2)
         pace.appStart = .milliseconds(100)
+        pace.browserFront = .milliseconds(10)
         pace.typing = .zero
         pace.focus = .milliseconds(20)
         pace.ownKeyboard = .milliseconds(60)

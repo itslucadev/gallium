@@ -26,6 +26,8 @@ struct LiveActionExecutor: ActionExecutor {
         var poll = Duration.milliseconds(80)
         var appStart = Duration.seconds(12)
         var appEnd = Duration.seconds(5)
+        /// Until a browser that opened a page is asked to come to the front.
+        var browserFront = Duration.milliseconds(500)
         /// Between pieces of typed text, so that slow apps keep up.
         var typing = Duration.milliseconds(12)
         var focus = Duration.milliseconds(600)
@@ -68,7 +70,7 @@ struct LiveActionExecutor: ActionExecutor {
             guard let app = action.app else { throw ActionFailure(text: "App not found.") }
             try await quit(app, run: run)
         case .openURL(let url):
-            do { try await apps.open(url) } catch { throw ActionFailure(text: "The address could not be opened.") }
+            try await open(url, in: state.app, run: run)
         case .click(_, let kind):
             guard let target = action.target, let point = action.point else { throw ActionFailure.changed }
             try await click(target, hit: action.hit, at: point, kind, in: state, run: run)
@@ -90,6 +92,25 @@ struct LiveActionExecutor: ActionExecutor {
             guard .now < deadline else { throw ActionFailure(text: "The app did not come to the front.") }
             try await Task.sleep(for: pace.poll)
             try await run.checkpoint()
+        }
+    }
+
+    /// In a new tab of the browser that the user is looking at, otherwise in the default one.
+    private func open(_ url: URL, in front: RunningApp?, run: Run) async throws {
+        let browser: RunningApp
+        do { browser = try await apps.open(url, in: front.flatMap { $0.isBrowser ? $0 : nil }) } catch {
+            throw ActionFailure(text: "The address could not be opened.")
+        }
+        // A browser that stays behind looks as if nothing had happened, and the model would try it again in the page
+        // in front. The page is open either way, so this never fails.
+        for limit in [pace.browserFront, pace.browserFront] {
+            let deadline = ContinuousClock.now + limit
+            while .now < deadline {
+                if await apps.frontmost()?.process == browser.process { return }
+                try await Task.sleep(for: pace.poll)
+                try await run.checkpoint()
+            }
+            await apps.bringToFront(browser)
         }
     }
 

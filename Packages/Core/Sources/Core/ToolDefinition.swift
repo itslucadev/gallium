@@ -16,7 +16,8 @@ public struct ToolDefinition: Sendable, Equatable {
             "quit_app", "Quit an app. It asks by itself about unsaved changes.",
             ["app": text("Name or bundle identifier")], ["app"]),
         .init(
-            "open_url", "Open a web address in the default browser.", ["url": text("http or https address")], ["url"]),
+            "open_url", "Open a web address in a new tab. Uses the browser in front, otherwise the default one.",
+            ["url": text("http or https address")], ["url"]),
         .init(
             "click", "Click a control. Prefer element over x and y.",
             target.merging(["kind": choice(ClickKind.self)]) { $1 }),
