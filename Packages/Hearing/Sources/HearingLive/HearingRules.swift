@@ -25,7 +25,18 @@ struct HearingRules: Sendable {
     var longestHeldSpeech = 300 * sampleRate
     /// After the key goes up, for the end of the last word.
     var keptAfterKey = 2_400
-    var partialEvery = 16_000
+    /// How often the text so far is recognized: while a sentence is short, so that Gallium can act during it, and
+    /// later, when it would only cost energy.
+    var partialEvery = 4_000
+    var laterPartialEvery = 16_000
+    var frequentPartials = 10 * sampleRate
+    /// This much quiet after a word is worth a look at what was said. It ends nothing.
+    var pauseIsNoticedAfter = 2_400
+    /// Quiet is what is this much softer than the loudest part of the speech, or as soft as the room before it.
+    var quietShare: Float = 0.06
+    var quietAboveRoom: Float = 1.5
+    /// Louder than this is never quiet, however loud the room is.
+    var loudestQuiet: Float = 0.3
 
     // Short commands
     /// With less speech than this the recognizer often takes one language for another, so it also hears it after a clip.

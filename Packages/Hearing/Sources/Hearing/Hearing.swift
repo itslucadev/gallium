@@ -11,6 +11,8 @@ public struct Utterance: Sendable, Equatable, Identifiable {
     public let language: Locale.Language?
     /// False for a partial transcript that may still change.
     public let isFinal: Bool
+    /// The speaker has just paused after these words. If nothing follows, the final text is the same.
+    public let isPause: Bool
     /// When the first word began. Nil if the source does not measure it.
     public let began: ContinuousClock.Instant?
     /// When the last word ended; for a partial, how far it was heard.
@@ -18,13 +20,14 @@ public struct Utterance: Sendable, Equatable, Identifiable {
     public let voice: VoiceMatch
 
     public init(
-        id: UUID = UUID(), text: String, language: Locale.Language? = nil, isFinal: Bool,
+        id: UUID = UUID(), text: String, language: Locale.Language? = nil, isFinal: Bool, isPause: Bool = false,
         began: ContinuousClock.Instant? = nil, ended: ContinuousClock.Instant? = nil, voice: VoiceMatch = .notChecked
     ) {
         self.id = id
         self.text = text
         self.language = language
         self.isFinal = isFinal
+        self.isPause = isPause
         self.began = began
         self.ended = ended
         self.voice = voice

@@ -125,6 +125,11 @@ extension LiveHearing {
                 guard self.chain === chain else { return }
                 hear(block)
             }
+            guard speech != nil else { return }
+            let rest = await chain.rest
+            guard self.chain === chain else { return }
+            speech?.rest = rest
+            follow()
         } catch {
             fail(error, run.id)
         }

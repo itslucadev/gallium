@@ -6,6 +6,8 @@ final class Speech {
     let id = UUID()
     /// With a little before the first word.
     var audio: [Float]
+    /// What came after it and fills no block yet.
+    var rest: [Float] = []
     /// Only the blocks in which someone speaks, for voice ID.
     var spoken: [Float] = []
     /// While the talk key is held it is meant for Gallium, whoever speaks and however long the pauses are.
@@ -22,6 +24,14 @@ final class Speech {
     var lastVoice = 0
     var lastPartial = 0
     var lastText = ""
+    /// The loudest 16 ms, and the quietest moment right before the first word.
+    var loudest: Float = 0
+    var room: Float = 0
+    /// Nobody has spoken for a moment.
+    var isPausing = false
+    /// What was said up to the pause that goes on. The final text, if nothing follows.
+    var pauseText: String?
+    var isPauseRecognized = false
     var isAnnounced = false
     var isAnnouncedLater = false
     /// Probably the sound of the Mac. Looked at once more at the end.
@@ -69,6 +79,9 @@ extension LiveHearing {
         if speech == nil, change == .began {
             let new = Speech(audio: recent, isHeld: false)
             new.needsProof = situation?.playsOnSpeakers == true && (!block.hasReference || echo == .noSystemAudio)
+            new.room =
+                stride(from: 0, through: recent.count - rules.pauseIsNoticedAfter, by: rules.pauseIsNoticedAfter)
+                .map { Sound.level(recent[$0..<$0 + rules.pauseIsNoticedAfter]) }.min() ?? 0
             speech = new
         }
         recent = Array((recent + block.audio).suffix(rules.keptBeforeSpeech))
@@ -76,7 +89,9 @@ extension LiveHearing {
         if !speech.isHeld, mayBeMac(block) { speech.mayBeMac = true }
 
         speech.audio += block.audio
+        speech.rest = []
         if block.speechProbability >= rules.speechOn {
+            speech.loudest = max(speech.loudest, Sound.peakLevel(block.audio))
             speech.spoken += block.audio
             speech.lastVoice = speech.audio.count
             speech.began = speech.began ?? block.began
@@ -95,12 +110,38 @@ extension LiveHearing {
             // Cut at the longest length: the next one follows without a gap.
             if change != .ended, speech.keyUp == nil { recent = [] }
             updateMicrophone()
-        } else if !isRecognizing, !speech.isSilenced, speech.began != nil,
-            speech.audio.count - speech.lastPartial >= rules.partialEvery
-        {
-            speech.lastPartial = speech.audio.count
-            recognize(speech, isFinal: false)
         }
+    }
+
+    /// Looks at the audio that no block is full of yet. Recognizes often while someone speaks and at once when they
+    /// pause, so that Gallium can get ready or act before the end of speech is certain.
+    func follow() {
+        guard let speech, speech.began != nil else { return }
+        let rest = speech.rest
+        let isPausing = isQuiet(speech, rest)
+        if isPausing != speech.isPausing {
+            speech.isPausing = isPausing
+            speech.pauseText = nil
+            speech.isPauseRecognized = false
+        }
+        guard !isRecognizing, !speech.isSilenced else { return }
+        let length = speech.audio.count + rest.count
+        let isDue =
+            length - speech.lastPartial
+            >= (length < rules.frequentPartials ? rules.partialEvery : rules.laterPartialEvery)
+        guard isPausing ? !speech.isPauseRecognized : isDue else { return }
+        speech.lastPartial = length
+        speech.isPauseRecognized = isPausing
+        recognize(speech, rest: rest, isPausing ? .pause : .partial)
+    }
+
+    private func isQuiet(_ speech: Speech, _ rest: [Float]) -> Bool {
+        let missing = max(0, rules.pauseIsNoticedAfter - rest.count)
+        let end = speech.audio.suffix(missing) + rest.suffix(rules.pauseIsNoticedAfter)
+        let quiet = max(speech.loudest * rules.quietShare, speech.room * rules.quietAboveRoom)
+        if Sound.level(end) <= min(quiet, speech.loudest * rules.loudestQuiet) { return true }
+        // In a loud room only voice detection can tell.
+        return speech.audio.count - speech.lastVoice >= SpeechBlock.size
     }
 
     /// Whether the Mac was audible on speakers without a recording of it that is known to work.
@@ -113,7 +154,7 @@ extension LiveHearing {
         self.speech = nil
         guard speech.began != nil else { return }
         speech.audio = Array(speech.audio.prefix(speech.lastVoice + rules.keptAfterSpeech))
-        recognize(speech, isFinal: true)
+        recognize(speech, .final)
     }
 
     // MARK: Events
@@ -138,8 +179,11 @@ extension LiveHearing {
 
     // MARK: Voice ID and recognition
 
+    enum Moment { case partial, pause, final }
+
     /// One after the other; a partial text is left out while another recognition is running.
-    private func recognize(_ speech: Speech, isFinal: Bool) {
+    private func recognize(_ speech: Speech, rest: [Float] = [], _ moment: Moment) {
+        let isFinal = moment == .final
         guard let run, let toolkit else { return }
         let previous = recognition
         let check = VoiceCheck(prints, microphone: microphone?.microphone, rules: rules)
@@ -147,13 +191,16 @@ extension LiveHearing {
         if isFinal { unfinished += 1 }
         let task = Task {
             await previous?.value
-            if self.run?.id == run.id { await judge(speech, isFinal: isFinal, run, toolkit, check) }
+            if self.run?.id == run.id { await judge(speech, rest, moment, run, toolkit, check) }
             if isFinal { finished() }
         }
         recognition = task
         Task {
             await task.value
-            if recognition == task { isRecognizing = false }
+            guard recognition == task else { return }
+            isRecognizing = false
+            // A pause that began meanwhile.
+            follow()
         }
     }
 
@@ -165,9 +212,11 @@ extension LiveHearing {
     }
 
     private func judge(
-        _ speech: Speech, isFinal: Bool, _ run: Run, _ toolkit: HearingToolkit, _ check: VoiceCheck
+        _ speech: Speech, _ rest: [Float], _ moment: Moment, _ run: Run, _ toolkit: HearingToolkit,
+        _ check: VoiceCheck
     ) async {
-        let (audio, spoken) = (speech.audio, speech.spoken)
+        let isFinal = moment == .final
+        let (audio, spoken) = (speech.audio + rest, speech.spoken)
         guard let began = speech.began, let ended = speech.ended else { return }
         // A partial of speech that was closed meanwhile.
         guard isFinal || self.speech === speech else { return }
@@ -183,6 +232,8 @@ extension LiveHearing {
             if speech.isHeld { voice = .notChecked }
             // The voice says who it was, not whether it counts. It decides only about what the Mac may have played.
             let isPerson = speech.needsProof ? voice == .confirmed : !speech.mayBeMac || voice != .rejected
+            // Something may be done about what is not final yet, so there nothing the Mac may have played gets through.
+            if !isFinal, isPerson, speech.mayBeMac, voice != .confirmed { return }
             if isFinal { publish(SpeechSummary(began: began, ended: ended, voice: voice)) }
             guard isPerson else {
                 if isFinal || spoken.count >= rules.enoughToGiveUp {
@@ -192,27 +243,40 @@ extension LiveHearing {
                 return
             }
 
-            let isShort = spoken.count < rules.shortSpeech && audio.count <= rules.longestAfterClip
-            let clips = isFinal && isShort ? await toolkit.clips.ready() : []
-            let text =
-                try await
-                (clips.isEmpty
-                ? toolkit.recognizer.text(of: audio, speech: speech.id)
-                : ShortSpeech.text(
-                    of: audio, after: clips, with: toolkit.recognizer, patience: rules.patienceForClips))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let text: String
+            if isFinal, let known = speech.pauseText {
+                text = known
+            } else {
+                text = try await self.text(of: audio, speech, isShort: spoken.count < rules.shortSpeech, moment, toolkit)
+            }
             guard self.run?.id == run.id, isFinal || self.speech === speech else { return }
+            // Someone may have gone on meanwhile.
+            let isPause = moment == .pause && speech.isPausing
+            if isPause { speech.pauseText = text }
             guard !text.isEmpty else { return isFinal ? discard(speech) : () }
-            guard isFinal || text != speech.lastText else { return }
+            guard isFinal || isPause || text != speech.lastText else { return }
             speech.lastText = text
             announce(speech)
             run.events.yield(
                 .utterance(
                     Utterance(
-                        id: speech.id, text: text, language: SpokenLanguage.of(text), isFinal: isFinal, began: began,
-                        ended: ended, voice: voice)))
+                        id: speech.id, text: text, language: SpokenLanguage.of(text), isFinal: isFinal,
+                        isPause: isPause, began: began, ended: ended, voice: voice)))
         } catch {
             fail(error, run.id)
         }
+    }
+
+    private func text(
+        of audio: [Float], _ speech: Speech, isShort: Bool, _ moment: Moment, _ toolkit: HearingToolkit
+    ) async throws -> String {
+        let isShort = isShort && audio.count <= rules.longestAfterClip
+        // What a pause brings may be the final text, so it is recognized with the same care.
+        let clips = moment != .partial && isShort ? await toolkit.clips.ready() : []
+        let text =
+            try await clips.isEmpty
+            ? toolkit.recognizer.text(of: audio, speech: speech.id)
+            : ShortSpeech.text(of: audio, after: clips, with: toolkit.recognizer, patience: rules.patienceForClips)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

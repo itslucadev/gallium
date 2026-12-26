@@ -27,6 +27,8 @@ actor ListeningChain {
     private(set) var position = 0
     private var blocksEnd = 0
     private var waiting: [Float] = []
+    /// Cleaned audio that no block is full of yet. Empty while the gate has to look at it first.
+    var rest: [Float] { isGated ? [] : waiting }
     private var isGated = false
     /// The position from which on a reference was recorded without a break.
     private var referenceBegan: Int?
