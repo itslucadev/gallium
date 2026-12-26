@@ -18,6 +18,10 @@ final class SpeechPlayer: Sendable {
         var turn = 0
         var events: AsyncStream<Event>.Continuation?
         var hasStarted = false
+        /// Counts for the next answers too.
+        var isHeld = false
+        /// The last second that was played of this answer.
+        var last: [Float] = []
         var listeners: [Int: AsyncStream<PlayedAudio>.Continuation] = [:]
         var nextListener = 0
         /// Keeps the output running while there is something to do.
@@ -61,11 +65,37 @@ final class SpeechPlayer: Sendable {
             guard turn == nil || turn == state.turn else { return nil }
             state.turn += 1
             var queue = PlaybackQueue(after: state.queue)
+            if state.isHeld { queue.pause() }
+            state.last = []
             swap(&queue, &state.queue)
             defer { state.events = nil }
             return (queue, state.events)
         }
         old?.1?.finish()
+    }
+
+    /// Silent within a few milliseconds, or goes on from the last pause between words.
+    func hold(_ isHeld: Bool) {
+        deliver()
+        state.withLock { state in
+            guard state.isHeld != isHeld else { return }
+            state.isHeld = isHeld
+            if isHeld {
+                state.queue.pause()
+            } else {
+                state.queue.resume(after: Self.lastWords(of: state.last))
+                state.last = []
+            }
+        }
+    }
+
+    /// From the quietest moment on, so that no word begins in the middle.
+    static func lastWords(of played: [Float]) -> ArraySlice<Float> {
+        let window = Int(PlaybackQueue.sampleRate * 0.02)
+        let starts = stride(from: 0, to: played.count - window, by: window)
+        func loudness(_ start: Int) -> Float { played[start..<start + window].reduce(0) { $0 + $1 * $1 } }
+        guard let quietest = starts.min(by: { loudness($0) < loudness($1) }) else { return [] }
+        return played[quietest...]
     }
 
     func play(_ samples: [Float], turn: Int) { change(turn) { $0.add(samples) } }
@@ -186,6 +216,10 @@ final class SpeechPlayer: Sendable {
                 }
                 let starts = hasSound && !state.hasStarted
                 if hasSound { state.hasStarted = true }
+                for case .played(let samples, let range, _, isFadeOut: false) in taken.records {
+                    state.last += samples[range]
+                }
+                state.last = Array(state.last.suffix(Int(PlaybackQueue.sampleRate)))
                 return (taken, state.events, Array(state.listeners.values), starts)
             }
             if starts { events?.yield(.started) }

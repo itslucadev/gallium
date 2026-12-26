@@ -74,6 +74,8 @@ public final class LiveVoice: SpeechOutput, VoiceCatalog, PlayedAudioSource {
         elevenLabs.prepare(voice: voice, key: key, language: language)
     }
 
+    public func hold(_ isHeld: Bool) { player.hold(isHeld) }
+
     public func stop() async {
         let task = current.withLock { current in
             player.silence()

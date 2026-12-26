@@ -30,6 +30,8 @@ struct PlaybackQueue {
     /// Samples added and played since the start.
     private(set) var added = 0
     private(set) var played = 0
+    /// Silent for a while. What comes in meanwhile waits.
+    private(set) var isPaused = false
     /// Nothing more is coming.
     var isEnded = false
 
@@ -43,12 +45,12 @@ struct PlaybackQueue {
     var isFinished: Bool { isEnded && head == items.count && records.isEmpty }
 
     /// Whether there is something the audio thread should have taken by now.
-    var isWaitingForOutput: Bool { head < items.count && (!isHolding || canStart) }
+    var isWaitingForOutput: Bool { !isPaused && head < items.count && (!isHolding || canStart) }
 
     private var canStart: Bool { added - played >= Self.lead || marksAhead > 0 || isEnded }
 
     private var fadedRest: [Float] {
-        guard !isHolding, head < items.count, case .samples(let samples) = items[head] else { return [] }
+        guard !isPaused, !isHolding, head < items.count, case .samples(let samples) = items[head] else { return [] }
         let rest = samples[offset...].prefix(Self.fadeLength)
         return rest.enumerated().map { $1 * (1 - Float($0 + 1) / Float(rest.count)) }
     }
@@ -80,6 +82,30 @@ struct PlaybackQueue {
         }
     }
 
+    // MARK: Pausing
+
+    mutating func pause() {
+        guard !isPaused else { return }
+        fadeOut = fadedRest
+        isPaused = true
+    }
+
+    /// - Parameter again: The last samples that were played, to be played once more.
+    mutating func resume(after again: ArraySlice<Float> = []) {
+        guard isPaused else { return }
+        isPaused = false
+        fadeOut = []
+        isHolding = true
+        guard !again.isEmpty else { return }
+        if head < items.count, case .samples(let samples) = items[head] {
+            items[head] = .samples(Array(again) + samples[offset...])
+        } else {
+            items.insert(.samples(Array(again)), at: head)
+        }
+        offset = 0
+        played -= again.count
+    }
+
     // MARK: Playing
 
     /// Fills the buffer, with silence where nothing is there. Runs on the audio thread.
@@ -93,6 +119,7 @@ struct PlaybackQueue {
             records.append(.played(samples: fadeOut, range: 0..<filled, hostTime: hostTime, isFadeOut: true))
             fadeOut = []
         }
+        guard !isPaused else { return }
         if isHolding {
             guard canStart else { return }
             isHolding = false

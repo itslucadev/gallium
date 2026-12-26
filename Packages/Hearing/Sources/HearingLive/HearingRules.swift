@@ -14,6 +14,11 @@ struct HearingRules: Sendable {
     /// -50 dBFS: what is left of a cancelled echo is quieter in every part of a block.
     var gate: Float = 0.00316
 
+    /// Gallium's own voice is known this long after it was played, at the latest.
+    var ownSoundArrivesWithin = Duration.milliseconds(50)
+    /// The room goes on this long after it.
+    var ownSoundEchoes = Duration.seconds(1)
+
     // Voice detection
     var speechOn: Float = 0.5
     var speechOff: Float = 0.35

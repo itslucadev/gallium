@@ -27,6 +27,12 @@ extension Parts {
         let hearing = LiveHearing(mode: setup.current.listening)
         let voice = LiveVoice(
             key: keys.voice, choice: { setup.current.voice }, report: { contact.report($0) })
+        Task {
+            for await piece in voice.playedAudio() {
+                await hearing.played(
+                    OwnSound(samples: piece.samples, sampleRate: piece.sampleRate, hostTime: piece.hostTime))
+            }
+        }
         return Parts(
             settings: settings, secrets: secrets,
             hearing: PatientHearing(hearing: hearing) {

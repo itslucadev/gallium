@@ -81,6 +81,7 @@ extension LiveHearing {
         nextMicrophone?.capture.close()
         microphone = nil
         nextMicrophone = nil
+        early = []
         if let speech { discard(speech) }
         speech = nil
         chain = nil
@@ -114,9 +115,39 @@ extension LiveHearing {
             nextMicrophone?.waiting.append(piece)
             return
         }
-        guard microphone?.id == id, let toolkit, let run else { return }
+        guard microphone?.id == id else { return }
         microphone?.lastAudio = piece.time
         checkReference(piece)
+        early.append(piece)
+        // The recording of the Mac comes with the microphone, Gallium's own sound a little later.
+        let mustWait = needsOwnSound(piece) && own.isAudible(at: piece.time, tail: rules.ownSoundEchoes)
+        while let first = early.first,
+            !mustWait || first.time + rules.ownSoundArrivesWithin <= piece.time
+        {
+            early.removeFirst()
+            await hear(withOwnSound(first))
+            guard microphone?.id == id else { return }
+        }
+    }
+
+    /// Whether macOS did not record what the Mac played.
+    private func needsOwnSound(_ piece: CapturedAudio) -> Bool {
+        isAlwaysOn && toolkit?.canceller != nil && situation?.output?.isHeadphones != true
+            && (piece.reference == nil || echo == .noSystemAudio || !hasHeardMac)
+    }
+
+    private func withOwnSound(_ piece: CapturedAudio) -> CapturedAudio {
+        guard needsOwnSound(piece), own.isAudible(at: piece.time, tail: rules.ownSoundEchoes),
+            piece.reference?.contains(where: { $0 != 0 }) != true
+        else { return piece }
+        return CapturedAudio(
+            microphone: piece.microphone,
+            reference: own.read(piece.microphone.count, at: piece.time, sampleRate: piece.sampleRate),
+            sampleRate: piece.sampleRate, time: piece.time)
+    }
+
+    private func hear(_ piece: CapturedAudio) async {
+        guard let toolkit, let run else { return }
         let chain = chain ?? ListeningChain(rules: rules, toolkit: toolkit) { [level] in level.send($0) }
         self.chain = chain
         do {

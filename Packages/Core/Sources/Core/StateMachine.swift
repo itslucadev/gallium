@@ -1,6 +1,6 @@
 /// Everything that can change the app state.
 public enum StateEvent: Sendable, Equatable {
-    /// Speech began. Interrupts a spoken answer.
+    /// Speech began. A spoken answer waits until it is clear what it was.
     case speechStarted
     /// Speech began with the talk key held. Counts with the microphone switched off and during a call too.
     case heldSpeechStarted
@@ -14,6 +14,8 @@ public enum StateEvent: Sendable, Equatable {
     case answerStarted
     /// The spoken answer ended.
     case answerEnded
+    /// The user spoke over the answer, so the rest of it is not spoken any more.
+    case answerInterrupted
     /// The request is finished; an answer may still be playing.
     case finished
     /// The request failed.
@@ -88,6 +90,10 @@ public struct StateMachine: Sendable, Equatable {
             isSpeaking = true
         case .answerEnded:
             isSpeaking = false
+        case .answerInterrupted:
+            // The answer is over; a running task goes on until the new request replaces it.
+            if activity != .working { activity = .none }
+            isSpeaking = false
         case .finished:
             guard isBusy else { return }
             activity = .done
@@ -120,9 +126,7 @@ public struct StateMachine: Sendable, Equatable {
     private var isBusy: Bool { activity == .thinking || activity == .working }
 
     private mutating func beginSpeech() {
-        // An interrupted answer is over; a running task goes on until the new request replaces it.
-        if activity != .working, isSpeaking || !isBusy { activity = .none }
-        isSpeaking = false
+        if !isBusy, !isSpeaking { activity = .none }
         hearsSpeech = true
     }
 

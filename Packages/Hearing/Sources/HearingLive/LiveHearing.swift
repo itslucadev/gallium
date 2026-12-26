@@ -67,6 +67,10 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
     var isReferenceMissing = false
     /// The recording of the Mac was audible once, so there is access to system audio.
     var hasHeardMac = false
+    /// Gallium's own voice, as the app played it.
+    var own = OwnReference()
+    /// What the microphone recorded while the own voice for the same moment may still be on its way.
+    var early: [CapturedAudio] = []
     var enrollment: (any AudioCapture)?
     var isEnrolling = false
     /// A language that the user does not speak.
@@ -227,6 +231,9 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         silentReference = 0
     }
 
+    /// What Gallium plays, so that it can take its own voice out of the microphone even without access to system audio.
+    public func played(_ sound: OwnSound) { own.add(sound) }
+
     public func listenDuringCall() {
         listensDuringCall = calls.isInCall
         // The app of the call uses the microphone too.
@@ -326,6 +333,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
 
     func publish(_ last: SpeechSummary? = nil) {
         let voices = VoiceCheck(prints, microphone: situation?.microphone, rules: rules)
+        if snapshot.value.echo != echo { HearingLog.echo(echo, knowsMac: hasHeardMac) }
         snapshot.send(
             ListeningSnapshot(
                 mode: mode, microphone: situation?.microphone, isMicrophoneOpen: microphone != nil || enrollment != nil,

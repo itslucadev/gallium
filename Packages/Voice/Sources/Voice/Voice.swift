@@ -16,10 +16,14 @@ public protocol SpeechOutput: Sendable {
     func speak(
         _ text: AsyncStream<String>, language: Locale.Language?
     ) -> AsyncThrowingStream<SpeechEvent, any Error>
+    /// Someone may be speaking to Gallium: silent at once, and with `false` it goes on with the last words. Counts for
+    /// everything that is spoken meanwhile.
+    func hold(_ isHeld: Bool)
     /// Silent at once; what was not spoken yet is dropped.
     func stop() async
 }
 
 extension SpeechOutput {
     public func prepare(language: Locale.Language?) async {}
+    public func hold(_ isHeld: Bool) {}
 }

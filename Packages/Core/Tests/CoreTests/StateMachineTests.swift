@@ -32,11 +32,24 @@ private func machine(after events: StateEvent...) -> StateMachine {
             machine(after: .requestAccepted, .taskStarted, .speechStarted, .speechIgnored).state == .working)
     }
 
-    @Test func speakingOverAnAnswerStopsIt() {
-        var machine = machine(after: .requestAccepted, .answerStarted, .speechStarted)
+    @Test func anAnswerGoesOnAfterSpeechThatWasNothing() {
+        var machine = machine(after: .requestAccepted, .answerStarted, .finished, .speechStarted)
+        #expect(machine.state == .listening)
+        machine.handle(.speechIgnored)
+        #expect(machine.state == .speaking)
+        machine.handle(.answerEnded)
+        #expect(machine.state == .done)
+    }
+
+    @Test func speakingOverAnAnswerEndsIt() {
+        let taskAfterwards = machine(
+            after: .requestAccepted, .taskStarted, .answerStarted, .speechStarted, .answerInterrupted, .speechIgnored)
+        var machine = machine(after: .requestAccepted, .answerStarted, .speechStarted, .answerInterrupted)
         #expect(machine.state == .listening)
         machine.handle(.speechIgnored)
         #expect(machine.state == .idle)
+        // A task goes on.
+        #expect(taskAfterwards.state == .working)
     }
 
     @Test func newRequestReplacesARunningTask() {

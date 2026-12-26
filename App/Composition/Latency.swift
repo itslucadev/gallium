@@ -109,6 +109,7 @@ struct MeasuredVoice: SpeechOutput {
     }
 
     func prepare(language: Locale.Language?) async { await voice.prepare(language: language) }
+    func hold(_ isHeld: Bool) { voice.hold(isHeld) }
     func stop() async { await voice.stop() }
 }
 

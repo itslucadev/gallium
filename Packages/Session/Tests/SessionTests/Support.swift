@@ -254,10 +254,12 @@ final class TestVoice: SpeechOutput {
         func send(_ event: SpeechEvent) { events.yield(event) }
         func finish(_ problem: Problem? = nil) { events.finish(throwing: problem) }
     }
-    private let state = Mutex((spoken: [Spoken](), stops: 0))
+    private let state = Mutex((spoken: [Spoken](), stops: 0, isHeld: false))
 
     var spoken: [Spoken] { state.withLock { $0.spoken } }
     var stops: Int { state.withLock { $0.stops } }
+    var isHeld: Bool { state.withLock { $0.isHeld } }
+    func hold(_ isHeld: Bool) { state.withLock { $0.isHeld = isHeld } }
 
     func speak(
         _ text: AsyncStream<String>, language: Locale.Language?

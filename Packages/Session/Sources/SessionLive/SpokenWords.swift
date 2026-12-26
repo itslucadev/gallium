@@ -8,10 +8,39 @@ enum SpokenWords {
     static func consent(_ text: String, to kind: Confirmation.Kind) -> Consent {
         let words = normalized(text)
         if yes.contains(words) || yesTo[kind, default: []].contains(words) { return .yes }
-        return no.contains(words) || stop.contains(words) ? .no : .unclear
+        return no.contains(words) || isStop(text) ? .no : .unclear
     }
 
-    static func isStop(_ text: String) -> Bool { stop.contains(normalized(text)) }
+    /// Also "nein, stopp stopp" and "warte mal": whoever wants to say something first can say "go on" later.
+    static func isStop(_ text: String) -> Bool { consists(text, of: stop) }
+
+    /// Whether Gallium shall only stop talking.
+    static func isQuiet(_ text: String) -> Bool { consists(text, of: quiet) }
+
+    /// Whether the words are more than the sounds of someone who listens. Those do not end an answer.
+    static func areMoreThanListening(_ text: String) -> Bool {
+        !normalized(text).split(separator: " ").allSatisfy { listening.contains(String($0)) }
+    }
+
+    /// Whether nothing is said but these phrases, once or several times, and words that change nothing about them.
+    private static func consists(_ text: String, of phrases: Set<String>) -> Bool {
+        var rest = normalized(text).split(separator: " ").map(String.init).filter { !fillers.contains($0) }[...]
+        var isFound = false
+        while !rest.isEmpty {
+            // The longest first, so that no phrase is taken for the beginning of another one.
+            if let count = (1...min(4, rest.count)).last(where: {
+                phrases.contains(rest.prefix($0).joined(separator: " "))
+            }) {
+                isFound = true
+                rest = rest.dropFirst(count)
+            } else if let first = rest.first, besides.contains(first) || isName(first) {
+                rest = rest.dropFirst()
+            } else {
+                return false
+            }
+        }
+        return isFound
+    }
 
     /// Whether this only asks to continue what came right before.
     static func isGoOn(_ text: String) -> Bool { goOn.contains(normalized(text)) }
@@ -44,7 +73,8 @@ enum SpokenWords {
     /// Whether this is only one of the fixed words, which mean nothing without what came before.
     static func isFixed(_ text: String) -> Bool {
         let words = normalized(text)
-        return ([yes, no, goOn, again, stop] + yesTo.values).contains { $0.contains(words) }
+        return ([yes, no, goOn, again] + yesTo.values).contains { $0.contains(words) } || isStop(text)
+            || isQuiet(text)
     }
 
     /// Whether the first or last word is Gallium's name, as when calling someone.
@@ -113,8 +143,27 @@ enum SpokenWords {
         "versuch es noch mal", "versuch es nochmal", "versuch es noch einmal", "probier es noch mal",
         "probier es nochmal", "probier es noch einmal", "mach es noch mal", "mach es nochmal", "mach es noch einmal")
     private static let stop = set(
-        "stop", "stop it", "stop that", "stop now", "please stop", "stop please", "cancel", "cancel that", "halt",
-        "stopp", "stopp das", "stopp jetzt", "stopp bitte", "bitte stopp", "stop bitte", "bitte stop", "hör auf",
-        "hör bitte auf", "hör auf bitte", "bitte hör auf", "aufhören", "bitte aufhören", "abbrechen", "bitte abbrechen",
-        "brich ab", "brich bitte ab", "brich das ab")
+        "stop", "stop it", "stop that", "cancel", "cancel that", "cancel it", "halt", "abort", "enough",
+        "that's enough",
+        "stopp", "stopp das", "hör auf", "hör damit auf", "aufhören", "abbrechen", "abbruch", "brich ab",
+        "brich das ab",
+        "das reicht", "es reicht", "schluss", "schluss damit",
+        // Someone who wants to say something first.
+        "wait", "wait a second", "wait a minute", "wait a moment", "hold on", "hang on", "one moment", "one second",
+        "just a moment", "warte", "wart", "moment", "einen moment",
+        "sekunde", "eine sekunde")
+    private static let quiet = set(
+        "quiet", "be quiet", "silence", "shut up", "hush", "stop talking", "ruhe", "sei still", "sei ruhig",
+        "sei leise",
+        "still", "leise", "halt den mund", "halt die klappe", "klappe", "hör auf zu reden", "nicht mehr reden")
+    /// Said anywhere in an order: "hör bitte jetzt auf".
+    private static let fillers = set("please", "now", "bitte", "jetzt", "mal", "doch", "kurz", "endlich")
+    /// Said along with an order, or before it.
+    private static let besides = set(
+        "no", "nein", "nee", "ok", "okay", "hey", "oh", "ah", "right", "sofort", "du", "so", "ja", "gut", "danke",
+        "thanks", "and", "und")
+    private static let listening = set(
+        "ja", "ok", "okay", "yes", "yeah", "mhm", "hm", "hmm", "mm", "aha", "ah", "oh", "uh", "um", "äh", "ähm", "gut",
+        "right",
+        "genau", "cool", "nice", "super")
 }

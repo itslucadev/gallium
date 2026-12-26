@@ -42,6 +42,34 @@ struct PlaybackTests {
         #expect(play(&queue, 12) == [Float](repeating: 0.5, count: 10) + [0, 0])
     }
 
+    @Test func aPauseLosesNothing() {
+        var queue = PlaybackQueue()
+        queue.add((0..<4_800).map { Float($0 + 1) })
+        queue.addMark(1)
+        queue.isEnded = true
+        _ = play(&queue, 1_000)
+        queue.pause()
+        let silent = play(&queue, 1_000)
+        #expect(silent[..<120].contains { $0 > 0 } && silent[120...].allSatisfy { $0 == 0 })
+        #expect(!queue.isWaitingForOutput, "a paused voice is not a broken speaker")
+        #expect(!queue.isFinished)
+        // Goes on with what was played last.
+        queue.resume(after: [998, 999, 1_000])
+        #expect(play(&queue, 5)[...] == [998, 999, 1_000, 1_001, 1_002])
+        _ = play(&queue, 4_800)
+        #expect(queue.played == 4_800)
+        _ = queue.takeRecords()
+        #expect(queue.isFinished)
+    }
+
+    @Test func goesOnFromTheLastPauseBetweenWords() {
+        let word = [Float](repeating: 0.5, count: 9_600)
+        let played = word + [Float](repeating: 0, count: 960) + word
+        let again = SpeechPlayer.lastWords(of: played)
+        #expect(again.startIndex == 9_600)
+        #expect(SpeechPlayer.lastWords(of: []).isEmpty)
+    }
+
     @Test func fadesOutWithinFiveMilliseconds() {
         var queue = PlaybackQueue()
         queue.add([Float](repeating: 1, count: 5_000))

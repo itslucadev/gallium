@@ -571,6 +571,44 @@ import Testing
         #expect(ears.events == [.ready])
     }
 
+    /// Without any access to system audio.
+    @Test func hearsThroughItsOwnVoice() async throws {
+        let audio = FakeAudioSystem()
+        audio.forbidTap()
+        let ears = Ears(.always, audio: audio, voiceprints: .user())
+        try await ears.listen()
+        audio.hear(silence(1))
+        try await ears.processed(1)
+        audio.play(true)
+        let own = tone(.stranger, 6)
+        await ears.hearing.played(OwnSound(samples: own, sampleRate: 16_000, time: audio.now))
+        audio.hear(Array(own[..<48_000]))
+        try await ears.processed(3.9)
+        #expect(ears.events == [.ready], "its own voice is nobody")
+        // Someone else speaks over it, so voice ID does not help.
+        audio.hear(zip(own[48_000...], tone(.unclear, 1) + silence(2)).map { $0 + $1 })
+        audio.hear(silence(1.5))
+        try await until { ears.finals.count == 1 }
+        #expect(ears.events[1] == .speechStarted)
+    }
+
+    /// Its own voice says nothing about a video that plays as well.
+    @Test func itsOwnVoiceVouchesForNoVideo() async throws {
+        let audio = FakeAudioSystem()
+        audio.forbidTap()
+        let ears = Ears(.always, audio: audio, voiceprints: .user())
+        try await ears.listen()
+        audio.change {
+            $0.output = AudioOutput(isHeadphones: false, isRunning: true)
+            $0.processes = [AudioProcess(bundleID: "app.video", usesMicrophone: false, playsSound: true)]
+        }
+        await ears.hearing.played(OwnSound(samples: tone(.user, 5), sampleRate: 16_000, time: audio.now))
+        audio.hear(zip(tone(.user, 5), tone(.stranger, 4) + silence(1)).map { $0 + $1 })
+        audio.hear(silence(2))
+        try await until { ears.snapshot.lastSpeech != nil }
+        #expect(ears.finals.isEmpty)
+    }
+
     /// macOS delivers only silence when the permission is missing.
     @Test func noticesThatItCanNotHearItsOwnVoice() async throws {
         let ears = Ears(.always, audio: FakeAudioSystem(playing: true))

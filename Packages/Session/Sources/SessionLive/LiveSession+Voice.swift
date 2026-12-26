@@ -17,6 +17,10 @@ struct VoiceState {
     var endedAt: ContinuousClock.Instant?
     /// The user spoke over this part of the answer or began to dictate; the rest of it is text only.
     var isMuted = false
+    /// The voice waits since then, because someone began to speak.
+    var heldSince: ContinuousClock.Instant?
+    /// The user wants to hear nothing more about this request.
+    var quietRun: UUID?
     /// Everything the voice was given since it was last silent, to recognize its echo.
     var script = ""
     /// The sentences spoken to their end for the last request.
@@ -29,7 +33,7 @@ struct VoiceState {
 
 extension LiveSession {
     func speak(_ piece: String, for run: UUID, in language: Locale.Language) {
-        guard maySpeak, !output.isMuted else { return }
+        guard maySpeak, !output.isMuted, output.quietRun != run else { return }
         if output.segments.last?.isOpen != true {
             guard !piece.isBlank else { return }
             openSegment(for: run, in: language)
@@ -47,7 +51,8 @@ extension LiveSession {
 
     /// Silent at once. What was not spoken yet stays readable as text.
     func silence() {
-        guard output.isBusy else { return }
+        guard output.isBusy else { return releaseVoice() }
+        output.heldSince = nil
         let segments = output.segments
         output.segments = []
         for segment in segments {
@@ -57,6 +62,8 @@ extension LiveSession {
         let previous = output.last
         output.last = Task { [voice = parts.voice] in
             await voice.stop()
+            // Unless someone speaks again already.
+            if output.heldSince == nil { voice.hold(false) }
             await previous?.value
         }
         becameSilent()
@@ -130,6 +137,20 @@ extension LiveSession {
         output.isBusy || output.endedAt.map { clock.now() - $0 < rules.echoTail } ?? false
     }
 
+    /// Someone speaks, and nobody knows yet whether it is for Gallium: silent, but nothing is lost.
+    func holdVoice() {
+        output.heldSince = output.heldSince ?? clock.now()
+        parts.voice.hold(true)
+    }
+
+    /// It was nothing. After a long time nobody remembers what the answer was about, so it stays text.
+    func releaseVoice() {
+        guard let since = output.heldSince else { return }
+        if clock.now() - since > rules.voiceWaits, output.isBusy { return interruptVoice() }
+        output.heldSince = nil
+        parts.voice.hold(false)
+    }
+
     /// The user spoke over the answer or dictates: silent at once, and the main model learns how far it got.
     func interruptVoice() {
         guard let segment = output.segments.first else { return }
@@ -137,6 +158,7 @@ extension LiveSession {
         let heard = output.spoken?.sentences.joined(separator: " ") ?? ""
         if run?.id == segment.run { run?.exchange.heard = heard }
         conversation.wasInterrupted(segment.run, heard: heard)
+        machine.handle(.answerInterrupted)
         silence()
     }
 }

@@ -12,6 +12,9 @@ struct SessionRules: Sendable {
     /// For a request that began before the end of the sentence, if nobody ever says that it has ended.
     var trialLasts = Duration.seconds(10)
 
+    /// The answer waits this long for someone who speaks to somebody else.
+    var voiceWaits = Duration.seconds(10)
+
     // How long a helper may take before the request goes on without it.
     /// Longer than the decision model's own limit, which gives the better fallback.
     var decisionLimit = Duration.seconds(2)

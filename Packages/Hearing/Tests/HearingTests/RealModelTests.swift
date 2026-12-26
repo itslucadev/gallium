@@ -184,14 +184,14 @@ struct RealModelTests {
     }
 }
 
-private enum RealModels {
+enum RealModels {
     static let folder = ProcessInfo.processInfo.environment["GALLIUM_MODELS"].map { URL(filePath: $0) }
     static let source = FluidModels(store: ModelStore(folder: folder ?? .temporaryDirectory))
 
     static func toolkit() async throws -> HearingToolkit { try await source.load(Set(ModelPart.allCases)) { _ in } }
 }
 
-private enum Speaker {
+enum Speaker {
     /// A system voice as 16 kHz audio. `say -o` writes a file and plays nothing.
     static func say(_ text: String, _ voice: String) throws -> [Float] {
         let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")

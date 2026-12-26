@@ -19,6 +19,8 @@ struct Speech: Sendable {
     /// The task was already paused by the user's mouse.
     let beganInPause: Bool
     var isHotkey: Bool
+    /// These words were an order to stop or be quiet, and it was followed before the end of speech.
+    var followed: String?
     var voice = VoiceMatch.notChecked
     /// From the first to the last word. Nil if hearing did not measure it.
     var length: Duration?
@@ -105,6 +107,7 @@ extension LiveSession {
         ears.speech = nil
         abandonAhead()
         heard = nil
+        releaseVoice()
         showWhatSpeechHid()
     }
 
@@ -163,7 +166,7 @@ extension LiveSession {
             interruptedVoice: output.isBusy || (ears.talkKeyIsDown && ears.keyInterruptedVoice),
             beganInPause: canAnswer && pauses.contains(.takeover), isHotkey: isHeld)
         ears.keyInterruptedVoice = false
-        interruptVoice()
+        if isHeld { interruptVoice() } else { holdVoice() }
         heard = nil
         machine.handle(isHeld ? .heldSpeechStarted : .speechStarted)
         prepareToDecide()
@@ -187,24 +190,37 @@ extension LiveSession {
         heard = utterance.text
         guard var speech = ears.speech else { return }
         speech.voice = utterance.voice
-        guard utterance.isFinal else { return goAhead(with: utterance, speech) }
+        let isEcho =
+            mayBeEcho(speech, began: utterance.began) && self.isEcho(utterance.text, utterance.voice)
+        // The user speaks, not somebody else or the Mac: the answer is over, whoever they talk to.
+        let isMeant = !inquiries.isEmpty || SpokenWords.areMoreThanListening(utterance.text)
+        if !isEcho, speech.trust == .trusted, isMeant, !utterance.text.isBlank { interruptVoice() }
+        guard utterance.isFinal else {
+            if utterance.isPause, !isEcho, followFixedOrder(utterance.text, speech) {
+                ears.speech?.followed = utterance.text
+                return
+            }
+            return goAhead(with: utterance, speech)
+        }
         ears.speech = nil
         speech.endedAt = utterance.ended ?? clock.now()
         if let began = utterance.began, let ended = utterance.ended { speech.length = ended - began }
         let text = utterance.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if ears.ahead?.utterance != utterance.id { abandonAhead() }
+        if let followed = speech.followed, SpokenWords.isSame(followed, text) { return ignoreSpeech(speech.id) }
         if ears.ahead?.isStopped == true { return ignoreSpeech(speech.id) }
         if confirmTrial(text, speech) { return }
         let mayBeEcho = mayBeEcho(speech, began: utterance.began)
         if mayBeEcho || !(inquiries.first.map { isAnswerable($0, at: utterance.began) } ?? false) {
             speech.inquiry = nil
         }
-        guard !text.isEmpty, !(mayBeEcho && isEcho(text, speech.voice)) else { return ignoreSpeech(speech.id) }
+        guard !text.isEmpty, !isEcho else { return ignoreSpeech(speech.id) }
 
         if let inquiry = inquiries.first, let confirmation = inquiry.confirmation {
             switch SpokenWords.consent(text, to: confirmation.kind) {
             case .yes:
                 if speech.inquiry == inquiry.id, speech.trust == .trusted {
+                    interruptVoice()
                     answer(inquiry.id, .yes)
                 } else {
                     inquiries[0].wasYesIgnored = true
@@ -213,6 +229,7 @@ extension LiveSession {
                 }
                 return ignoreSpeech(speech.id)
             case .no:
+                interruptVoice()
                 if SpokenWords.isStop(text) { return stop() }
                 answer(inquiry.id, .no)
                 return ignoreSpeech(speech.id)
@@ -222,7 +239,7 @@ extension LiveSession {
                 if speech.inquiry == inquiry.id, speech.voice != .rejected { answer(inquiry.id, .no) }
             }
         }
-        if run != nil || output.isBusy || speech.interruptedVoice, SpokenWords.isStop(text) { return stop() }
+        if followFixedOrder(text, speech) { return ignoreSpeech(speech.id) }
         if endsPause(text) {
             // The task goes on without another check. So the user must hold the talk key or be known by voice, and must
             // have seen the pause; a video or Gallium's own voice does not count.
@@ -246,6 +263,23 @@ extension LiveSession {
         }
     }
 
+    /// "Stop" and "be quiet" need no model and no end of speech, and may come from anyone. Only while there is something
+    /// to end.
+    private func followFixedOrder(_ text: String, _ speech: Speech) -> Bool {
+        guard run != nil || output.isBusy || speech.interruptedVoice else { return false }
+        if SpokenWords.isStop(text) {
+            interruptVoice()
+            stop()
+            // The sentence may still go on, with another request.
+            ears.ahead = nil
+            return true
+        }
+        guard SpokenWords.isQuiet(text) else { return false }
+        output.quietRun = run?.id
+        interruptVoice()
+        return true
+    }
+
     func mayBeEcho(_ speech: Speech, began: ContinuousClock.Instant?) -> Bool {
         // Hearing notices speech a little after it began, so its own measurement is the stricter one.
         speech.mayBeEcho || isBefore(began, speech.quietSince.map { $0 + rules.echoTail })
@@ -256,7 +290,8 @@ extension LiveSession {
 
     /// Gallium's own voice is never the enrolled one, so there a few misheard words do not make it a person.
     private func isEcho(_ text: String, _ voice: VoiceMatch) -> Bool {
-        SpokenWords.isEcho(text, of: output.script)
+        if voice == .confirmed, SpokenWords.isStop(text) || SpokenWords.isQuiet(text) { return false }
+        return SpokenWords.isEcho(text, of: output.script)
             || (voice == .rejected && SpokenWords.isNearlyEcho(text, of: output.script))
     }
 
@@ -271,6 +306,7 @@ extension LiveSession {
         ears.speech = nil
         abandonAhead()
         heard = nil
+        releaseVoice()
         machine.handle(.speechIgnored)
         showWhatSpeechHid()
     }
@@ -329,10 +365,12 @@ extension LiveSession {
             ignoreSpeech(speech.id)
         } else if isReply, let inquiry = inquiries.first, inquiry.id == speech.inquiry {
             noteVoice(of: speech)
+            interruptVoice()
             answer(inquiry.id, .text(text, speech.trust))
             ignoreSpeech(speech.id)
         } else {
             noteVoice(of: speech)
+            interruptVoice()
             language = spokenIn ?? Phrases.language(of: text, otherwise: language)
             begin(Request(text: text, origin: origin, trust: speech.trust, language: language), decided, steps: steps)
         }

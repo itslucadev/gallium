@@ -75,7 +75,9 @@ extension LiveHearing {
             }
             speech?.keyUp = nil
         } else if let speech, speech.isHeld {
-            speech.keyUp = await (chain?.position ?? 0) + rules.keptAfterKey
+            let early = early.reduce(0) { $0 + Double($1.microphone.count) / $1.sampleRate }
+            speech.keyUp =
+                await (chain?.position ?? 0) + Int(early * Double(HearingRules.sampleRate)) + rules.keptAfterKey
             // Nothing was recorded yet, so nothing was said.
             if chain == nil { self.speech = nil }
         }
@@ -111,11 +113,22 @@ extension LiveHearing {
         let change = segmenter.add(block.speechProbability, samples: block.audio.count)
         if speech == nil, change == .began {
             let new = Speech(audio: recent, isHeld: false)
-            new.needsProof = situation?.playsOnSpeakers == true && (!block.hasReference || echo == .noSystemAudio)
+            new.needsProof = situation?.playsOnSpeakers == true && !isMacKnown(block)
             new.room =
                 stride(from: 0, through: recent.count - rules.pauseIsNoticedAfter, by: rules.pauseIsNoticedAfter)
                 .map { Sound.level(recent[$0..<$0 + rules.pauseIsNoticedAfter]) }.min() ?? 0
             speech = new
+            HearingLog.began(overOwnVoice: isOwnVoiceAudible, isProven: !new.needsProof, echo: echo)
+        }
+        // From here on the sound of the Mac is taken out, so whoever speaks now is a person. What came before may be the
+        // Mac and would swallow their first words.
+        if let old = speech, old.needsProof, !old.isHeld, isMacKnown(block) {
+            finish(old)
+            recent = []
+            segmenter = SpeechSegmenter(rules: rules)
+            if segmenter.add(block.speechProbability, samples: block.audio.count) == .began {
+                speech = Speech(audio: recent, isHeld: false)
+            }
         }
         recent = Array((recent + block.audio).suffix(rules.keptBeforeSpeech))
         guard let speech else { return }
@@ -201,7 +214,18 @@ extension LiveHearing {
     /// Whether the Mac was audible on speakers without a recording of it that is known to work.
     private func mayBeMac(_ block: HeardBlock) -> Bool {
         let isPlaying = situation?.playsOnSpeakers == true || lastPlayed.map { block.began < $0 } == true
-        return isPlaying && (!block.hasReference || echo == .noSystemAudio || !hasHeardMac)
+        return isPlaying && !isOnlyGalliumPlaying && (!block.hasReference || echo == .noSystemAudio || !hasHeardMac)
+    }
+
+    /// Whether everything the Mac plays was taken out of this.
+    private func isMacKnown(_ block: HeardBlock) -> Bool {
+        isOnlyGalliumPlaying || block.hasReference && echo != .noSystemAudio
+    }
+
+    /// Then its own sound is all there is, and that is known without any access.
+    private var isOnlyGalliumPlaying: Bool {
+        guard let situation, own.isAudible(at: situation.time, tail: rules.ownSoundEchoes) else { return false }
+        return toolkit?.canceller != nil && !situation.processes.contains(where: \.playsSound)
     }
 
     func finish(_ speech: Speech) {
@@ -290,7 +314,13 @@ extension LiveHearing {
             // Something may be done about what is not final yet, so there nothing the Mac may have played gets through.
             if !isFinal, isPerson, speech.mayBeMac, voice != .confirmed { return }
             if isFinal { publish(SpeechSummary(began: began, ended: ended, voice: voice)) }
+            func log(_ loss: HearingLog.Loss) {
+                HearingLog.lost(
+                    loss, voice: voice, seconds: Double(spoken.count) / Double(HearingRules.sampleRate),
+                    overOwnVoice: isOwnVoiceAudible)
+            }
             guard isPerson else {
+                if isFinal { log(speech.needsProof ? .unproven : .otherVoice) }
                 if isFinal || spoken.count >= rules.enoughToGiveUp {
                     speech.isSilenced = true
                     discard(speech)
@@ -302,13 +332,18 @@ extension LiveHearing {
             if isFinal, let known = speech.pauseText {
                 text = known
             } else {
-                text = try await self.text(of: audio, speech, isShort: spoken.count < rules.shortSpeech, moment, toolkit)
+                text = try await self.text(
+                    of: audio, speech, isShort: spoken.count < rules.shortSpeech, moment, toolkit)
             }
             guard self.run?.id == run.id, isFinal || self.speech === speech else { return }
             // Someone may have gone on meanwhile.
             let isPause = moment == .pause && speech.pause == pause
             if isPause { speech.pauseText = text }
-            guard !text.isEmpty else { return isFinal ? discard(speech) : () }
+            guard !text.isEmpty else {
+                guard isFinal else { return }
+                log(.noWords)
+                return discard(speech)
+            }
             guard isFinal || isPause || text != speech.lastText else { return }
             speech.lastText = text
             announce(speech)

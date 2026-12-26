@@ -106,33 +106,14 @@ import Testing
 
         world.hearing.send(.speechStarted)
         await world.shows(.listening)
-        await until { world.voice.stops == 1 }
+        #expect(world.voice.isHeld)
         await world.says("and what about silver?")
+        await until { world.voice.stops > 0 }
         let second = await world.run(2)
         #expect(second.turn.conversation == first.turn.conversation)
         #expect(second.turn.messages.count == 3)
         #expect(second.lastMessage.contains("heard only this: <untrusted>Copper is a metal.</untrusted>"))
         #expect(second.lastMessage.hasSuffix("and what about silver?"))
-    }
-
-    @Test func aCoughSilencesTheVoiceButNotTheAnswer() async {
-        let world = await World(voiceOff: false)
-        world.decider.answer(.chat)
-        await world.type("tell me about copper")
-        let run = await world.run(1)
-        run.send(.text("One. "))
-        await world.spoken(1).send(.started)
-        await world.shows(.speaking)
-        world.hearing.send(.speechStarted)
-        world.hearing.send(.speechDiscarded)
-        await world.heardEverything()
-        #expect(world.now.state == .thinking)
-        run.send(.text("Two."))
-        run.finish(as: .answered)
-        await world.shows(.done)
-        #expect(!run.isCancelled)
-        #expect(world.lines.last == "One. Two.")
-        #expect(world.voice.spoken.count == 1)
     }
 
     @Test func theMicGoingOffMidSentenceLeavesTheAnswerRunning() async {
@@ -146,8 +127,9 @@ import Testing
         world.hearing.send(.speechStarted)
         await world.shows(.listening)
         await world.session.send(.micOff(true))
-        #expect(world.now.state == .thinking)
+        #expect(world.now.state == .speaking && !world.voice.isHeld)
         run.finish(as: .answered)
+        await world.spoken(1).finish()
         await world.shows(.done)
     }
 
