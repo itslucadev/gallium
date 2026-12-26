@@ -66,13 +66,14 @@ final class NotingPilot: TaskPilot {
     func pressEscapeTwice() { brake.continuation.yield() }
     @Sendable func emergencyStops() -> AsyncStream<Void> { brake.stream }
 
-    func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox {
+    func tools(_ caution: Caution, for request: String, trust: Trust, clearance: Clearance) -> any Toolbox {
         Tools(pilot: self, trust: trust)
     }
     func resume() { resumed.withLock { $0 += 1 } }
 
     func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, clearance: Clearance,
+        onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         let tools = Tools(pilot: self, trust: trust)
         return AsyncThrowingStream { continuation in

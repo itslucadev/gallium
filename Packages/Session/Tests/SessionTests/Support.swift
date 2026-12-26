@@ -91,6 +91,7 @@ final class TestClock: Sendable {
 final class TestDecider: DecisionModel {
     private struct State {
         var decide: @Sendable (DecisionRequest) async -> Decision = { .undecided($0.origin) }
+        var firstStep: @Sendable (String) -> FirstStep? = { _ in nil }
         var worked: [Bool?] = []
         var requests: [DecisionRequest] = []
         var checks = 0
@@ -106,6 +107,8 @@ final class TestDecider: DecisionModel {
         state.withLock { $0.decide = decide }
     }
     func answer(_ route: Decision.Route) { answer { _ in Decision(route, source: .model) } }
+    func findFirstStep(_ find: @escaping @Sendable (String) -> FirstStep?) { state.withLock { $0.firstStep = find } }
+    func firstStep(of text: String) async -> FirstStep? { state.withLock { $0.firstStep }(text) }
     /// Results of the next checks; nil fails. Afterwards every action worked.
     func check(_ results: Bool?...) { state.withLock { $0.worked = results } }
 
@@ -140,6 +143,7 @@ final class TestPilot: TaskPilot {
         let caution: Caution
         let trust: Trust
         let scope: UUID?
+        let clearance: Clearance
         fileprivate let events: AsyncThrowingStream<PilotEvent, any Error>.Continuation
         fileprivate let ended: Flag
         fileprivate let onEnd: @Sendable (TaskEnd) -> Void
@@ -168,13 +172,19 @@ final class TestPilot: TaskPilot {
         let pilot: TestPilot
         let caution: Caution
         let trust: Trust
-        func run(_ call: ToolCall) async -> ToolResult { await pilot.perform(call, caution, trust) }
+        let clearance: Clearance
+        /// Like the real one: looking is free, everything else waits until it is clear.
+        func run(_ call: ToolCall) async -> ToolResult {
+            if call != .look, await !clearance(.act) { return ToolResult(.failed) }
+            return await pilot.perform(call, caution, trust)
+        }
     }
     private struct State {
         var runs: [Run] = []
         var calls: [Call] = []
         var trusts: [Trust] = []
         var resumes = 0
+        var prepared: [UUID] = []
         var perform: @Sendable (ToolCall) async -> ToolResult = { _ in ToolResult(.done, screen: mail) }
     }
     private let state = Mutex(State())
@@ -185,25 +195,30 @@ final class TestPilot: TaskPilot {
     /// One for each action.
     var trusts: [Trust] { state.withLock { $0.trusts } }
     var looks: Int { state.withLock { $0.calls.count { $0.call == .look } } }
+    /// The conversations that the main model was got ready for.
+    var prepared: [UUID] { state.withLock { $0.prepared } }
+    func prepare(conversation: UUID, instructions: String, on route: ModelRoute, model: String?) async {
+        state.withLock { $0.prepared.append(conversation) }
+    }
     var resumes: Int { state.withLock { $0.resumes } }
     func resume() { state.withLock { $0.resumes += 1 } }
     func onCall(_ perform: @escaping @Sendable (ToolCall) async -> ToolResult) {
         state.withLock { $0.perform = perform }
     }
 
-    func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox {
-        Tools(pilot: self, caution: caution, trust: trust)
+    func tools(_ caution: Caution, for request: String, trust: Trust, clearance: Clearance) -> any Toolbox {
+        Tools(pilot: self, caution: caution, trust: trust, clearance: clearance)
     }
     func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, clearance: Clearance,
+        onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         let (stream, continuation) = AsyncThrowingStream<PilotEvent, any Error>.makeStream()
         let ended = Flag()
         continuation.onTermination = { if case .cancelled = $0 { ended.set() } }
         let run = Run(
-            turn: turn, route: route, caution: caution, trust: trust, scope: RunScope.run, events: continuation,
-            ended: ended,
-            onEnd: onEnd)
+            turn: turn, route: route, caution: caution, trust: trust, scope: RunScope.run,
+            clearance: clearance, events: continuation, ended: ended, onEnd: onEnd)
         state.withLock { $0.runs.append(run) }
         return stream
     }

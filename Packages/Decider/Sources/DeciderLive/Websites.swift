@@ -17,6 +17,8 @@ enum Websites {
     /// Endings that no file or app has.
     private static let endings: Set = ["ai", "at", "ch", "com", "de", "dev", "eu", "io", "net", "org"]
 
+    static var names: [String] { Array(known.keys) }
+
     /// The start page of the site with this name, in lower case, or of the address, as in "github punkt com".
     static func address(of name: String) -> URL? {
         let host =

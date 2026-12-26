@@ -20,12 +20,13 @@ public struct FakeTaskPilot: TaskPilot {
         self.problem = problem
     }
 
-    public func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox { toolbox }
+    public func tools(_ caution: Caution, for request: String, trust: Trust, clearance: Clearance) -> any Toolbox { toolbox }
 
     public func resume() {}
 
     public func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, clearance: Clearance,
+        onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         if problem == nil { onEnd(end) }
         return AsyncThrowingStream { continuation in

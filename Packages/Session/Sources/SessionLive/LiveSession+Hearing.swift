@@ -44,6 +44,8 @@ struct HearingState {
     var keyInterruptedVoice = false
     /// Speech is judged one after the other.
     var judging: Task<Void, Never>?
+    /// What was done about words before the speech was over.
+    var ahead: Ahead?
     /// Changes when speech that is still being judged must not start anything any more.
     var epoch = 0
     /// The last word to hearing about Gallium's own voice.
@@ -101,6 +103,7 @@ extension LiveSession {
 
     func forgetSpeech() {
         ears.speech = nil
+        abandonAhead()
         heard = nil
         showWhatSpeechHid()
     }
@@ -169,7 +172,10 @@ extension LiveSession {
     private func prepareToDecide() {
         Task { [parts] in await parts.decider.prepare() }
         // Never during a request: a look renumbers the controls the task works with.
-        if run == nil { startLook() }
+        if run == nil {
+            startLook()
+            getReady()
+        }
     }
 
     private func heard(_ utterance: Utterance) {
@@ -179,16 +185,17 @@ extension LiveSession {
         }
         ears.speech?.utterance = utterance.id
         heard = utterance.text
-        guard utterance.isFinal, var speech = ears.speech else { return }
-        ears.speech = nil
+        guard var speech = ears.speech else { return }
         speech.voice = utterance.voice
+        guard utterance.isFinal else { return goAhead(with: utterance, speech) }
+        ears.speech = nil
         speech.endedAt = utterance.ended ?? clock.now()
         if let began = utterance.began, let ended = utterance.ended { speech.length = ended - began }
         let text = utterance.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Hearing notices speech a little after it began, so its own measurement is the stricter one.
-        let mayBeEcho =
-            speech.mayBeEcho
-            || isBefore(utterance.began, speech.quietSince.map { $0 + rules.echoTail })
+        if ears.ahead?.utterance != utterance.id { abandonAhead() }
+        if ears.ahead?.isStopped == true { return ignoreSpeech(speech.id) }
+        if confirmTrial(text, speech) { return }
+        let mayBeEcho = mayBeEcho(speech, began: utterance.began)
         if mayBeEcho || !(inquiries.first.map { isAnswerable($0, at: utterance.began) } ?? false) {
             speech.inquiry = nil
         }
@@ -231,10 +238,17 @@ extension LiveSession {
 
         let previous = ears.judging
         let epoch = ears.epoch
+        let ahead = ears.ahead ?? Ahead(utterance.id)
+        ears.ahead = nil
         ears.judging = Task {
             await previous?.value
-            await judge(text, utterance.language, speech, epoch)
+            await judge(text, utterance.language, speech, ahead, epoch)
         }
+    }
+
+    func mayBeEcho(_ speech: Speech, began: ContinuousClock.Instant?) -> Bool {
+        // Hearing notices speech a little after it began, so its own measurement is the stricter one.
+        speech.mayBeEcho || isBefore(began, speech.quietSince.map { $0 + rules.echoTail })
     }
 
     /// Whether the user has the mouse and this could be somebody else, who must not get the task going again.
@@ -255,6 +269,7 @@ extension LiveSession {
     private func ignoreSpeech(_ id: UUID?) {
         guard ears.speech == nil || ears.speech?.id == id else { return }
         ears.speech = nil
+        abandonAhead()
         heard = nil
         machine.handle(.speechIgnored)
         showWhatSpeechHid()
@@ -272,16 +287,33 @@ extension LiveSession {
         }
     }
 
-    private func judge(_ text: String, _ spokenIn: Locale.Language?, _ speech: Speech, _ epoch: Int) async {
+    private func judge(
+        _ text: String, _ spokenIn: Locale.Language?, _ speech: Speech, _ ahead: Ahead, _ epoch: Int
+    ) async {
+        // A first step that has begun is worth waiting for: it must not happen twice.
+        await ahead.work?.value
         guard ears.epoch == epoch else { return }
         let isReply =
             speech.inquiry != nil && speech.inquiry == inquiries.first?.id && inquiries.first?.question != nil
         let origin: RequestOrigin = speech.isHotkey ? .hotkey : isReply ? .reply : .speech
-        // The look began with the first word, unless a task was running then.
-        let screen = run == nil ? await (isLookFresh ? lastLook?.value : look()) : nil
-        let decided = await decide(text, origin: origin, screen: screen)
+        let decided: Decided
+        if isReply {
+            // The look began with the first word, unless a task was running then.
+            let screen = run == nil ? await (isLookFresh ? lastLook?.value : look()) : nil
+            decided = await decide(text, origin: origin, screen: screen)
+            take(decided.decision)
+        } else if let last = ahead.steps.last, ahead.isAllDone(text) {
+            // Every part of it was judged before it was done.
+            decided = Decided(decision: Decision(.act(last.call), source: .model), screen: last.result.screen)
+        } else {
+            decided = await decide(text, speech, ahead)
+        }
         guard ears.epoch == epoch else { return }
-        take(decided.decision)
+        var steps = ahead.steps
+        if [.ignore, .chat].contains(decided.decision.route) {
+            undoFirstSteps(steps)
+            steps = []
+        }
 
         // Without a judgement nobody knows whether Gallium was meant. Only the user gets the benefit of the doubt.
         let isDoubtful = speech.trust == .untrusted && !decided.decision.isJudged
@@ -302,7 +334,7 @@ extension LiveSession {
         } else {
             noteVoice(of: speech)
             language = spokenIn ?? Phrases.language(of: text, otherwise: language)
-            begin(Request(text: text, origin: origin, trust: speech.trust, language: language), decided)
+            begin(Request(text: text, origin: origin, trust: speech.trust, language: language), decided, steps: steps)
         }
         publish()
     }

@@ -1,4 +1,5 @@
 import Core
+import Foundation
 import Models
 
 public enum PilotEvent: Sendable, Equatable {
@@ -59,17 +60,23 @@ public protocol TaskPilot: Sendable {
     ///   - caution: A hint about risk, for a call that somebody judged already.
     ///   - request: The words that ordered the call.
     ///   - trust: Whether the user said them.
-    func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox
+    ///   - clearance: Asked right before the call acts.
+    func tools(_ caution: Caution, for request: String, trust: Trust, clearance: Clearance) -> any Toolbox
+    /// Gets ready for `run` with the same conversation, instructions, route and model, so that it answers sooner.
+    /// Call it early, without waiting for it. Failures show up in `run`.
+    func prepare(conversation: UUID, instructions: String, on route: ModelRoute, model: String?) async
     /// Runs until the task is finished; throws a `Problem`, or a `CancellationError` after the emergency brake.
     /// Cancelling the consumer stops everything at once. A new turn of the same conversation continues where a
     /// stopped one was.
     /// - Parameters:
     ///   - trust: Holds for the whole task. An untrusted answer to a question of the task lowers it.
+    ///   - clearance: Asked right before anything acts or asks. Looking and thinking go on meanwhile.
     ///   - onEnd: Told how the task ended right before the stream ends. Not called if the stream throws: then the error
     ///     is the result, `Problem.stuck` included. A pilot that cannot tell never calls it, which must not be taken for
     ///     success.
     func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, clearance: Clearance,
+        onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error>
     /// Goes on after `PilotEvent.paused`.
     func resume()
@@ -82,9 +89,21 @@ extension TaskPilot {
         tools(caution, for: "", trust: trust)
     }
 
+    public func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox {
+        tools(caution, for: request, trust: trust, clearance: .given)
+    }
+
+    public func prepare(conversation: UUID, instructions: String, on route: ModelRoute, model: String?) async {}
+
     public func run(
         _ turn: Turn, on route: ModelRoute, caution: Caution = .standard, trust: Trust = .untrusted
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         run(turn, on: route, caution: caution, trust: trust) { _ in }
+    }
+
+    public func run(
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
+    ) -> AsyncThrowingStream<PilotEvent, any Error> {
+        run(turn, on: route, caution: caution, trust: trust, clearance: .given, onEnd: onEnd)
     }
 }

@@ -73,6 +73,12 @@ enum SpokenWords {
         return start + end >= max(word.count, name.count) - 1
     }
 
+    /// Whether both are the same words.
+    static func isSame(_ text: String, _ other: String) -> Bool { normalized(text) == normalized(other) }
+
+    /// Changes nothing about what was asked for.
+    static func isPolite(_ word: String) -> Bool { polite.contains(normalized(word)) }
+
     /// Lower case words without punctuation and accents.
     static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en"))
@@ -82,6 +88,7 @@ enum SpokenWords {
 
     private static func set(_ phrases: String...) -> Set<String> { Set(phrases.map(normalized)) }
 
+    private static let polite = set("", "please", "thanks", "bitte", "danke", "mal")
     private static let greetings = set("hey", "hi", "hallo", "hello", "ok", "okay", "du", "so")
     private static let yes = set(
         "yes", "yes please", "yeah", "yep", "yes do it", "do it", "yes go ahead", "go ahead", "yes confirm", "confirm",

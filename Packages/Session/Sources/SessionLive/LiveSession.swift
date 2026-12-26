@@ -49,6 +49,8 @@ public actor LiveSession: SessionController {
     var isVoiceprintElsewhere = false
     /// The last reading of the screen; there is never more than one at a time.
     var lastLook: Task<ScreenView?, Never>?
+    /// Ends a request on trial that nobody confirms.
+    var trialEnds: Task<Void, Never>?
     /// Whether nothing has worked with the screen since `lastLook` began.
     var isLookFresh = false
     /// When Gallium last said or finished something.
@@ -107,6 +109,7 @@ public actor LiveSession: SessionController {
                 await self.follow(snapshot)
             }
         }
+        getReady()
         await updateHearing()
     }
 
@@ -204,6 +207,9 @@ public actor LiveSession: SessionController {
     /// The emergency brake.
     func stop() {
         forgetPendingSpeech()
+        ears.ahead?.isStopped = true
+        ears.ahead?.work?.cancel()
+        withdrawTrial()
         if endRun(.stopped) { outcome = .stopped }
         silence()
         failed = nil

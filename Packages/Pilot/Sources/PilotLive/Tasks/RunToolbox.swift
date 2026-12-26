@@ -130,14 +130,16 @@ final class DirectToolbox: Toolbox {
     private let caution: Caution
     private let order: String
     private let trust: Trust
+    private let clearance: Clearance
     private let shown: Shown
     private let pointer: any PointerShowing
 
     init(
-        core: GatedToolbox, watch: InputWatch, caution: Caution, order: String, trust: Trust, shown: Shown,
-        pointer: any PointerShowing
+        core: GatedToolbox, watch: InputWatch, caution: Caution, order: String, trust: Trust,
+        clearance: Clearance, shown: Shown, pointer: any PointerShowing
     ) {
         self.trust = trust
+        self.clearance = clearance
         self.order = order
         self.pointer = pointer
         self.core = core
@@ -148,7 +150,9 @@ final class DirectToolbox: Toolbox {
 
     func run(_ call: ToolCall) async -> ToolResult {
         // A single action is over before a pause would make sense, so only the emergency brake counts.
-        let run = Run(caution: caution, trust: trust, order: order, isSingleCall: true, grace: .seconds(3600))
+        let run = Run(
+            caution: caution, trust: trust, clearance: clearance, order: order, isSingleCall: true,
+            grace: .seconds(3600))
         guard watch.add(run) else { return ToolResult(.failed, text: "Accessibility permission is missing.") }
         defer { watch.remove(run) }
         let before = shown.state.withLock { $0 }

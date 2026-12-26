@@ -91,6 +91,10 @@ public final class JevDecisionModel: DecisionModel {
         }
     }
 
+    public func firstStep(of text: String) async -> FirstStep? {
+        phrases.firstStep(of: text, apps: await catalogue.apps())
+    }
+
     public func isAddressed(_ text: String, context: [Message]) async throws -> Judgement<Bool> {
         rules.isAddressed(try await judge(text, lastAnswer: context.lastAnswer, screen: nil).answers)
     }

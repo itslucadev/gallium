@@ -29,6 +29,12 @@ enum Prompts {
         finish the interrupted request.
         """
     static let retry = "This is another try. Do not repeat steps that worked: look at the screen first."
+    /// - Parameter app: What was in front before.
+    static func firstSteps(_ steps: String, before app: String?) -> String {
+        let wayBack = app.map { " If the user took it back, open \($0) again." } ?? ""
+        return "While the user was still saying the next request, Gallium already did this for it: \(steps). Do not "
+            + "do that again.\(wayBack)"
+    }
     static func failedStep(_ step: String) -> String {
         "Gallium already tried this for the next request, and it failed: \(step)."
     }

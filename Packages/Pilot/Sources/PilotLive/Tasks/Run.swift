@@ -22,6 +22,7 @@ final class Run: Sendable {
     }
 
     let caution: Caution
+    private let clearance: Clearance
     /// One direct action instead of a task.
     let isSingleCall: Bool
     /// What the user said last, in their own words.
@@ -32,13 +33,14 @@ final class Run: Sendable {
     private let grace: Duration
 
     init(
-        caution: Caution = .standard, trust: Trust, request: String = "", order: String = "",
+        caution: Caution = .standard, trust: Trust, clearance: Clearance = .given, request: String = "", order: String = "",
         isSingleCall: Bool = false, grace: Duration = .seconds(1),
         onPause: @escaping @Sendable (Bool) -> Void = { _ in }
     ) {
         self.isSingleCall = isSingleCall
         self.order = order
         self.caution = caution
+        self.clearance = clearance
         self.grace = grace
         self.onPause = onPause
         state = Mutex(State(ignoresMouseUntil: .now + grace, trust: trust, trail: AddressTrail(request: request)))
@@ -165,6 +167,16 @@ final class Run: Sendable {
         }
         for await result in stream { return self.isStopped ? nil : result }
         return nil
+    }
+
+    /// Waits until it is clear that this may happen. Throws if it must not.
+    /// - Returns: Whether that took so long that the screen may have changed.
+    func clear(for need: Clearance.Need) async throws -> Bool {
+        let start = ContinuousClock.now
+        let isGiven = await wait(atMost: .seconds(30)) { [clearance] in await clearance(need) } ?? false
+        try await checkpoint()
+        guard isGiven else { throw ActionFailure(text: "Not done: the user was still speaking.") }
+        return .now - start > .milliseconds(20)
     }
 
     /// Remembers a no for the whole run, so that nobody is asked until they give in. The keys name what was refused and

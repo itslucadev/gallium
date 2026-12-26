@@ -80,6 +80,7 @@ final class GatedToolbox: Sendable {
                 run.visit(screen)
                 return Outcome(effect: .none, text: "", screen: screen)
             case .ask(let question):
+                _ = try await run.clear(for: .consent)
                 let answer = await waitForUser(in: run, atMost: limits.question) { [contact] in
                     await contact.ask(question)
                 }
@@ -152,6 +153,7 @@ final class GatedToolbox: Sendable {
             if case .openApp = call {
                 return Outcome(effect: .refused, text: "Refused: Gallium does not open apps that hold passwords.")
             }
+            _ = try await run.clear(for: .consent)
             return await handOver(in: run, state: state)
         case .deny(.dangerousCommand):
             return Outcome(
@@ -160,6 +162,7 @@ final class GatedToolbox: Sendable {
         case .confirm(let confirmation):
             let question = "\(confirmation.app ?? "")|\(confirmation.target)"
             guard !run.wasRefused([question]) else { return Self.refused }
+            if try await run.clear(for: .consent) { hasWaited = true }
             if mode == .full {
                 agreed = confirmation
                 break
@@ -184,6 +187,9 @@ final class GatedToolbox: Sendable {
             agreed = confirmation
         }
 
+        // The way there can be shown already.
+        if case .click = call, let point = action.point { await executor.pointer.show(at: point) }
+        if try await run.clear(for: .act) { hasWaited = true }
         switch call {
         // Before the last checks, since what these hit depends on the cursor and the selection.
         case .press, .type: if try await executor.waitForMouse(run) { hasWaited = true }

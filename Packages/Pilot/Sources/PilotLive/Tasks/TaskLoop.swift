@@ -163,7 +163,7 @@ struct TaskLoop: Sendable {
 
     private func request(_ messages: [Message]) -> Turn {
         Turn(
-            conversation: turn.conversation, instructions: turn.instructions + "\n\n" + PilotPrompt.rules,
+            conversation: turn.conversation, instructions: PilotPrompt.instructions(turn.instructions),
             messages: messages, model: turn.model)
     }
 

@@ -1,4 +1,5 @@
 import Core
+import Decider
 import Foundation
 
 /// Understands a few whole sentences in English and German without any model. It acts only if the name fits exactly
@@ -31,6 +32,7 @@ struct PhraseBook: Sendable {
         "please", "bitte", "okay", "ok", "so", "also", "und", "and", "then", "dann", "jetzt", "now", "ähm", "äh", "um",
         "uh",
     ]
+    private static let connectors: Set = ["und", "and", "dann", "then"]
     // Longer ones first.
     private static let articles = [
         "the website ", "die webseite ", "die website ", "die seite ", "the ", "den ", "die ", "das ",
@@ -53,6 +55,36 @@ struct PhraseBook: Sendable {
             return matches.count == 1 ? .click(.element(matches[0].id), .single) : nil
         }
         return nil
+    }
+
+    /// The harmless step that the text begins with, if it is said completely.
+    func firstStep(of text: String, apps: [InstalledApp]) -> FirstStep? {
+        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        // "Öffne, Safari": a comma may also be a breath, so the first few parts count together as well.
+        let ends = words.indices.dropFirst().filter { isBreak(words[$0 - 1], before: words[$0]) } + [words.count]
+        for end in ends.prefix(3) {
+            let part = words[..<end].map { $0.trimmingCharacters(in: .punctuationCharacters.subtracting(["."])) }
+                .joined(separator: " ")
+            guard let call = call(for: part, on: nil, apps: apps) else { continue }
+            guard call.isEasyToUndo else { return nil }
+            let mayGoOn = end == words.count && hasLongerName(plain(part), apps: apps)
+            return FirstStep(
+                call, text: part, words: end, end: end < words.count ? .certain : mayGoOn ? .open : .likely)
+        }
+        return nil
+    }
+
+    private func isBreak(_ word: String, before next: String) -> Bool {
+        let isNew = Self.connectors.contains(next.lowercased().trimmingCharacters(in: .punctuationCharacters))
+        return isNew || word.last.map { ",.;!?".contains($0) } == true
+    }
+
+    /// Whether an app or website could still be meant whose name begins with what this names.
+    private func hasLongerName(_ sentence: String, apps: [InstalledApp]) -> Bool {
+        let frames = (Self.open + Self.visit).filter { $0.1.isEmpty }
+        guard let names = names(in: sentence, after: frames) else { return false }
+        let known = apps.flatMap(\.names).map { $0.lowercased() } + Websites.names
+        return names.contains { name in known.contains { $0.hasPrefix(name + " ") } }
     }
 
     private func website(_ names: Set<String>) -> ToolCall? {
@@ -83,5 +115,15 @@ struct PhraseBook: Sendable {
         let name = String(sentence.dropFirst(frame.start.count).dropLast(frame.end.count))
         guard let article = Self.articles.first(where: name.hasPrefix) else { return [name] }
         return [name, String(name.dropFirst(article.count))]
+    }
+}
+
+extension ToolCall {
+    /// Nothing gets lost by it and nobody else learns of it.
+    fileprivate var isEasyToUndo: Bool {
+        switch self {
+        case .openApp, .openURL, .scroll: true
+        default: false
+        }
     }
 }

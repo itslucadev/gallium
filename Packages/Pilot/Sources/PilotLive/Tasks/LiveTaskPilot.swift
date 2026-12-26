@@ -54,9 +54,16 @@ public final class LiveTaskPilot: TaskPilot {
         self.grace = grace
     }
 
-    public func tools(_ caution: Caution, for request: String, trust: Trust) -> any Toolbox {
+    public func tools(_ caution: Caution, for request: String, trust: Trust, clearance: Clearance) -> any Toolbox {
         DirectToolbox(
-            core: core, watch: watch, caution: caution, order: request, trust: trust, shown: shown, pointer: pointer)
+            core: core, watch: watch, caution: caution, order: request, trust: trust, clearance: clearance,
+            shown: shown, pointer: pointer)
+    }
+
+    public func prepare(conversation: UUID, instructions: String, on route: ModelRoute, model: String?) async {
+        guard case .agent(let agent) = route else { return }
+        await agent.prepare(
+            conversation: conversation, instructions: PilotPrompt.instructions(instructions), model: model)
     }
 
     public func resume() { watch.resume() }
@@ -66,14 +73,16 @@ public final class LiveTaskPilot: TaskPilot {
     public func emergencyStops() -> AsyncStream<Void> { watch.emergencyStops() }
 
     public func run(
-        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, onEnd: @escaping @Sendable (TaskEnd) -> Void
+        _ turn: Turn, on route: ModelRoute, caution: Caution, trust: Trust, clearance: Clearance,
+        onEnd: @escaping @Sendable (TaskEnd) -> Void
     ) -> AsyncThrowingStream<PilotEvent, any Error> {
         AsyncThrowingStream { continuation in
             // The newest words count even if they share a message with those of somebody else.
             let order = trust == .trusted ? Self.words(in: turn.messages).last ?? "" : ""
             let own = Self.words(in: turn.messages.filter { $0.trust == .trusted }) + [order]
             let run = Run(
-                caution: caution, trust: trust, request: own.joined(separator: "\n"), order: order, grace: grace
+                caution: caution, trust: trust, clearance: clearance, request: own.joined(separator: "\n"),
+                order: order, grace: grace
             ) { [pointer] isPaused in
                 continuation.yield(isPaused ? .paused : .resumed)
                 Task { await pointer.think(!isPaused) }

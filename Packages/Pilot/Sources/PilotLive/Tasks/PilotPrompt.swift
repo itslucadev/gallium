@@ -26,6 +26,9 @@ enum PilotPrompt {
         - Type text without a line break at the end. Use press for keys.
         """
 
+    /// The same for getting ready and for the request itself, or the agent would have to start again.
+    static func instructions(_ general: String) -> String { general + "\n\n" + rules }
+
     static let stuck = """
         You are not getting any further, so the tools are off now. Tell the user in one or two sentences, in their \
         language, what you tried, where it stopped and what you need from them. Do not claim success.

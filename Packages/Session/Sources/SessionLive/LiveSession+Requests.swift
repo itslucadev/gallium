@@ -51,6 +51,10 @@ struct Run {
     var needsBreak = false
     var screen: ScreenView?
     var task: Task<Void, Never>?
+    /// While the sentence may still go on: nothing may be done, shown or said before it opens.
+    var barrier: Barrier?
+    /// What was done while the user was still speaking.
+    var firstSteps: [Ahead.Step] = []
 
     /// The strictest of this request and everything it continues.
     var trust: Trust { exchange.trust }
@@ -91,7 +95,15 @@ extension LiveSession {
     }
 
     /// Accepts a request. It takes the place of a running one, which stops at once; a task is continued, not lost.
-    func begin(_ request: Request, _ decided: Decided? = nil) {
+    /// - Parameters:
+    ///   - steps: What was done for it already.
+    ///   - onTrial: The sentence may still go on, see `Trial`.
+    @discardableResult
+    func begin(
+        _ request: Request, _ decided: Decided? = nil, steps: [Ahead.Step] = [], onTrial: Bool = false
+    ) -> UUID {
+        // Nobody has asked for that one yet, so there is nothing to continue.
+        withdrawTrial()
         let continuesTask = run.map { $0.kind != .chat } ?? false
         var unjudged: [Exchange] = []
         if let run, continuesTask, !run.isJudged || !run.unjudged.isEmpty { unjudged = run.unjudged + [run.exchange] }
@@ -105,23 +117,38 @@ extension LiveSession {
             // Nobody else's request becomes the user's by being corrected or repeated, nor the other way round.
             if continuesLast || SpokenWords.isRepeat(request.text) { exchange.trust = request.trust.and(last.trust) }
         }
-        if request.origin != .typed { feedback.wasTaken(at: clock.now()) }
-        silence()
-        prepareForRequest()
-        output.isMuted = false
-        if request.kind == .new { show(request.text, from: .user) }
+        if !onTrial { accept(request) }
         machine.handle(.requestAccepted)
         // Somebody may be speaking again already.
-        if ears.speech != nil { machine.handle(.speechStarted) }
+        if !onTrial, ears.speech != nil { machine.handle(.speechStarted) }
 
         let id = exchange.id
         run = Run(
             id: id, request: request, start: clock.now(), mustConfirm: mustConfirm, continues: continuesTask,
             unjudged: unjudged, exchange: exchange)
+        run?.barrier = onTrial ? Barrier() : nil
+        run?.firstSteps = steps
+        for step in steps { record(step.call, step.result) }
         run?.task = Task {
             await RunScope.$run.withValue(id) { await work(on: id, decided) }
         }
         publish()
+        return id
+    }
+
+    /// From here on the user sees that this is what Gallium works on.
+    func accept(_ request: Request) {
+        if request.origin != .typed { feedback.wasTaken(at: clock.now()) }
+        silence()
+        prepareForRequest()
+        output.isMuted = false
+        if request.kind == .new { show(request.text, from: .user) }
+    }
+
+    /// Waits until the sentence is over. False if it became another one.
+    private func isSpoken(_ id: UUID) async -> Bool {
+        if let barrier = run?.barrier, run?.id == id, await !barrier.isOpen { return false }
+        return isCurrent(id)
     }
 
     /// Cancels the running request and keeps what it did for the context.
@@ -214,6 +241,7 @@ extension LiveSession {
             conversation.wereJudgedHarmless(unjudged.map(\.id))
         }
 
+        if let step = run.firstSteps.last, route == .act(step.call) { return await concludeFirstSteps(id, step) }
         if run.continues { return await askMainModel(id, for: .task) }
         switch route {
         case .chat: await askMainModel(id, for: .chat)
@@ -256,9 +284,11 @@ extension LiveSession {
         markAsTask()
         run?.step = call
         publish()
-        let result = await parts.pilot.tools(before.caution, for: before.request.text, trust: before.trust)
-            .run(call)
-        guard isCurrent(id) else { return }
+        let result = await parts.pilot.tools(
+            before.caution, for: before.request.text, trust: before.trust,
+            clearance: before.barrier?.clearance ?? .given
+        ).run(call)
+        guard await isSpoken(id) else { return }
         record(call, result)
         let step = call.summary(on: before.screen, maxLength: rules.maxTypedLength)
         switch result.outcome {
@@ -277,6 +307,15 @@ extension LiveSession {
                 await askMainModel(id, for: .task, note: Prompts.unconfirmedStep(step))
             }
         }
+    }
+
+    /// The whole request was done while the user was still speaking.
+    private func concludeFirstSteps(_ id: UUID, _ step: Ahead.Step) async {
+        let hasWorked = await didWork(id, step.call, before: step.before, after: step.result.screen)
+        guard await isSpoken(id) else { return }
+        if hasWorked { return finish(id, .done) }
+        let summary = step.call.summary(on: step.before, maxLength: rules.maxTypedLength)
+        await askMainModel(id, for: .task, note: Prompts.unconfirmedStep(summary))
     }
 
     /// Looks a second time if the effect is not there yet. No answer counts as not confirmed.
@@ -319,7 +358,14 @@ extension LiveSession {
         }
         if kind == .chat { notes.append(Prompts.question) }
         if kind != .chat, current.mustConfirm { notes.append(Prompts.risky) }
-        if let note { notes.append(note) }
+        if let note {
+            notes.append(note)
+        } else if !current.firstSteps.isEmpty {
+            notes.append(
+                Prompts.firstSteps(
+                    current.exchange.steps.joined(separator: "; "),
+                    before: current.firstSteps.first?.before?.frontApp?.untrusted(rules.maxTypedLength)))
+        }
 
         do {
             let model = try await parts.mainModel()
@@ -332,22 +378,22 @@ extension LiveSession {
             let taskEnd = Mutex<TaskEnd?>(nil)
             let events = parts.pilot.run(
                 turn, on: kind == .chat ? model.route.lookingOnly : model.route, caution: current.caution,
-                trust: current.trust
+                trust: current.trust, clearance: current.barrier?.clearance ?? .given
             ) { end in taskEnd.withLock { $0 = end } }
             for try await event in events {
-                guard isCurrent(id) else { return }
+                guard await isSpoken(id) else { return }
                 handle(event)
                 publish()
             }
-            guard isCurrent(id) else { return }
+            guard await isSpoken(id) else { return }
             conclude(id, taskEnd.withLock { $0 }, afterDirect: note == nil ? nil : current.lastAction)
         } catch is CancellationError {
             // The emergency brake: the pilot stopped by itself.
-            guard isCurrent(id) else { return }
+            guard await isSpoken(id) else { return }
             stop()
             publish()
         } catch {
-            guard isCurrent(id) else { return }
+            guard await isSpoken(id) else { return }
             if note != nil, run?.exchange.answer.isBlank == true, current.lastAction == .done {
                 // The direct action was done, only its effect is unknown. That is the news, not the missing model.
                 notice = error as? Problem
@@ -467,7 +513,7 @@ extension LiveSession {
         speak(text, for: run.id, in: run.request.language)
     }
 
-    private func time(_ step: SessionTiming.Step, _ run: Run) {
+    func time(_ step: SessionTiming.Step, _ run: Run) {
         measure(SessionTiming(step: step, elapsed: clock.now() - run.start))
     }
 

@@ -1,0 +1,110 @@
+import Core
+import Foundation
+import Models
+import Pilot
+import Synchronization
+import Testing
+
+@testable import PilotLive
+
+/// Says when the user has finished speaking.
+private final class Sentence: Sendable {
+    private let answers = AsyncStream<Bool>.makeStream()
+    private let asked = Mutex<[Clearance.Need]>([])
+    var needs: [Clearance.Need] { asked.withLock { $0 } }
+    var clearance: Clearance {
+        Clearance { need in
+            self.asked.withLock { $0.append(need) }
+            for await answer in self.answers.stream { return answer }
+            return false
+        }
+    }
+    func end(_ isMeant: Bool) {
+        answers.continuation.yield(isMeant)
+        answers.continuation.finish()
+    }
+}
+
+/// While the user is still speaking everything is got ready, and nothing happens.
+@Suite struct ClearanceTests {
+    private func mac(_ label: String = "Archive") -> FakeMac {
+        FakeMac().add("b", AXNode(role: "AXButton", title: label))
+    }
+
+    @Test(arguments: [true, false]) func aClickWaitsForTheEndOfTheSentence(isMeant: Bool) async throws {
+        let (mac, sentence) = (mac(), Sentence())
+        let tools = LiveTaskPilot(mac).tools(
+            .standard, for: "Archive it", trust: .trusted, clearance: sentence.clearance)
+        _ = await tools.run(.look)
+        let click = Task { await tools.run(.click(.element("e1"), .single)) }
+        while sentence.needs.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(mac[\.pressed].isEmpty)
+        sentence.end(isMeant)
+        let result = await click.value
+        #expect(result.outcome == (isMeant ? .done : .failed))
+        #expect(mac[\.pressed] == (isMeant ? ["b"] : []))
+    }
+
+    @Test func whatChangedMeanwhileIsNotClicked() async throws {
+        let (mac, sentence) = (mac(), Sentence())
+        let tools = LiveTaskPilot(mac).tools(
+            .standard, for: "Archive it", trust: .trusted, clearance: sentence.clearance)
+        _ = await tools.run(.look)
+        let click = Task { await tools.run(.click(.element("e1"), .single)) }
+        while sentence.needs.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try await Task.sleep(for: .milliseconds(50))
+        mac.update("b") { $0.title = "Delete" }
+        sentence.end(true)
+        #expect(await click.value.outcome != .done)
+        #expect(mac[\.pressed].isEmpty)
+    }
+
+    @Test(arguments: [ConfirmationMode.ask, .full]) func nobodyIsAskedBeforeTheSentenceIsOver(
+        _ mode: ConfirmationMode
+    ) async throws {
+        let (mac, sentence, user) = (mac("Send"), Sentence(), TestUser { _ in true })
+        let tools = LiveTaskPilot(mac, user: user, mode: { mode }).tools(
+            .standard, for: "Send it", trust: .trusted, clearance: sentence.clearance)
+        _ = await tools.run(.look)
+        let click = Task { await tools.run(.click(.element("e1"), .single)) }
+        while sentence.needs.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(sentence.needs == [.consent])
+        #expect(user.confirmations.isEmpty)
+        sentence.end(false)
+        #expect(await click.value.outcome == .failed)
+        #expect(user.confirmations.isEmpty)
+        #expect(mac[\.pressed].isEmpty)
+    }
+
+    @Test func harmlessStepsNeverLeadToAQuestion() async {
+        let user = TestUser { _ in true }
+        let mac = FakeMac()
+        mac.change { $0.installed = [InstalledApp("Notes", "com.apple.Notes")] }
+        let tools = LiveTaskPilot(mac, user: user).tools(
+            .standard, for: "Open it", trust: .untrusted, clearance: .harmlessOnly)
+        #expect(await tools.run(.openApp("Notes")).outcome == .done)
+        let address = URL(string: "https://example.com/?name=Robin%20Miller&number=12345678")!
+        #expect(await tools.run(.openURL(address)).outcome != .done)
+        #expect(await tools.run(.ask("Which one?")).outcome != .done)
+        #expect(user.confirmations.isEmpty && user.askedQuestions.isEmpty)
+        #expect(mac[\.openedURLs].isEmpty)
+    }
+
+    @Test func aTaskThinksButDoesNotActUntilTheSentenceIsOver() async throws {
+        let (mac, sentence) = (mac(), Sentence())
+        let model = FakeModelAPI(replies: [
+            [.toolRequest(ToolRequest(id: "1", name: "click", arguments: #"{"element":"e1"}"#))], [.text("Done.")],
+        ])
+        let turn = request("Archive it")
+        let events = LiveTaskPilot(mac).run(
+            turn, on: .api(model), caution: .standard, trust: .trusted, clearance: sentence.clearance
+        ) { _ in }
+        let task = Task { for try await _ in events {} }
+        while sentence.needs.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.turns.count == 1 && mac[\.pressed].isEmpty)
+        sentence.end(true)
+        try await task.value
+        #expect(mac[\.pressed] == ["b"])
+    }
+}
