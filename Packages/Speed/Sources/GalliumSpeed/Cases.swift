@@ -55,7 +55,7 @@ struct Case: Sendable {
         german(.direct, "Öffne Safari.", .open("Safari")),
         english(.direct, "Open Safari.", .open("Safari")),
         german(.direct, "Öffne den Kalender.", .open("Kalender")),
-        german(.direct, "Geh auf Wikipedia.", .website("www.wikipedia.org")),
+        german(.direct, "Geh auf Wikipedia.", .website("www.wikipedia.org"), .website("de.wikipedia.org")),
         german(.direct, "Scroll nach unten.", .scroll),
         english(.direct, "Scroll down.", .scroll),
         german(.direct, "Klick auf Archivieren.", .click("Archivieren")),

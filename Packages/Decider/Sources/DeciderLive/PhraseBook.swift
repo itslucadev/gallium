@@ -18,7 +18,11 @@ struct PhraseBook: Sendable {
         ("open ", ""), ("launch ", ""), ("öffne ", ""), ("starte ", ""), ("mach ", " auf"), ("can you open ", ""),
         ("kannst du ", " öffnen"), ("kannst du ", " aufmachen"),
     ]
-    private static let visit = [("go to ", ""), ("geh auf ", ""), ("gehe auf ", ""), ("geh zu ", ""), ("ruf ", " auf")]
+    private static let visit = [
+        ("go to ", ""), ("geh auf ", ""), ("gehe auf ", ""), ("geh zu ", ""),
+        // As recognition often hears it.
+        ("ge auf ", ""), ("ruf ", " auf"),
+    ]
     private static let click = [
         ("click on ", ""), ("click ", ""), ("press ", ""), ("klicke auf ", ""), ("klick auf ", ""),
         ("drücke auf ", ""), ("drück auf ", ""),
