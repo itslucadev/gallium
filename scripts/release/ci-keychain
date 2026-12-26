@@ -1,0 +1,48 @@
+#!/bin/zsh
+# A keychain that exists only while CI signs; never run this on your own Mac. Secrets come in through the environment
+# and go on through standard input or a private file, never through an argument list, where other processes could read
+# them.
+# usage: scripts/release/ci-keychain create|delete
+#   RELEASE_KEYCHAIN                             path of the keychain
+#   DEVELOPER_ID_P12, DEVELOPER_ID_P12_PASSWORD  certificate with private key (base64) and its password
+#   NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER_ID  App Store Connect API key (.p8 text) and its two IDs; without a key
+#                                                only the certificate is stored
+set -euo pipefail
+unsetopt xtrace
+umask 077
+fail() { print -u2 -r -- "error: $*"; exit 1; }
+[[ -n ${RELEASE_KEYCHAIN:-} ]] || fail "RELEASE_KEYCHAIN is not set"
+
+if [[ ${1:-} == delete ]]; then
+  [[ ! -e $RELEASE_KEYCHAIN ]] || security delete-keychain $RELEASE_KEYCHAIN
+  exit
+fi
+[[ ${1:-} == create ]] || fail "usage: scripts/release/ci-keychain create|delete"
+[[ -n ${DEVELOPER_ID_P12:-} && -n ${DEVELOPER_ID_P12_PASSWORD:-} ]] || fail "the certificate secrets are missing"
+[[ $DEVELOPER_ID_P12_PASSWORD =~ '^[A-Za-z0-9]+$' ]] || fail "the password of the .p12 may only hold letters and digits"
+[[ ! -e $RELEASE_KEYCHAIN ]] || fail "$RELEASE_KEYCHAIN already exists"
+
+files=$(mktemp -d)
+trap 'rm -rf $files' EXIT
+password=$(openssl rand -hex 32)
+print -r -- $DEVELOPER_ID_P12 | base64 --decode > $files/identity.p12
+
+# "security -i" reads its commands from standard input. It does not report failures, so the result is checked below.
+security -i > /dev/null <<COMMANDS
+create-keychain -p $password "$RELEASE_KEYCHAIN"
+set-keychain-settings "$RELEASE_KEYCHAIN"
+unlock-keychain -p $password "$RELEASE_KEYCHAIN"
+import "$files/identity.p12" -k "$RELEASE_KEYCHAIN" -f pkcs12 -P $DEVELOPER_ID_P12_PASSWORD -T /usr/bin/codesign
+set-key-partition-list -S apple-tool:,apple: -s -k $password "$RELEASE_KEYCHAIN"
+COMMANDS
+# codesign only finds certificates in keychains of the search list. Deleting the keychain takes it off again.
+security list-keychains -d user -s $RELEASE_KEYCHAIN ${(Q)${(z)$(security list-keychains -d user)}}
+security find-identity -p codesigning $RELEASE_KEYCHAIN | grep -q '"Developer ID Application: ' \
+  || fail "the certificate could not be imported"
+
+if [[ -n ${NOTARY_KEY:-} ]]; then
+  print -r -- $NOTARY_KEY > $files/notary.p8
+  # Also asks Apple whether the key is valid, before anything is signed.
+  xcrun notarytool store-credentials gallium-notary --keychain $RELEASE_KEYCHAIN \
+    --key $files/notary.p8 --key-id $NOTARY_KEY_ID --issuer $NOTARY_ISSUER_ID
+fi

@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The runner image carries several versions of Xcode 27; this is the one used for development.
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  checks:
+    name: Lint and unit tests
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: scripts/check
+
+  app:
+    name: Build app and UI tests
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      # Tests how the app is put together, with fakes. Opens nothing.
+      - run: >
+          xcodebuild test -project Gallium.xcodeproj -scheme GalliumTests
+          -destination 'platform=macOS,arch=arm64' -derivedDataPath build
+      # UI tests are only built: they need a free Mac and run by hand before a release.
+      - run: >
+          xcodebuild build-for-testing -project Gallium.xcodeproj -scheme Gallium
+          -destination 'platform=macOS,arch=arm64' -derivedDataPath build

@@ -1,0 +1,295 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "echo.noSystemAudio" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium cannot tell the sound of your Mac from your voice. While something plays on the speakers, it only reacts to your enrolled voice. Allow Gallium under Privacy & Security, Screen & System Audio Recording."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium kann den Ton deines Macs nicht von deiner Stimme unterscheiden. Solange etwas über die Lautsprecher läuft, reagiert es nur auf deine angelernte Stimme. Erlaube Gallium unter Datenschutz & Sicherheit die Bildschirm- und Systemaudioaufnahme."
+          }
+        }
+      }
+    },
+    "enrollment.hint.anotherVoice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That sounded like someone else. Please read it again yourself."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das klang nach jemand anderem. Lies den Satz bitte selbst noch einmal."
+          }
+        }
+      }
+    },
+    "enrollment.hint.nothingHeard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was heard. Check the microphone and read the sentence aloud."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es war nichts zu hören. Prüfe das Mikrofon und lies den Satz laut vor."
+          }
+        }
+      }
+    },
+    "enrollment.hint.tooLoud" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That was too loud. Move back a little and read it again."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das war zu laut. Geh etwas zurück und lies den Satz noch einmal."
+          }
+        }
+      }
+    },
+    "enrollment.hint.tooNoisy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is too much noise. Find a quieter place or turn off music, then read it again."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es ist zu laut um dich herum. Such dir einen ruhigeren Ort oder schalte Musik aus und lies den Satz noch einmal."
+          }
+        }
+      }
+    },
+    "enrollment.hint.tooQuiet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That was too quiet. Come closer or speak up a little."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das war zu leise. Komm näher heran oder sprich etwas lauter."
+          }
+        }
+      }
+    },
+    "enrollment.hint.tooShort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That was too short. Please read the whole sentence."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das war zu kurz. Lies bitte den ganzen Satz vor."
+          }
+        }
+      }
+    },
+    "enrollment.sentence.1" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open my calendar and move the meeting with Tom to Thursday afternoon."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Safari und such mir für Freitag einen Zug nach Hamburg."
+          }
+        }
+      }
+    },
+    "enrollment.sentence.2" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scroll down a little, then read me the last message in Slack."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schreib Anna in WhatsApp, dass ich heute etwas später komme."
+          }
+        }
+      }
+    },
+    "enrollment.sentence.3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close this window and remind me to call the dentist tomorrow morning."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mach die Musik in Spotify leiser und zeig mir meine Termine für morgen."
+          }
+        }
+      }
+    },
+    "pause.asleep" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused while your Mac sleeps"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert, solange dein Mac schläft"
+          }
+        }
+      }
+    },
+    "pause.call" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused during your call"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert während deines Anrufs"
+          }
+        }
+      }
+    },
+    "pause.dictation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paused"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert"
+          }
+        }
+      }
+    },
+    "pause.noMicrophone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No microphone connected"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Mikrofon verbunden"
+          }
+        }
+      }
+    },
+    "voiceID.enrolled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium listens to everyone. If it does not recognize your voice, it asks before every step that is hard to undo."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium hört auf alle. Erkennt es deine Stimme nicht, fragt es vor jedem Schritt nach, der schwer rückgängig zu machen ist."
+          }
+        }
+      }
+    },
+    "voiceID.enrolledElsewhere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your voice was learned with another microphone. Teach it again with this one for better results."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Stimme wurde mit einem anderen Mikrofon angelernt. Lerne sie mit diesem neu an, damit sie sicherer erkannt wird."
+          }
+        }
+      }
+    },
+    "voiceID.everyVoice" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No voice is enrolled. Gallium reacts to everyone."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Stimme ist angelernt. Gallium reagiert auf alle."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

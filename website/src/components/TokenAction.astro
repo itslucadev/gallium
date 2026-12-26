@@ -1,0 +1,53 @@
+---
+import { copy } from "../i18n";
+import type { Lang } from "../i18n/lang";
+
+interface Props {
+  kind: "confirm" | "leave";
+  lang: Lang;
+}
+
+const { kind, lang } = Astro.props;
+const t = copy[lang][kind];
+const { errors } = copy[lang];
+---
+
+<section
+  class="page"
+  data-token-action={`/api/waitlist/${kind}`}
+  data-done={t.done}
+  data-errors={JSON.stringify(errors)}
+>
+  <h1>{t.title}</h1>
+  <p class="lead" data-missing>
+    {t.noToken}
+  </p>
+  <div data-ready hidden>
+    <p class="lead">{t.intro}</p>
+    <button class="button" type="button" data-busy={t.busy}>
+      {t.action}
+    </button>
+  </div>
+  <p class="message" role="status" data-message></p>
+  {kind === "confirm" && (
+    <a data-leave hidden href="#content">
+      {copy[lang].confirm.leave}
+    </a>
+  )}
+</section>
+
+<script>
+  import "../scripts/token-action";
+</script>
+
+<style>
+  [data-ready] {
+    display: grid;
+    gap: 1.5rem;
+    justify-items: start;
+  }
+
+  [data-ready][hidden] {
+    display: none;
+  }
+</style>

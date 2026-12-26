@@ -1,0 +1,29 @@
+#!/bin/zsh
+# Fast checks without keys, network services or permissions: format lint, then the unit tests of each package.
+# usage: scripts/check [Module ...]      default: all
+#   JOBS=<n>        modules tested at the same time (default: 2)
+#   SCRATCH=<dir>   build folder, one subfolder per module (default: Packages/<Module>/.build)
+#   RUN=<command>   prefix for every build, for example a wrapper that limits parallel builds
+set -uo pipefail
+cd ${0:A:h}/..
+
+# Tests one module; prints its output in one piece, so that parallel runs stay readable.
+if [[ ${1:-} == --one ]]; then
+  scratch=Packages/$2/.build
+  [[ -n ${SCRATCH:-} ]] && scratch=$SCRATCH/$2
+  output=$(${=RUN:-} swift test --quiet --package-path Packages/$2 --scratch-path $scratch 2>&1)
+  result=$?
+  if (( result )); then print -r -- "$output"$'\n'"FAILED $2"; else print -r -- "passed $2: $(grep 'Test run with' <<< $output)"; fi
+  exit $result
+fi
+
+all=(Hearing UI Session Pilot Store Core Decider Models Voice)
+selected=(${@:-$all})
+failed=0
+
+paths=(Packages/${^selected}/Package.swift Packages/${^selected}/Sources Packages/${^selected}/Tests)
+(( $# )) || paths+=(App UITests)
+xcrun swift-format lint --strict --parallel --recursive $paths && print "passed format" || failed=1
+
+print -l $selected | xargs -n 1 -P ${JOBS:-2} $PWD/scripts/check --one || failed=1
+exit $failed

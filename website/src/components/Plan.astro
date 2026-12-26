@@ -1,0 +1,78 @@
+---
+import { REPO_URL } from "../config/site";
+import { copy } from "../i18n";
+import type { Lang } from "../i18n/lang";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = copy[lang].plan;
+---
+
+<section aria-labelledby="plan">
+  <h2 id="plan">{t.title}</h2>
+  <div class="columns">
+    <div class="intro">
+      <p class="lead">{t.text}</p>
+      <p>{t.needs}</p>
+      <p>
+        <a href={`${REPO_URL}/blob/main/docs/plans/v0.1.md`}>{t.link}</a>
+      </p>
+    </div>
+    {[t.first, t.later].map(({ items, title }) => (
+      <div>
+        <h3>{title}</h3>
+        <ul>
+          {items.map((item) => (
+            <li>{item}</li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </div>
+</section>
+
+<style>
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr);
+    gap: 2.5rem clamp(2rem, 5vw, 5rem);
+    margin-top: clamp(2rem, 4vw, 3.5rem);
+  }
+
+  .intro {
+    display: grid;
+    align-content: start;
+    gap: 1rem;
+  }
+
+  ul {
+    margin-top: 0.75rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding-block: 0.55rem;
+    border-top: 1px solid var(--line);
+  }
+
+  @media (max-width: 64rem) {
+    .columns {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .intro {
+      grid-column: 1 / -1;
+      max-width: 38rem;
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

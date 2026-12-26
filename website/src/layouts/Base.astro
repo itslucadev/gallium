@@ -1,0 +1,116 @@
+---
+import "@fontsource-variable/funnel-display/wght.css";
+import "@fontsource-variable/funnel-sans/wght.css";
+import displayFont from "@fontsource-variable/funnel-display/files/funnel-display-latin-wght-normal.woff2?url";
+
+import "../styles/base.css";
+import { REPO_URL } from "../config/site";
+import { copy } from "../i18n";
+import { LANGS, localPath } from "../i18n/lang";
+import type { Lang } from "../i18n/lang";
+
+interface Props {
+  description?: string;
+  isIndexed?: boolean;
+  lang: Lang;
+  /** Path of the page without the language, for example `privacy`. */
+  page?: string;
+  title: string;
+}
+
+const { description, isIndexed = false, lang, page = "", title } = Astro.props;
+const t = copy[lang];
+const other: Lang = lang === "en" ? "de" : "en";
+const { site } = Astro;
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="theme-color"
+      content="#dfe4e7"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#14181b"
+      media="(prefers-color-scheme: dark)"
+    />
+    <title>{title}</title>
+    {description && <meta name="description" content={description} />}
+    {!isIndexed && <meta name="robots" content="noindex" />}
+    <link rel="icon" href="/icon.png" type="image/png" />
+    <link
+      rel="preload"
+      href={displayFont}
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    {site && isIndexed && (
+      <>
+        <link rel="canonical" href={new URL(localPath(lang, page), site)} />
+        {LANGS.map((code) => (
+          <link
+            rel="alternate"
+            hreflang={code}
+            href={new URL(localPath(code, page), site)}
+          />
+        ))}
+        <link
+          rel="alternate"
+          hreflang="x-default"
+          href={new URL(localPath("en", page), site)}
+        />
+        <meta property="og:type" content="website" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta
+          property="og:url"
+          content={new URL(localPath(lang, page), site)}
+        />
+        <meta
+          property="og:image"
+          content={new URL(`/share-${lang}.png`, site)}
+        />
+        <meta name="twitter:card" content="summary_large_image" />
+      </>
+    )}
+  </head>
+  <body>
+    <a class="skip" href="#content">
+      {t.nav.skip}
+    </a>
+    <header class="bar">
+      <a class="home" href={localPath(lang)} aria-label={t.nav.home}>
+        Gallium
+      </a>
+      <nav aria-label={t.nav.language}>
+        <a href={localPath(other, page)} hreflang={other} lang={other}>
+          {t.footer.language}
+        </a>
+      </nav>
+    </header>
+    <main id="content" tabindex="-1">
+      <slot />
+    </main>
+    <footer class="foot">
+      <p>{t.footer.note}</p>
+      <ul>
+        <li>
+          <a href={REPO_URL}>GitHub</a>
+        </li>
+        <li>
+          <a href={localPath(lang, "privacy")}>{t.footer.privacy}</a>
+        </li>
+        <li>
+          <a href={localPath(lang, "imprint")}>{t.footer.imprint}</a>
+        </li>
+      </ul>
+    </footer>
+  </body>
+</html>

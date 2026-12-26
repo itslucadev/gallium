@@ -1,0 +1,40 @@
+---
+import { operator } from "../config/site";
+import { copy } from "../i18n";
+import type { Lang } from "../i18n/lang";
+import Gap from "./Gap.astro";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const { gaps } = copy[lang].legal;
+---
+
+<address>
+  <Gap {lang} label={gaps.name} value={operator.name} />
+  <br />
+  {operator.address?.map((line) => (
+    <>
+      {line}
+      <br />
+    </>
+  )) ?? (
+    <>
+      <Gap {lang} label={gaps.address} value={null} />
+      <br />
+    </>
+  )}
+  {operator.email ? (
+    <a href={`mailto:${operator.email}`}>{operator.email}</a>
+  ) : (
+    <Gap {lang} label={gaps.email} value={null} />
+  )}
+</address>
+
+<style>
+  address {
+    font-style: normal;
+  }
+</style>
