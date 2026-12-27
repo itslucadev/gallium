@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Bindable var place: SettingsPlace
     let session: SessionModel
     let setup: SetupModel
+    let localModel: LocalModelSetup
     let permissions: PermissionModel
     let enrollment: EnrollmentModel
     let hotkeys: HotkeyCenter
@@ -43,7 +44,7 @@ struct SettingsView: View {
         case .general: GeneralPage(setup: setup, login: app.login, startOnboarding: startOnboarding)
         case .listening: ListeningPage(session: session, setup: setup, enrollment: enrollment, hotkeys: hotkeys)
         case .voice: VoicePage(session: session, setup: setup, hotkeys: hotkeys)
-        case .model: ModelPage(setup: setup)
+        case .model: ModelPage(setup: setup, localModel: localModel)
         case .privacy: PrivacyPage(setup: setup, permissions: permissions, isDataOpen: isDataOpen)
         case .about: AboutPage(app: app)
         }

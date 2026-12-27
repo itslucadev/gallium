@@ -1,6 +1,7 @@
 import AppKit
 import Core
 import Hearing
+import LocalModel
 import Session
 import Store
 import SwiftUI
@@ -15,6 +16,7 @@ public struct InterfaceParts {
     let setup: any SetupStore
     let services: any SetupServices
     let voices: any VoiceCatalog
+    let localModel: any LocalModelControl
     let enrollment: any VoiceEnrollment
     let permissions: any PermissionSource
     let microphoneLevels: AsyncStream<Float>?
@@ -24,7 +26,7 @@ public struct InterfaceParts {
     public init(
         session: any SessionController, settings: any SettingsStore, secrets: any SecretStore,
         setup: any SetupStore, services: any SetupServices, voices: any VoiceCatalog,
-        enrollment: any VoiceEnrollment, permissions: any PermissionSource,
+        localModel: any LocalModelControl, enrollment: any VoiceEnrollment, permissions: any PermissionSource,
         microphoneLevels: AsyncStream<Float>? = nil, voiceLevels: AsyncStream<Float>? = nil,
         app: AppDetails = AppDetails()
     ) {
@@ -34,6 +36,7 @@ public struct InterfaceParts {
         self.setup = setup
         self.services = services
         self.voices = voices
+        self.localModel = localModel
         self.enrollment = enrollment
         self.permissions = permissions
         self.microphoneLevels = microphoneLevels
@@ -47,6 +50,7 @@ public struct InterfaceParts {
 public final class GalliumInterface {
     public let session: SessionModel
     let setup: SetupModel
+    let localModel: LocalModelSetup
     let permissions: PermissionModel
     let enrollment: EnrollmentModel
     let hotkeys: HotkeyCenter
@@ -69,6 +73,7 @@ public final class GalliumInterface {
         self.session = session
         setup = SetupModel(
             store: parts.setup, secrets: parts.secrets, services: parts.services, catalog: parts.voices)
+        localModel = LocalModelSetup(parts.localModel, setup: setup)
         permissions = PermissionModel(source: parts.permissions, store: parts.setup)
         enrollment = EnrollmentModel(enrollment: parts.enrollment)
         hotkeys = HotkeyCenter(
@@ -108,7 +113,8 @@ public final class GalliumInterface {
         if settings == nil {
             settings = Self.settingsWindow(
                 SettingsView(
-                    place: place, session: session, setup: setup, permissions: permissions, enrollment: enrollment,
+                    place: place, session: session, setup: setup, localModel: localModel, permissions: permissions,
+                    enrollment: enrollment,
                     hotkeys: hotkeys, app: app, startOnboarding: { [weak self] in self?.openOnboarding() })
             ) { [weak self] in self?.settings = nil }
         }

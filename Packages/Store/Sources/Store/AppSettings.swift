@@ -45,6 +45,8 @@ public struct AppSettings: Sendable, Codable, Equatable {
     public var listening: String?
     /// When Gallium asks before risky steps.
     public var confirmation: String?
+    /// A small model on this Mac does single steps. It is downloaded for that.
+    public var usesLocalModel = false
     public var isOnboardingFinished = false
     /// The step to go on with after a restart.
     public var onboardingStep: String?
@@ -69,6 +71,7 @@ public struct AppSettings: Sendable, Codable, Equatable {
         voice = read(.voice, or: nil)
         listening = read(.listening, or: nil)
         confirmation = read(.confirmation, or: nil)
+        usesLocalModel = read(.usesLocalModel, or: false)
         isOnboardingFinished = read(.isOnboardingFinished, or: false)
         onboardingStep = read(.onboardingStep, or: nil)
         // One by one, so that a permission of a newer version does not hide the known ones.

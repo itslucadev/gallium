@@ -1,5 +1,6 @@
 import AppKit
 import HearingLive
+import LocalModelLive
 import SessionLive
 import SwiftUI
 import UI
@@ -47,7 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let models = ModelNotice.all.map {
             LicenseNotice(name: $0.name, license: $0.license, kind: .model, text: $0.text)
         }
-        return (packages ?? []) + models
+        let local = LocalModelNotice.all.map {
+            LicenseNotice(name: $0.name, license: $0.license, kind: .model, text: $0.text)
+        }
+        return (packages ?? []) + models + local
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

@@ -2,6 +2,7 @@ import Core
 import Decider
 import Foundation
 import Hearing
+import LocalModel
 import Models
 import Pilot
 import Session
@@ -130,6 +131,7 @@ final class Bench {
     let settings = FakeSettingsStore()
     let hearing = FakeUtteranceSource()
     let steps = Steps()
+    let localModel = FakeLocalModel()
     let pilot: NotingPilot
     let composition: Composition
     private(set) var snapshot = SessionSnapshot()
@@ -151,7 +153,8 @@ final class Bench {
         composition = Composition(
             Parts(
                 settings: settings, secrets: FakeSecretStore(), hearing: hearing, enrollment: FakeVoiceEnrollment(),
-                voice: FakeSpeechOutput(), voices: FakeVoiceCatalog(), decider: decider, pilot: pilot,
+                voice: FakeSpeechOutput(), voices: FakeVoiceCatalog(), decider: decider, localModel: localModel,
+                pilot: pilot,
                 emergencyStops: pilot.emergencyStops, route: route, endModels: { [ends] in ends.set() },
                 services: FakeSetupServices(), permissions: FakePermissionSource()),
             contact: contact, latency: Latency(record: steps.add))

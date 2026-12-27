@@ -2,6 +2,7 @@ import Core
 import Decider
 import Foundation
 import Hearing
+import LocalModel
 import Models
 import Pilot
 import SessionLive
@@ -21,6 +22,8 @@ struct Parts {
     /// Loudness of Gallium's voice for the orb.
     var voiceLevels: AsyncStream<Float>?
     var decider: any DecisionModel
+    /// Switches on what `decider` uses for single steps.
+    var localModel: any LocalModelControl
     var pilot: any TaskPilot
     var emergencyStops: @Sendable () -> AsyncStream<Void>
     var route: @Sendable (ModelChoice) throws -> ModelRoute
@@ -38,6 +41,7 @@ final class Composition {
     private let parts: Parts
     private nonisolated let hearing: any ListeningControl
     private nonisolated let voice: any SpeechOutput
+    private nonisolated let localModel: any LocalModelControl
     private nonisolated let endModels: @Sendable () async -> Void
 
     /// `contact` is the one that the pilot in `parts` asks the user through.
@@ -45,6 +49,7 @@ final class Composition {
         self.parts = parts
         hearing = parts.hearing
         voice = parts.voice
+        localModel = parts.localModel
         endModels = parts.endModels
         let setup = SettingsSetupStore(parts.settings)
         self.setup = setup
@@ -69,7 +74,7 @@ final class Composition {
         GalliumInterface(
             InterfaceParts(
                 session: session, settings: parts.settings, secrets: parts.secrets, setup: setup,
-                services: parts.services, voices: parts.voices, enrollment: parts.enrollment,
+                services: parts.services, voices: parts.voices, localModel: localModel, enrollment: parts.enrollment,
                 permissions: parts.permissions, microphoneLevels: hearing.levels(),
                 voiceLevels: parts.voiceLevels, app: app))
     }
@@ -82,6 +87,7 @@ final class Composition {
             for await choices in setup.changes() {
                 guard let self else { return }
                 await hearing.setMode(choices.listening)
+                await localModel.setOn(choices.usesLocalModel)
                 if setup.model.provider != model.provider { endWhenIdle(model) }
                 model = setup.model
             }
@@ -93,9 +99,10 @@ final class Composition {
     /// be busy with quitting.
     nonisolated func stop() async {
         await session.send(.stop)
-        await withTaskGroup { [hearing, voice, endModels] group in
+        await withTaskGroup { [hearing, voice, localModel, endModels] group in
             group.addTask { await hearing.stop() }
             group.addTask { await voice.stop() }
+            group.addTask { await localModel.stop() }
             group.addTask { await endModels() }
         }
     }

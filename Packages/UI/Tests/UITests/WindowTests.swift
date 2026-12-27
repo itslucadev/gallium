@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import LocalModel
 import Session
 import Store
 import SwiftUI
@@ -102,10 +103,11 @@ struct WindowTests {
     private func settings(_ place: SettingsPlace) -> SettingsView {
         let store = DefaultsSetupStore(inMemory: SetupChoices())
         let session = SessionModel(picture: SessionSnapshot())
+        let setup = SetupModel(
+            store: store, secrets: FakeSecretStore(), services: FakeSetupServices(), catalog: FakeVoiceCatalog())
         return SettingsView(
-            place: place, session: session,
-            setup: SetupModel(
-                store: store, secrets: FakeSecretStore(), services: FakeSetupServices(), catalog: FakeVoiceCatalog()),
+            place: place, session: session, setup: setup,
+            localModel: LocalModelSetup(FakeLocalModel(), setup: setup),
             permissions: PermissionModel(source: FakePermissionSource(), store: store),
             enrollment: EnrollmentModel(enrollment: FakeVoiceEnrollment()),
             hotkeys: HotkeyCenter(

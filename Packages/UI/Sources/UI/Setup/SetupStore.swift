@@ -14,6 +14,8 @@ public struct SetupChoices: Sendable, Codable, Equatable {
     public var voice = VoiceChoice.preselected
     public var listening = ListeningMode.always
     public var confirmation = ConfirmationMode.ask
+    /// A small model on this Mac does single steps.
+    public var usesLocalModel = false
     public var isOnboardingFinished = false
     /// The step to go on with after a restart.
     public var onboardingStep: String?
@@ -33,6 +35,7 @@ public struct SetupChoices: Sendable, Codable, Equatable {
         voice = read(.voice, or: voice)
         listening = read(.listening, or: listening)
         confirmation = read(.confirmation, or: confirmation)
+        usesLocalModel = read(.usesLocalModel, or: false)
         isOnboardingFinished = read(.isOnboardingFinished, or: false)
         onboardingStep = read(.onboardingStep, or: nil)
         grantedPermissions = read(.grantedPermissions, or: [])

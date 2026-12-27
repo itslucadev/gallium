@@ -68,6 +68,7 @@ struct SettingsSetupStoreTests {
             $0.voice = .system(id: "anna")
             $0.listening = .whileKeyHeld
             $0.confirmation = .auto
+            $0.usesLocalModel = true
             $0.isOnboardingFinished = true
             $0.onboardingStep = "voice"
             $0.grantedPermissions = [.microphone]
@@ -78,6 +79,7 @@ struct SettingsSetupStoreTests {
         #expect(current.voice == .system(id: "anna"))
         #expect(current.listening == .whileKeyHeld)
         #expect(current.confirmation == .auto)
+        #expect(current.usesLocalModel)
         #expect(current.isOnboardingFinished)
         #expect(current.onboardingStep == "voice")
         #expect(current.grantedPermissions == [.microphone])

@@ -56,6 +56,7 @@ extension SetupChoices {
         voice = settings.voice.flatMap(VoiceChoice.init) ?? voice
         listening = settings.listening.flatMap(ListeningMode.init) ?? listening
         confirmation = settings.confirmation.flatMap(ConfirmationMode.init) ?? confirmation
+        usesLocalModel = settings.usesLocalModel
         isOnboardingFinished = settings.isOnboardingFinished
         onboardingStep = settings.onboardingStep
         grantedPermissions = settings.grantedPermissions
@@ -70,6 +71,7 @@ extension AppSettings {
         if new.voice != old.voice { voice = new.voice.rawValue }
         if new.listening != old.listening { listening = new.listening.rawValue }
         if new.confirmation != old.confirmation { confirmation = new.confirmation.rawValue }
+        usesLocalModel = new.usesLocalModel
         isOnboardingFinished = new.isOnboardingFinished
         onboardingStep = new.onboardingStep
         grantedPermissions = new.grantedPermissions

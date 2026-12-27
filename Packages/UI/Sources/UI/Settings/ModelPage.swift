@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ModelPage: View {
     @Bindable var setup: SetupModel
+    let localModel: LocalModelSetup
     /// Looking again leaves the old result in place, so this shows that something happens.
     @State private var isLooking = false
 
@@ -26,6 +27,7 @@ struct ModelPage: View {
                     Text(ui: "keys.decision.title")
                 }
             }
+            LocalModelSection(model: localModel)
         }
         .task { await setup.findAgents() }
     }

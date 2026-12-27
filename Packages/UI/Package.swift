@@ -9,6 +9,7 @@ let package = Package(
     dependencies: [
         .package(path: "../Core"),
         .package(path: "../Hearing"),
+        .package(path: "../LocalModel"),
         .package(path: "../Models"),
         .package(path: "../Session"),
         .package(path: "../Store"),
@@ -19,7 +20,7 @@ let package = Package(
         .target(
             name: "UI",
             dependencies: [
-                "Core", "Hearing", "Models", "Session", "Store", "Voice",
+                "Core", "Hearing", "LocalModel", "Models", "Session", "Store", "Voice",
                 .product(name: "PermissionFlow", package: "PermissionFlow"),
             ],
             resources: [.process("Resources")],

@@ -116,6 +116,16 @@ struct CompositionTests {
         await until("new mode") { bench.hearing.commands.last == .setMode(.whileKeyHeld) }
     }
 
+    @Test func theLocalModelIsOffUntilItIsChosen() async {
+        let bench = Bench(FakeInstalledAgent(answer: ""))
+        await bench.start()
+        #expect(!bench.localModel.isOn)
+        bench.composition.setup.update { $0.usesLocalModel = true }
+        await until("on") { bench.localModel.isOn }
+        await bench.composition.stop()
+        #expect(!bench.localModel.isOn)
+    }
+
     /// The switch and the key go through every layer around hearing.
     @Test func theTalkKeyReachesHearingWithTheMicrophoneOff() async {
         let bench = Bench(FakeInstalledAgent(answer: ""))

@@ -2,6 +2,7 @@ import AppKit
 import Core
 import Foundation
 import Hearing
+import LocalModel
 import Models
 import Session
 import Store
@@ -38,6 +39,7 @@ struct SettingsPictures {
         var microphones = [Microphone(id: "1", name: "MacBook Pro")]
         var enrollment: EnrollmentModel.Phase?
         var hasConflict = false
+        var localModel = LocalModelState.absent
         var isDataOpen = false
         /// Leads into the licenses.
         var path: ([LicenseNotice]) -> [LicensePage] = { _ in [] }
@@ -95,6 +97,30 @@ struct SettingsPictures {
             }
         }
         return [
+            (
+                "model-local",
+                model(.claudeCode) {
+                    $0.keys = [.openRouter]
+                    $0.choices.usesLocalModel = true
+                    $0.localModel = .ready
+                }
+            ),
+            (
+                "model-local-loading",
+                model(.claudeCode) {
+                    $0.keys = [.openRouter]
+                    $0.choices.usesLocalModel = true
+                    $0.localModel = .downloading(0.42)
+                }
+            ),
+            (
+                "model-local-failed",
+                model(.claudeCode) {
+                    $0.keys = [.openRouter]
+                    $0.choices.usesLocalModel = true
+                    $0.localModel = .failed(LocalModelState.diskFull)
+                }
+            ),
             ("general-auto", Scene(.general) { $0.choices.confirmation = .auto }),
             ("general-full", Scene(.general) { $0.choices.confirmation = .full }),
             ("listening-key", Scene(.listening) { $0.choices.listening = .whileKeyHeld }),
@@ -244,7 +270,9 @@ struct SettingsPictures {
         place.section = scene.section
         place.path = scene.path(app.notices)
         let view = SettingsView(
-            place: place, session: session, setup: setup, permissions: permissions,
+            place: place, session: session, setup: setup,
+            localModel: LocalModelSetup(FakeLocalModel(state: scene.localModel), setup: setup, state: scene.localModel),
+            permissions: permissions,
             enrollment: EnrollmentModel(
                 enrollment: FakeVoiceEnrollment(events: scene.microphones.map { .finished($0) }),
                 phase: scene.enrollment ?? .idle,

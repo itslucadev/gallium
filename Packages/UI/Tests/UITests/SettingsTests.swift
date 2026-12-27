@@ -2,6 +2,7 @@ import AppKit
 import Core
 import Foundation
 import Hearing
+import LocalModel
 import Models
 import Session
 import Store
@@ -63,7 +64,8 @@ struct SettingsTests {
             InterfaceParts(
                 session: FakeSessionController(snapshot: SessionSnapshot()), settings: FakeSettingsStore(),
                 secrets: FakeSecretStore(), setup: DefaultsSetupStore(inMemory: SetupChoices()),
-                services: FakeSetupServices(), voices: FakeVoiceCatalog(), enrollment: FakeVoiceEnrollment(),
+                services: FakeSetupServices(), voices: FakeVoiceCatalog(), localModel: FakeLocalModel(),
+                enrollment: FakeVoiceEnrollment(),
                 permissions: permissions))
     }
 

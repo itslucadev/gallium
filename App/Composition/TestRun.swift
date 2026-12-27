@@ -3,6 +3,7 @@
     import Decider
     import Foundation
     import Hearing
+    import LocalModel
     import Models
     import ModelsLive
     import PilotLive
@@ -52,7 +53,8 @@
             return Parts(
                 settings: UserDefaultsSettingsStore(suite: Self.settings), secrets: FakeSecretStore(),
                 hearing: hearing, enrollment: FakeVoiceEnrollment(), voice: FakeSpeechOutput(),
-                voices: FakeVoiceCatalog(), decider: decider, pilot: pilot, emergencyStops: pilot.stopsOnceTrusted,
+                voices: FakeVoiceCatalog(), decider: decider, localModel: FakeLocalModel(), pilot: pilot,
+                emergencyStops: pilot.stopsOnceTrusted,
                 route: { [route, usesRealModel] in usesRealModel ? try models.route(for: $0) : route },
                 endModels: { await models.stop() },
                 services: FakeSetupServices(statuses: [ModelProvider.claudeCode.id: .ready(.plan)]),

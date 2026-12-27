@@ -2,6 +2,7 @@ import AVFoundation
 import ApplicationServices
 import DeciderLive
 import HearingLive
+import LocalModelLive
 import Models
 import ModelsLive
 import PilotLive
@@ -20,7 +21,8 @@ extension Parts {
         let secrets = KeychainSecretStore()
         let keys = Keys(secrets: secrets)
         let models = LiveModels { provider, _ in try keys.model(provider) }
-        let decider = JevDecisionModel(key: keys.decision, report: latency.decider)
+        let localModel = LiveLocalModel()
+        let decider = JevDecisionModel(key: keys.decision, local: localModel, report: latency.decider)
         let pilot = LiveTaskPilot(
             contact: contact, judge: LiveTaskPilot.judge(decider), orderJudge: LiveTaskPilot.orderJudge(decider),
             mode: { setup.current.confirmation })
@@ -39,7 +41,7 @@ extension Parts {
                 AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
             },
             enrollment: hearing, voice: voice, voices: voice, voiceLevels: VoiceLevel.levels(of: voice.playedAudio()),
-            decider: decider, pilot: pilot, emergencyStops: pilot.stopsOnceTrusted,
+            decider: decider, localModel: localModel, pilot: pilot, emergencyStops: pilot.stopsOnceTrusted,
             route: { try models.route(for: $0) }, endModels: { await models.stop() },
             services: LiveSetup(models: models),
             permissions: SystemPermissionSource(requestSystemAudio: SystemAudioAccess.request))
