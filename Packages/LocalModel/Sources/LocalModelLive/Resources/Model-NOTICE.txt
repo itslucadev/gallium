@@ -1,0 +1,16 @@
+Swooplet-Omni-2B is a changed version of LFM3-Omni-2B by Liquid AI, Inc.
+https://huggingface.co/LiquidAI/LFM3-Omni-2B (revision 8a1db8d1217a2d50931d2b2e65038c9b362e2a83)
+LFM3-Omni-2B is made available under the LFM Open License v1.0, see LICENSE. The same licence applies to this version,
+including its limit for commercial use by companies with 10 million US dollars or more in yearly revenue.
+
+CHANGES: the files were modified. The language and vision parts were fine-tuned (LoRA) to control a computer, and the result was
+converted to GGUF and made smaller (Q4_K_M and Q8_0). This is not an official Liquid AI model.
+
+Training data
+- GroundCUA by ServiceNow (MIT), https://huggingface.co/datasets/ServiceNow/GroundCUA
+- AgentNet by XLANG Lab (MIT), https://huggingface.co/datasets/xlangai/AgentNet
+- Screen2AX-Task by MacPaw Research (Apache-2.0), https://huggingface.co/datasets/macpaw-research/Screen2AX-Task
+- Spoken commands made with Piper voices trained on LibriTTS-R and VCTK (CC BY 4.0). Some of the texts were written down by
+  Earlybird-29M (MIT), https://huggingface.co/sahilmahendrakar/Earlybird-29M
+
+Keep this notice and the LICENSE file when you share these files.
