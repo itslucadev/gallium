@@ -17,6 +17,15 @@ struct LiveTests {
         .split(separator: ",").map(String.init)
 
     @Test(.enabled(if: !routes.isEmpty), arguments: routes)
+    func listsItsModels(route: String) async throws {
+        let provider = try #require(ModelProvider.all.first { $0.id == route })
+        guard let agent = LiveAgent(provider) else { return }
+        let names = await agent.models()
+        print("\(route): \(names.joined(separator: ", "))")
+        #expect(names.contains(try #require(provider.defaultModel)))
+    }
+
+    @Test(.enabled(if: !routes.isEmpty), arguments: routes)
     func writesANote(route: String) async throws {
         let provider = try #require(ModelProvider.all.first { $0.id == route })
         let models = LiveModels { _, origin in try developmentKey().map { BoundKey($0, for: origin) } }

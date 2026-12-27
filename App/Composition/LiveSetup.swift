@@ -22,7 +22,10 @@ struct LiveSetup: SetupServices {
         return Secret(BoundKey(key.reveal(), for: api.origin).stored)
     }
 
-    func models(for choice: ModelChoice) async throws -> [String] { try await models.api(for: choice).models() }
+    func models(for choice: ModelChoice) async throws -> [String] {
+        if case .agent(let agent) = try models.route(for: choice) { return await agent.models() }
+        return try await models.api(for: choice).models()
+    }
 
     /// Lists the voices of the account, which costs nothing.
     func checkVoiceKey(_ key: Secret) async throws {

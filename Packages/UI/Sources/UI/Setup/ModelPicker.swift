@@ -95,6 +95,9 @@ struct ModelPicker: View {
             }
         ) {
             Text(ui: "model.default \(provider.defaultModel ?? "-")").tag(String?.none)
+            if let chosen = model.choices.model?.model, !model.modelNames.contains(chosen) {
+                Text(verbatim: chosen).tag(Optional(chosen))
+            }
             ForEach(model.modelNames, id: \.self) { Text(verbatim: $0).tag(Optional($0)) }
         } label: {
             Text(ui: "model.name")

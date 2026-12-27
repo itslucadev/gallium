@@ -78,13 +78,28 @@ actor AgentHost {
     }
 
     func status() async -> AgentStatus {
-        guard let executable = installation.find(driver.executableNames) else { return .notInstalled }
-        guard let folder = try? AgentFolder() else { return .signedOut }
+        guard installation.find(driver.executableNames) != nil else { return .notInstalled }
+        guard let answer = await ask(driver.statusArguments) else { return .signedOut }
+        return driver.status(exitCode: answer.exitCode, output: answer.output + answer.errors)
+    }
+
+    /// The models to choose from; empty if the agent does not say.
+    func models() async -> [String] {
+        let arguments = driver.modelArguments
+        let output = arguments.isEmpty ? "" : await ask(arguments)?.output ?? ""
+        return driver.models(output: output).filter(Self.isUsable)
+    }
+
+    /// Runs a command of the agent that answers and ends.
+    private func ask(_ arguments: [String]) async -> (exitCode: Int32?, output: String, errors: String)? {
+        guard let executable = installation.find(driver.executableNames), let folder = try? AgentFolder() else {
+            return nil
+        }
         defer { folder.remove() }
         let command = AgentCommand(
-            executable: executable, arguments: driver.statusArguments,
-            environment: installation.environment(for: executable), folder: folder.work)
-        guard let process = try? AgentProcess(command) else { return .signedOut }
+            executable: executable, arguments: arguments, environment: installation.environment(for: executable),
+            folder: folder.work)
+        guard let process = try? AgentProcess(command) else { return nil }
         let clock = Task {
             try await Task.sleep(for: .seconds(15))
             process.terminate()
@@ -94,8 +109,12 @@ actor AgentHost {
         process.terminate()
         await process.waitUntilGone()
         clock.cancel()
-        let text = String(decoding: output, as: UTF8.self) + process.errorText
-        return driver.status(exitCode: process.exitCode, output: text)
+        return (process.exitCode, String(decoding: output, as: UTF8.self), process.errorText)
+    }
+
+    /// It becomes an argument, so it must not be able to pass for an option.
+    private static func isUsable(model: String) -> Bool {
+        model.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._:\/\[\]-]{0,127}/) != nil
     }
 
     // MARK: Turns
@@ -168,10 +187,7 @@ actor AgentHost {
             }
             await end()
         }
-        // It becomes an argument, so it must not be able to pass for an option.
-        guard model.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9._:\/\[\]-]{0,127}/) != nil else {
-            throw Problem.unexpected(detail: "unusable model name")
-        }
+        guard Self.isUsable(model: model) else { throw Problem.unexpected(detail: "unusable model name") }
         guard let executable = installation.find(driver.executableNames) else {
             throw Problem.notSignedIn(service: driver.provider.name)
         }

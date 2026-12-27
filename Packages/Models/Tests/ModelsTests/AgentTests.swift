@@ -305,6 +305,29 @@ private let stubborn = "trap '' TERM; (trap '' TERM; while :; do sleep 1; done) 
     }
 }
 
+@Test func agentsListTheirModels() async throws {
+    #expect(await LiveAgent(host: AgentHost(Codex(), installation: AgentInstallation(folders: []))).models() == [])
+    let codex = #"{"models":[{"slug":"a-1","visibility":"list"},{"slug":"b-1","visibility":"hide"}]}"#
+    let cases: [(any AgentDriver, String, [String], String)] = [
+        (Codex(), "say '\(codex)'", ["a-1"], "debug\nmodels\n"),
+        (Codex(), "echo no such command >&2; exit 1", [], "debug\nmodels\n"),
+        (
+            ACPAgent.antigravity, #"printf 'Fetching models...\na-low\tA (Low)\n--b\tB\nc\tC\n'"#, ["a-low", "c"],
+            "models\n"
+        ),
+    ]
+    for (driver, script, expected, arguments) in cases {
+        let script = try ScriptedAgent(driver, script)
+        defer { script.remove() }
+        try await script.warmUp()
+        #expect(await script.agent().models() == expected)
+        #expect(script.note("arguments") == arguments)
+        #expect(await script.leftNothing())
+    }
+    let claude = ClaudeCode().models(output: "")
+    #expect(claude.contains(ModelProvider.claudeCode.defaultModel ?? ""))
+}
+
 @Test func onlySafeProgramsAndModelNamesAreUsed() async throws {
     let script = try ScriptedAgent(ClaudeCode(), claude("say '\(start())'; say '\(result())'"))
     defer { script.remove() }

@@ -25,6 +25,10 @@ protocol AgentDriver: Sendable {
     /// Arguments of the command that tells whether the user is signed in.
     var statusArguments: [String] { get }
     func status(exitCode: Int32?, output: String) -> AgentStatus
+    /// Arguments of the command that lists the models; empty if the agent has none and `models` knows them.
+    var modelArguments: [String] { get }
+    /// The names of the models to choose from.
+    func models(output: String) -> [String]
     /// Arguments and environment; may write configuration files into the folder.
     func launch(_ setup: AgentSetup) throws -> (arguments: [String], environment: [String: String])
     /// Speaks to the fresh process until it is ready for a turn. Throws if it offers more than Gallium's tools.

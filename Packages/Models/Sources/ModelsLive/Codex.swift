@@ -23,6 +23,13 @@ struct Codex: AgentDriver {
         return .ready(output.contains("ChatGPT") ? .plan : .metered)
     }
 
+    let modelArguments = ["debug", "models"]
+
+    func models(output: String) -> [String] {
+        (JSONValue(Data(output.utf8))?["models"]?.items ?? [])
+            .filter { $0["visibility"]?.text == "list" }.compactMap { $0["slug"]?.text }
+    }
+
     func launch(_ setup: AgentSetup) throws -> (arguments: [String], environment: [String: String]) {
         (["app-server"] + Self.disabled.flatMap { ["--disable", $0] }, [:])
     }

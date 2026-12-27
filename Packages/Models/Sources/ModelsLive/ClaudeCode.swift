@@ -19,6 +19,13 @@ struct ClaudeCode: AgentDriver {
         return .ready(answer["authMethod"]?.text == "claude.ai" ? .plan : .metered)
     }
 
+    let modelArguments: [String] = []
+
+    /// Claude Code has no command for it.
+    func models(output: String) -> [String] {
+        ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"]
+    }
+
     func launch(_ setup: AgentSetup) throws -> (arguments: [String], environment: [String: String]) {
         guard let server = setup.server else { throw Problem.unexpected(detail: "no tool server") }
         // Claude Code puts in the secret itself, so it stays out of the argument list, which every user can read.

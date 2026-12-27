@@ -42,6 +42,8 @@ public protocol InstalledAgent: Sendable {
     func run(_ turn: Turn, tools: any Toolbox) -> AsyncThrowingStream<AgentEvent, any Error>
     /// Why the agent is ready or not, and who pays for it.
     func status() async -> AgentStatus
+    /// The names of the models it offers; empty if it does not say.
+    func models() async -> [String]
     /// Starts the agent ahead of the first request, so that it answers sooner. Failures show up in `run`.
     func prepare(conversation: UUID, instructions: String, model: String?) async
     /// Ends the agent and everything it started. The next `run` starts it again.
@@ -50,6 +52,7 @@ public protocol InstalledAgent: Sendable {
 
 extension InstalledAgent {
     public func status() async -> AgentStatus { await isReady() ? .ready(.plan) : .signedOut }
+    public func models() async -> [String] { [] }
     public func prepare(conversation: UUID, instructions: String, model: String?) async {}
     public func stop() async {}
 }

@@ -131,6 +131,7 @@ final class SetupModel {
             $0.model = model
             $0.customAddress = url
         }
+        modelNames = []
         checkModelSoon()
     }
 
@@ -155,6 +156,7 @@ final class SetupModel {
             case .signedOut: modelCheck = .failed(provider.signInHelp)
             case .notInstalled, nil: modelCheck = .failed(.ui("model.notInstalled \(provider.name)"))
             }
+            if modelCheck.isReady { await loadModels(for: choice) }
             return
         }
         let isCustom = provider.id == ModelProvider.custom.id
@@ -169,7 +171,14 @@ final class SetupModel {
         guard !Task.isCancelled, choices.model?.provider == choice.provider else { return }
         modelCheck = result
         guard result.isReady else { return }
-        modelNames = (try? await services.models(for: choice)) ?? []
+        await loadModels(for: choice)
+    }
+
+    private func loadModels(for choice: ModelChoice) async {
+        let names = (try? await services.models(for: choice)) ?? []
+        // Another provider may be chosen by now. A list that is there is better than none.
+        guard !Task.isCancelled, choices.model?.provider == choice.provider, !names.isEmpty else { return }
+        modelNames = names
     }
 
     // MARK: Keys

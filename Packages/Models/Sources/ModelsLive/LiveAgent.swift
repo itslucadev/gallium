@@ -24,6 +24,8 @@ public final class LiveAgent: InstalledAgent {
 
     public func status() async -> AgentStatus { await host.status() }
 
+    public func models() async -> [String] { await host.models() }
+
     public func prepare(conversation: UUID, instructions: String, model: String?) async {
         await host.prepare(conversation: conversation, instructions: instructions, model: model)
     }

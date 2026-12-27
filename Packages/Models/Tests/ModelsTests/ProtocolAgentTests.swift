@@ -366,7 +366,7 @@ func anOpenLockEndsAntigravity(action: String, reason: String) async throws {
 @Test func aFurtherAgentIsOneMoreEntry() async throws {
     let other = ACPAgent(
         provider: ModelProvider(id: "other", name: "Other", isAgent: true, dataUse: "To Other."),
-        executableNames: ["other"], statusArguments: ["status"], planMark: "plan", mode: nil,
+        executableNames: ["other"], statusArguments: ["status"], modelArguments: [], planMark: "plan", mode: nil,
         arguments: { _ in ["acp"] },
         environment: ["OTHER_SHARE": "off"], isAllowed: { call, _ in call.name == "gallium_look" },
         lock: nil)

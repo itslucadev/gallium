@@ -20,6 +20,7 @@ extension ACPAgent {
         provider: .antigravity,
         executableNames: ["agy"],
         statusArguments: ["login", "--status"],
+        modelArguments: ["models"],
         planMark: "OAuth",
         mode: "default",
         arguments: { folder in

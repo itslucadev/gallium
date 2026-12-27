@@ -48,6 +48,17 @@ struct SetupTests {
         #expect(setup.modelCheck == .ready(.plan))
     }
 
+    @Test func theModelOfAnAgentCanBeChosen() async {
+        let setup = model(FakeSetupServices(statuses: ["codex": .ready(.plan)], names: ["small", "large"]))
+        await setup.findAgents()
+        #expect(setup.modelNames == ["small", "large"])
+        setup.chooseModel("large")
+        #expect(store.current.model == ModelChoice(provider: "codex", model: "large"))
+        setup.choose(.claudeCode)
+        #expect(setup.modelNames.isEmpty, "the list belongs to the other provider")
+        #expect(setup.choices.model?.model == nil)
+    }
+
     @Test func anExperimentalAgentIsNeverChosenByItself() async {
         let setup = model(FakeSetupServices(statuses: ["antigravity": .ready(.plan)]))
         await setup.findAgents()

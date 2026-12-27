@@ -21,6 +21,7 @@ struct ACPAgent: AgentDriver {
     let provider: ModelProvider
     let executableNames: [String]
     let statusArguments: [String]
+    let modelArguments: [String]
     /// What the status says when the user's plan pays; anything else counts as billed by use.
     let planMark: String
     /// The mode in which the agent asks before every action.
@@ -38,6 +39,14 @@ struct ACPAgent: AgentDriver {
     func status(exitCode: Int32?, output: String) -> AgentStatus {
         guard exitCode == 0 else { return .signedOut }
         return .ready(output.contains(planMark) ? .plan : .metered)
+    }
+
+    /// One model per line: its name, a tab and a title. Other lines say what the agent is doing.
+    func models(output: String) -> [String] {
+        output.split(separator: "\n").compactMap { line in
+            let parts = line.split(separator: "\t", maxSplits: 1)
+            return parts.count == 2 ? String(parts[0]) : nil
+        }
     }
 
     func launch(_ setup: AgentSetup) throws -> (arguments: [String], environment: [String: String]) {
