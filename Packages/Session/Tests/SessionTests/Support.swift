@@ -96,11 +96,14 @@ final class TestDecider: DecisionModel {
         var requests: [DecisionRequest] = []
         var checks = 0
         var preparations = 0
+        var screens: [ScreenView] = []
     }
     private let state = Mutex(State())
 
     var requests: [DecisionRequest] { state.withLock { $0.requests } }
     var checks: Int { state.withLock { $0.checks } }
+    /// What it was told to read in advance.
+    var screens: [ScreenView] { state.withLock { $0.screens } }
     var preparations: Int { state.withLock { $0.preparations } }
 
     func answer(_ decide: @escaping @Sendable (DecisionRequest) async -> Decision) {
@@ -112,6 +115,7 @@ final class TestDecider: DecisionModel {
     /// Results of the next checks; nil fails. Afterwards every action worked.
     func check(_ results: Bool?...) { state.withLock { $0.worked = results } }
 
+    func prepare(for screen: ScreenView) async { state.withLock { $0.screens.append(screen) } }
     func prepare() async { state.withLock { $0.preparations += 1 } }
     func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision {
         let decide = state.withLock { state in

@@ -9,7 +9,8 @@ let package = Package(
         .library(name: "DeciderLive", targets: ["DeciderLive"]),
     ],
     dependencies: [
-        .package(path: "../Core")
+        .package(path: "../Core"),
+        .package(path: "../LocalModel"),
     ],
     targets: [
         // Interface, value types and fake. Other modules depend on this target only.
@@ -17,9 +18,9 @@ let package = Package(
         // Implementation. Only the app target depends on it.
         .target(
             name: "DeciderLive",
-            dependencies: ["Decider"],
+            dependencies: ["Decider", "LocalModel"],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
-        .testTarget(name: "DeciderTests", dependencies: ["Decider", "DeciderLive"]),
+        .testTarget(name: "DeciderTests", dependencies: ["Decider", "DeciderLive", "LocalModel"]),
     ]
 )

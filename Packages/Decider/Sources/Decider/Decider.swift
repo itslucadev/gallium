@@ -28,6 +28,8 @@ public protocol DecisionModel: Sendable {
     /// Every judgement about a request in one question, and what follows from them. A missing, slow or failing model
     /// gives a careful decision instead of a problem; only cancelling throws.
     func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision
+    /// Reads the screen that the next request will probably be about. Call it as soon as it is known.
+    func prepare(for screen: ScreenView) async
     /// The step that a sentence which may not be over begins with, from fixed phrases alone. Nobody has judged whether
     /// it is meant for Gallium: ask `decide` about its words.
     func firstStep(of text: String) async -> FirstStep?
@@ -60,6 +62,8 @@ extension DecisionModel {
     }
 
     public func prepare() async {}
+
+    public func prepare(for screen: ScreenView) async {}
 
     public func firstStep(of text: String) async -> FirstStep? { nil }
 

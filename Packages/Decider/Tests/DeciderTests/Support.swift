@@ -2,6 +2,7 @@ import Core
 import CoreGraphics
 import Decider
 import Foundation
+import LocalModel
 import Synchronization
 
 @testable import DeciderLive
@@ -38,6 +39,7 @@ struct Answers {
     var model = "typesafe/jev-1.16-20261216"
     var yesNo = [
         "for_me": 0.97, "other_assistant": 0, "task": 1, "simple": 1, "risky": 0, "worked": 0.99, "listed": 0.98,
+        "exactly": 0.99,
     ]
     var choices: [String: (String, Double)] = [
         "action": ("open_app", 1), "app": ("Safari", 1), "target": ("e1", 0.77), "kind": ("other", 0.9),
@@ -97,14 +99,16 @@ let patientRules = {
     var rules = DecisionRules()
     rules.repeatAfter = .seconds(300)
     rules.giveUpAfter = .seconds(300)
+    rules.waitForStep = .seconds(300)
     return rules
 }()
 
 func makeModel(
     _ transport: StubTransport, key: @escaping @Sendable () throws -> String? = { "test-key" },
-    rules: DecisionRules = patientRules, report: @escaping @Sendable (StepTiming) -> Void = { _ in }
+    rules: DecisionRules = patientRules, local: (any StepModel)? = nil,
+    report: @escaping @Sendable (StepTiming) -> Void = { _ in }
 ) -> JevDecisionModel {
-    JevDecisionModel(key: key, apps: { testApps }, report: report, transport: transport, rules: rules)
+    JevDecisionModel(key: key, apps: { testApps }, local: local, report: report, transport: transport, rules: rules)
 }
 
 func body(of request: URLRequest?) throws -> [String: JSONValue] {

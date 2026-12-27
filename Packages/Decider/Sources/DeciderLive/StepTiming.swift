@@ -11,9 +11,11 @@ public struct StepTiming: Sendable, Equatable {
         case ask
         /// The fixed phrases, after the model did not answer.
         case phrases
+        /// The local model, without the check by the decision model.
+        case local
     }
 
-    public enum Purpose: String, Sendable { case prepare, decide, locate, check, risk }
+    public enum Purpose: String, Sendable { case prepare, decide, confirm, locate, check, risk }
 
     public enum Outcome: String, Sendable {
         case answered, tooSlow, offline, failed, malformed, rejectedKey, usedUp, cancelled

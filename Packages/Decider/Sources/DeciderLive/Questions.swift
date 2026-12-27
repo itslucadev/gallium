@@ -156,6 +156,30 @@ struct Questions: Sendable {
             target: options.controls.isEmpty ? nil : try reply.choice("target", from: options.controls.keys))
     }
 
+    // MARK: A step of the local model
+
+    func state(of step: String, for text: String, on screen: ScreenView, apps: [InstalledApp]) -> [String: JSONValue] {
+        [
+            "heard": .string(text), "step": .string(step),
+            "front_app": .string(name(ofApp: screen.frontApp, in: apps)),
+            "window_title": short(screen.windowTitle ?? ""),
+        ]
+    }
+
+    func aboutStep() -> [String: JSONValue] {
+        [
+            "exactly": yesNo(
+                "An assistant heard `heard` and is about to do only `step` and nothing else. Is this exactly what the "
+                    + "speaker wants done now, completely?",
+                yes:
+                    "`step` is all that `heard` asks for, with the right control and, if something is typed, the right "
+                    + "text.",
+                no:
+                    "`heard` asks for more, for less, for something else or for another control, is not finished, takes "
+                    + "it back, or does not ask for anything to be done now.")
+        ]
+    }
+
     // MARK: A described target
 
     func aboutTarget(_ options: RequestOptions) -> [String: JSONValue] {

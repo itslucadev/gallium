@@ -1,6 +1,7 @@
 import Core
 import Decider
 import Foundation
+import LocalModel
 import Synchronization
 
 /// The decision model Jev, reached through OpenRouter. See docs/adr/0003-decision-model.md.
@@ -25,6 +26,7 @@ public final class JevDecisionModel: DecisionModel {
     private let rules: DecisionRules
     private let questions: Questions
     private let phrases = PhraseBook()
+    private let local: (any StepModel)?
     private let report: @Sendable (StepTiming) -> Void
     private let clock = ContinuousClock()
     private let memory = Mutex(Memory())
@@ -32,20 +34,25 @@ public final class JevDecisionModel: DecisionModel {
     /// - Parameters:
     ///   - key: Reads the OpenRouter key for every question, so that a changed key counts at once. Nil without one.
     ///   - apps: The apps the user can ask for.
+    ///   - local: Proposes single steps that the decision model cannot name, such as typing.
     ///   - report: Gets the time of every step, never any content.
     public convenience init(
         key: @escaping @Sendable () throws -> String?,
         apps: @escaping @Sendable () -> [InstalledApp] = InstalledApp.all,
+        local: (any StepModel)? = nil,
         report: @escaping @Sendable (StepTiming) -> Void = StepTiming.log
     ) {
-        self.init(key: key, apps: apps, report: report, transport: HTTPTransport(), rules: DecisionRules())
+        self.init(
+            key: key, apps: apps, local: local, report: report, transport: HTTPTransport(), rules: DecisionRules())
     }
 
     init(
         key: @escaping @Sendable () throws -> String?, apps: @escaping @Sendable () -> [InstalledApp],
-        report: @escaping @Sendable (StepTiming) -> Void, transport: any Transport, rules: DecisionRules
+        local: (any StepModel)? = nil, report: @escaping @Sendable (StepTiming) -> Void, transport: any Transport,
+        rules: DecisionRules
     ) {
         self.key = key
+        self.local = local
         self.report = report
         self.rules = rules
         catalogue = AppCatalogue(apps)
@@ -61,8 +68,17 @@ public final class JevDecisionModel: DecisionModel {
         await apps
     }
 
+    public func prepare(for screen: ScreenView) async {
+        guard let local else { return }
+        let list = StepReader(screen).list
+        if !list.isEmpty { await local.read(list) }
+    }
+
     public func decide(_ request: DecisionRequest) async throws(CancellationError) -> Decision {
         guard !request.text.isBlank else { return .undecided(request.origin, notice: takeNotice()) }
+        // At the same time as the judgement, without which it counts for nothing.
+        let proposal = Task { await self.proposal(for: request) }
+        defer { proposal.cancel() }
         do {
             var (answers, options, usage) = try await judge(
                 request.text, lastAnswer: request.lastAnswer, screen: request.screen)
@@ -84,12 +100,51 @@ public final class JevDecisionModel: DecisionModel {
                 default: break
                 }
             }
+            if route == .mainModel, phrase == nil, let step = await inTime(proposal),
+                !rules.contradicts(step, answers)
+            {
+                (route, source) = (.act(step), .localModel)
+            }
+            try Task.checkCancellation()
             return Decision(
                 route, source: source, judgements: rules.judgements(answers, options: options), notice: takeNotice(),
                 usage: usage)
         } catch {
             guard !Task.isCancelled else { throw CancellationError() }
             return await decideWithoutModel(request, DecisionGap(error))
+        }
+    }
+
+    /// A single step from the local model that the rules in code and the decision model agree to.
+    private func proposal(for request: DecisionRequest) async -> ToolCall? {
+        guard let local, let screen = request.screen else { return nil }
+        let reader = StepReader(screen)
+        guard !reader.list.isEmpty else { return nil }
+        let start = clock.now
+        let answer = await local.answer(StepReader.question(for: request.text), on: reader.list)
+        timed(.local, .decide, since: start, answer == nil ? .failed : .answered, attempts: 1)
+        guard let answer, let step = reader.step(answer, for: request.text, apps: await catalogue.apps()) else {
+            return nil
+        }
+        let agreed: Double? = try? await ask(.confirm) { [questions] apps in
+            let state = questions.state(of: step.description, for: request.text, on: screen, apps: apps)
+            return (try questions.body(state: state, questions: questions.aboutStep()), ())
+        } read: { reply, _ throws(MalformedReply) in
+            try reply.probability("exactly")
+        }
+        return (agreed ?? 0) >= (step.isGerman ? rules.agreedInGermanFrom : rules.agreedFrom) ? step.call : nil
+    }
+
+    private func inTime(_ proposal: Task<ToolCall?, Never>) async -> ToolCall? {
+        let timer = Task {
+            try await Task.sleep(for: rules.waitForStep)
+            proposal.cancel()
+        }
+        defer { timer.cancel() }
+        return await withTaskCancellationHandler {
+            await proposal.value
+        } onCancel: {
+            proposal.cancel()
         }
     }
 
@@ -204,6 +259,9 @@ public final class JevDecisionModel: DecisionModel {
             // Something moved or came into view. Without elements nobody can tell, so it is not confirmed.
             let isKnown = !before.elements.isEmpty && !after.elements.isEmpty
             return Judgement(isKnown && before.elements != after.elements, confidence: isKnown ? 1 : 0)
+        // The label of a field holds what is in it, which the model does not get to see.
+        case .type(let text, into: .element(let id)?) where after.field(id)?.holds(text) == true:
+            return Judgement(true, confidence: 1)
         case .openURL(let url) where url.isNamed(in: after.windowTitle): return Judgement(true, confidence: 1)
         // The click was for the cursor, and it is there.
         case .click(.element(let id), .single) where after.cursor == id: return Judgement(true, confidence: 1)
@@ -369,6 +427,15 @@ extension ToolCall {
         default: false
         }
     }
+}
+
+extension ScreenView {
+    fileprivate func field(_ id: String) -> ScreenElement? { elements.first { $0.id == id && $0.isField } }
+}
+
+extension ScreenElement {
+    /// A text with a line break may have done more than being typed.
+    fileprivate func holds(_ text: String) -> Bool { !text.contains(where: \.isNewline) && label.contains(text) }
 }
 
 extension URL {

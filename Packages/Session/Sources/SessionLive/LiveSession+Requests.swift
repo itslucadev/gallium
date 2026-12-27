@@ -223,7 +223,7 @@ extension LiveSession {
         // A look that began before the request must not change the controls under a direct action.
         var newest: ScreenView?
         switch decided.decision.route {
-        case .act(.click), .askFirst(.click): newest = await lastLook?.value
+        case .act(.click), .askFirst(.click), .act(.type), .askFirst(.type): newest = await lastLook?.value
         default: break
         }
         guard isCurrent(id), let run else { return }
@@ -276,7 +276,11 @@ extension LiveSession {
 
     /// Whether a control still is what it was when the decision was made.
     private func isStillThere(_ call: ToolCall, _ then: ScreenView?, _ now: ScreenView?) -> Bool {
-        guard case .click(.element(let id), _) = call else { return true }
+        let id: String
+        switch call {
+        case .click(.element(let target), _), .type(_, into: .element(let target)?): id = target
+        default: return true
+        }
         let element = then?.elements.first { $0.id == id }
         return element != nil && element == now?.elements.first { $0.id == id }
     }
@@ -540,6 +544,8 @@ extension LiveSession {
             lookTimes = (start, nil)
             let screen = await clock.limit(rules.lookLimit) { await parts.pilot.tools.run(.look).screen }
             lookTimes = (start, clock.now() - start)
+            // Not during a request: the next one will be about another screen.
+            if let screen, run == nil { Task { await parts.decider.prepare(for: screen) } }
             return screen
         }
         lastLook = look

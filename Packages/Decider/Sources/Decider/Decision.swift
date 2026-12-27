@@ -77,6 +77,8 @@ public struct Decision: Sendable, Equatable {
         case model
         /// A fixed phrase named the action, because the model did not answer or was unsure about the step.
         case phrases
+        /// The local model named the action. The decision model judged addressee, task and risk, and agreed to it.
+        case localModel
         /// Neither the model nor a phrase decided.
         case none
     }

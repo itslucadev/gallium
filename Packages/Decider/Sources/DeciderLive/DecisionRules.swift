@@ -19,11 +19,17 @@ struct DecisionRules: Sendable {
     var targetFrom = 0.8
     var workedFrom = 0.7
     var orderedFrom = 0.8
+    /// For a step of the local model. It is wrong more often in German.
+    var agreedFrom = 0.8
+    var agreedInGermanFrom = 0.9
 
     // Waiting times, from the moment the request is sent.
     /// Then the same request goes out a second time and the first answer counts.
     var repeatAfter = Duration.milliseconds(500)
     var giveUpAfter = Duration.milliseconds(1200)
+
+    /// How much longer than the judgement a step of the local model may take. Then the main model does it.
+    var waitForStep = Duration.milliseconds(500)
 
     // Limits; long lists make the model slower and less exact.
     var maxControls = 60
@@ -76,6 +82,20 @@ struct DecisionRules: Sendable {
             sureness = min(sureness, answers.target?.probability ?? 0)
         }
         return Judgement(call, confidence: call == nil && action != .other ? 1 - sureness : sureness)
+    }
+
+    /// Whether the model is sure that the request means something else than this call.
+    func contradicts(_ call: ToolCall, _ answers: RequestAnswers) -> Bool {
+        guard answers.action.probability >= actionFrom else { return false }
+        switch (RequestAction(rawValue: answers.action.option), call) {
+        case (.openApp, _): return sure(answers.app) != nil
+        case (.click, .click(.element(let id), _)), (.click, .type(_, into: .element(let id)?)):
+            return sure(answers.target).map { $0 != id } ?? false
+        case (.click, _): return sure(answers.target) != nil
+        case (.scrollDown, .scroll(.down, _)), (.scrollUp, .scroll(.up, _)): return false
+        case (.scrollDown, _), (.scrollUp, _): return true
+        case (.other, _), (nil, _): return false
+        }
     }
 
     /// The chosen option, if it is likely enough.

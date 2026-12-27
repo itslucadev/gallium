@@ -205,15 +205,23 @@ import Testing
         #expect(world.pilot.runs.isEmpty)
     }
 
-    @Test func aControlThatChangedIsNotClicked() async {
+    @Test func theDecisionModelReadsTheScreenBeforeTheRequestIsOver() async {
         let world = await World()
-        let click = ToolCall.click(.element("e1"), .single)
+        world.pilot.onCall { _ in ToolResult(.done, screen: mail) }
+        world.hearing.send(.speechStarted)
+        await until("read") { world.decider.screens == [mail] }
+        #expect(world.decider.requests.isEmpty)
+    }
+
+    @Test(arguments: [ToolCall.click(.element("e1"), .single), .type("hello", into: .element("e1"))])
+    func aControlThatChangedIsNotUsed(call: ToolCall) async {
+        let world = await World()
         let other = ScreenElement(id: "e1", role: "AXButton", label: "Delete", frame: .zero)
         // Someone speaks while the request is decided, and the new look renumbers the controls.
         world.decider.answer { [world] _ in
             world.pilot.onCall { _ in ToolResult(.done, screen: ScreenView(elements: [other])) }
             await world.session.startLook()
-            return Decision(.act(click), source: .model)
+            return Decision(.act(call), source: .model)
         }
         await world.type("click archive")
         _ = await world.run(1)
