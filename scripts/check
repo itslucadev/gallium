@@ -17,7 +17,7 @@ if [[ ${1:-} == --one ]]; then
   exit $result
 fi
 
-all=(Hearing UI Session Pilot Store Core Decider Models Voice)
+all=(Hearing UI Session Pilot Store Core Decider Models Voice LocalModel Downloads)
 selected=(${@:-$all})
 failed=0
 

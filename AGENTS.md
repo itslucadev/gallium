@@ -25,8 +25,8 @@ Native macOS 26 app (Apple silicon) in Swift: an always-listening voice and scre
 ## Layout
 
 - `App/` is the composition root: it creates the modules and connects them, nothing else.
-- `Packages/<Module>/` is one local Swift package per module: Core, Hearing, Decider, Models, Pilot, Voice, Session, Store, UI. Core holds the shared types, the state machine and the tool contract.
-- Hearing, Decider, Models, Pilot, Voice and Session have two targets: `<Module>` is the interface with its value types and fake, `<Module>Live` the implementation. Depend on the interface; only `App/` imports a `Live` target, besides the tests and developer tools of the same package. So a module builds and tests while another one is being changed.
+- `Packages/<Module>/` is one local Swift package per module: Core, Downloads, Hearing, LocalModel, Decider, Models, Pilot, Voice, Session, Store, UI. Core holds the shared types, the state machine and the tool contract.
+- Hearing, LocalModel, Decider, Models, Pilot, Voice and Session have two targets: `<Module>` is the interface with its value types and fake, `<Module>Live` the implementation. Depend on the interface; only `App/` imports a `Live` target, besides the tests and developer tools of the same package. So a module builds and tests while another one is being changed.
 - Text shown to the user lives in the String Catalog of its package. `Packages/Speed` is no module but the bench for waiting times (`docs/speed.md`); it may import every `Live` target. A new dependency is pinned to an exact version and recorded in `docs/licenses/`.
 
 ## Git

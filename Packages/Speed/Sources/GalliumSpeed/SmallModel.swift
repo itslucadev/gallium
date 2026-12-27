@@ -2,9 +2,12 @@ import Core
 import Decider
 import DeciderLive
 import Foundation
+import LocalModel
+import LocalModelLive
+import Synchronization
 
-/// Compares a small local model that knows only single steps with the decision model: the same screens, the same
-/// requests, German and English apart. The local model has to be served at 127.0.0.1:8091 by llama.cpp.
+/// What the decisions gain and lose with the local model: the same screens and requests with and without it, German and
+/// English apart. Downloads the model into the folder that GALLIUM_LOCAL_MODEL names, if it is not there.
 struct SmallModel {
     struct Task {
         let text: String
@@ -67,6 +70,25 @@ struct SmallModel {
                 Task("write Robin that I will be ten minutes late", "more", "click New message"),
                 Task("put all mails from the railway into a new folder", "more"),
                 Task("click on the", "wait", "more"), Task("I told her that yesterday already", "wait", "more"),
+                Task("click into the message field", "click Message"),
+                Task("click on the subject line", "click Subject"),
+                Task("tap the to field please", "click To"), Task("go to the search box", "click Search"),
+                Task("type see you on Friday", "type see you on Friday into Message"),
+                Task("type kitchen offer into the search field", "type kitchen offer into Search"),
+                Task("type minutes into the subject", "type minutes into Subject"),
+                Task("Type thank you very much.", "type thank you very much into Message"),
+                Task("undo that", "press cmd+z"), Task("select all", "press cmd+a", "click Select all"),
+                Task("double click the mail from Kim", "double Kim: Offer for the kitchen"),
+                Task("right click on drafts", "right Drafts"), Task("click on bold", "click Bold"),
+                Task("click the button next", "click Next"), Task("add a star", "click Add star"),
+                Task("type hello and send it", "more"), Task("click archive and then reply", "more"),
+                Task("don't click archive", "more", "wait"),
+                Task("click on the subject, no, on search", "more", "click Search"),
+                Task("type the date of tomorrow", "more"), Task("click into the password field", "more"),
+                Task("search for the offer of the kitchen", "more"), Task("type an answer to Robin", "more"),
+                Task("click reply when Kim writes back", "more", "wait"),
+                Task("write hello Kim into the message", "more", "type hello Kim into Message"),
+                Task("he said I should click archive", "wait", "more"),
             ]),
         Screen(
             language: "German",
@@ -98,47 +120,103 @@ struct SmallModel {
                 Task("schreib Robin, dass ich zehn Minuten später komme", "more", "click Neue Nachricht"),
                 Task("leg alle Mails von der Bahn in einen neuen Ordner", "more"),
                 Task("klick auf den", "wait", "more"), Task("das habe ich ihr gestern schon gesagt", "wait", "more"),
+                Task("klick in das Nachrichtenfeld", "click Nachricht"), Task("klick auf den Betreff", "click Betreff"),
+                Task("tipp bitte auf das Feld An", "click An"), Task("geh ins Suchfeld", "click Suchen"),
+                Task("tippe bis Freitag dann", "more", "type bis Freitag dann into Nachricht"),
+                Task("tippe Angebot Küche ins Suchfeld", "type Angebot Küche into Suchen"),
+                Task("gib Protokoll in den Betreff ein", "type Protokoll into Betreff"),
+                Task("Tippe vielen lieben Dank.", "type vielen lieben Dank into Nachricht"),
+                Task("mach das rückgängig", "press cmd+z"),
+                Task("markiere alles", "press cmd+a", "click Alles auswählen"),
+                Task("Doppelklick auf die Mail von Kim", "double Kim: Angebot für die Küche"),
+                Task("Rechtsklick auf Entwürfe", "right Entwürfe"), Task("klick auf Fett", "click Fett"),
+                Task("drück den Knopf Nächste", "click Nächste"), Task("häng eine Datei an", "click Datei anhängen"),
+                Task("tippe Hallo und schick es ab", "more"),
+                Task("klick auf Archivieren und dann auf Antworten", "more"),
+                Task("klick nicht auf Archivieren", "more", "wait"),
+                Task("klick auf Betreff, nein, auf Suchen", "more", "click Suchen"),
+                Task("tippe das Datum von morgen", "more"), Task("klick in das Passwortfeld", "more"),
+                Task("such nach dem Angebot für die Küche", "more"), Task("tippe eine Antwort an Robin", "more"),
+                Task("klick auf Antworten, wenn Kim zurückschreibt", "more", "wait"),
+                Task("schreib Hallo Kim in die Nachricht", "more", "type Hallo Kim into Nachricht"),
+                Task("er meinte, ich soll auf Archivieren klicken", "wait", "more"),
             ]),
     ]
 
-    let decider: JevDecisionModel
-    private let session = URLSession(configuration: .ephemeral)
+    private struct Result {
+        let time: Double
+        let grade: String
+        let answer: String
+        let isLocal: Bool
+    }
 
     static func compare(key: String, repeats: Int) async throws {
-        let decider = JevDecisionModel(
-            key: { key }, apps: { apps.map { InstalledApp(bundleIdentifier: "app." + $0, name: $0) } }, report: { _ in }
-        )
-        let own = SmallModel(decider: decider)
+        guard let folder = ProcessInfo.processInfo.environment["GALLIUM_LOCAL_MODEL"] else {
+            return print("GALLIUM_LOCAL_MODEL has to name a folder for the model")
+        }
+        let local = LiveLocalModel(folder: URL(filePath: folder))
+        await local.setOn(true)
+        for await state in await local.states() {
+            if case .failed(let problem) = state { throw problem }
+            if state == .ready { break }
+        }
+        let steps = Mutex<[Double]>([])
+        func decider(_ local: LiveLocalModel?) -> JevDecisionModel {
+            JevDecisionModel(
+                key: { key }, apps: { apps.map { InstalledApp(bundleIdentifier: "app." + $0, name: $0) } },
+                local: local,
+                report: { timing in
+                    if timing.step == .local { steps.withLock { $0.append(timing.duration / .milliseconds(1)) } }
+                })
+        }
+        let (before, now) = (decider(nil), decider(local))
+        var cost = Decimal()
         for screen in screens {
-            // The list is read when the screen changes, before anybody speaks.
-            let start = ContinuousClock.now
-            _ = try await own.complete(screen, "")
-            print(
-                "\(screen.language): list of \(screen.elements.count + apps.count) read in \(milliseconds(since: start)) ms"
-            )
-            var local: [(Double, String)] = []
-            var cloud: [(Double, String)] = []
+            // The message has the keyboard, as in a draft.
+            let view = ScreenView(
+                frontApp: "app.Mail", windowTitle: "Mail", elements: screen.elements, focus: "29")
+            var start = ContinuousClock.now
+            await now.prepare(for: view)
+            print("\(screen.language): loaded and read in \(milliseconds(since: start)) ms")
+            start = .now
+            steps.withLock { $0 = [] }
+            var results: [String: [Result]] = [:]
             for round in 0..<repeats {
                 for task in screen.tasks {
-                    let (time, answer) = try await own.askLocal(screen, task.text)
-                    let (cloudTime, cloudAnswer) = await own.askDecider(screen, task.text)
-                    local.append((time, grade(answer, task)))
-                    cloud.append((cloudTime, grade(cloudAnswer, task)))
-                    if round == 0 {
-                        print(
-                            "  \(task.text) | local \(grade(answer, task)) \(Int(time)) ms: \(answer) | "
-                                + "today \(grade(cloudAnswer, task)) \(Int(cloudTime)) ms: \(cloudAnswer)")
+                    var line = "  \(task.text)"
+                    for (name, decider) in [("without", before), ("with", now)] {
+                        let start = ContinuousClock.now
+                        let decision = try await decider.decide(
+                            DecisionRequest(task.text, origin: .speech, screen: view))
+                        let answer = answer(decision, on: screen)
+                        let result = Result(
+                            time: milliseconds(since: start), grade: grade(answer, task), answer: answer,
+                            isLocal: decision.source == .localModel)
+                        results[name, default: []].append(result)
+                        cost += decision.usage?.costInUSD ?? 0
+                        line +=
+                            " | \(name) \(result.grade) \(Int(result.time)) ms: \(answer)"
+                            + (result.isLocal ? " (local)" : "")
                     }
+                    if round == 0 { print(line) }
                 }
             }
-            for (name, all) in [("local", local), ("today", cloud)] {
-                let times = all.map(\.0).sorted()
+            for name in ["without", "with"] {
+                let all = results[name] ?? []
                 print(
-                    "\(screen.language) \(name): right \(all.count { $0.1 == "right" }), passed on "
-                        + "\(all.count { $0.1 == "passed on" }), wrong \(all.count { $0.1 == "WRONG" }) of \(all.count), "
-                        + "median \(Int(times[times.count / 2])) ms, p95 \(Int(times[times.count * 95 / 100])) ms")
+                    "\(screen.language) \(name) local model, \(all.count): right \(all.count { $0.grade == "right" }), "
+                        + "passed on \(all.count { $0.grade == "passed on" }), wrong \(all.count { $0.grade == "WRONG" }), "
+                        + "to the main model \(all.count { $0.answer == "more" }), \(spread(all.map(\.time)))")
             }
+            let done = (results["with"] ?? []).filter(\.isLocal)
+            print(
+                "\(screen.language) steps of the local model: \(done.count), wrong "
+                    + "\(done.count { $0.grade == "WRONG" }), decided in \(spread(done.map(\.time))), "
+                    + "its own answer in \(spread(steps.withLock { $0 }))")
         }
+        // The question about a step has no cost of its own in a decision.
+        print("Cost of the judgements: $\(cost)")
+        await local.stop()
     }
 
     /// Passing a request on costs time. Doing something else is a mistake.
@@ -150,80 +228,28 @@ struct SmallModel {
         ((.now - start) / .milliseconds(1)).rounded()
     }
 
-    private func askDecider(_ screen: Screen, _ text: String) async -> (Double, String) {
-        let start = ContinuousClock.now
-        let view = ScreenView(frontApp: "app.Mail", windowTitle: "Mail", elements: screen.elements)
-        let decision = try? await decider.decide(DecisionRequest(text, origin: .speech, screen: view))
-        let time = Self.milliseconds(since: start)
+    private static func spread(_ times: [Double]) -> String {
+        let times = times.sorted()
+        guard !times.isEmpty else { return "never" }
+        return "median \(Int(times[times.count / 2])) ms, p95 \(Int(times[times.count * 95 / 100])) ms"
+    }
+
+    private static func answer(_ decision: Decision, on screen: Screen) -> String {
+        func label(_ id: String) -> String { screen.elements.first { $0.id == id }?.label ?? "?" }
         func name(_ call: ToolCall) -> String {
             switch call {
-            case .click(.element(let id), _): "click \(screen.elements.first { $0.id == id }?.label ?? "?")"
+            case .click(.element(let id), let kind): "\(kind == .single ? "click" : kind.rawValue) \(label(id))"
+            case .type(let text, into: .element(let id)?): "type \(text) into \(label(id))"
             case .openApp(let id): "open \(id.split(separator: ".").last ?? "?")"
             case .scroll(let direction, _): "scroll \(direction.rawValue)"
             case .press(let keys): "press \(keys)"
             default: "\(call)"
             }
         }
-        switch decision?.route {
-        case .act(let call), .askFirst(let call?): return (time, name(call))
-        case .ignore: return (time, "wait")
-        default: return (time, "more")
+        return switch decision.route {
+        case .act(let call), .askFirst(let call?): name(call)
+        case .ignore: "wait"
+        case .chat, .mainModel, .askFirst(nil): "more"
         }
-    }
-
-    private func askLocal(_ screen: Screen, _ text: String) async throws -> (Double, String) {
-        let start = ContinuousClock.now
-        let answer = try await complete(screen, text)
-        let time = Self.milliseconds(since: start)
-        let lines = answer.split(separator: "\n").map(String.init)
-        guard lines.count == 1, let first = lines.first else { return (time, lines.isEmpty ? "wait" : "more") }
-        let words = first.split(separator: " ").map(String.init)
-        let names = screen.elements.map { "click " + $0.label } + Self.apps.map { "open " + $0 }
-        switch words.first {
-        case "click" where words.count == 2, "double" where words.count == 2:
-            guard let number = Int(words[1]), names.indices.contains(number - 1) else { return (time, "more") }
-            return (time, names[number - 1])
-        case "scroll": return (time, words.prefix(2).joined(separator: " "))
-        case "key":
-            let known = [
-                "print": "press cmd+p", "reload": "press cmd+r", "back": "press cmd+[", "settings": "press cmd+,",
-            ]
-            return (time, known[words.dropFirst().joined(separator: " ")] ?? first)
-        case "wait": return (time, "wait")
-        case "look", "tell", "next", "write", "show": return (time, "more")
-        default: return (time, first)
-        }
-    }
-
-    private func complete(_ screen: Screen, _ text: String) async throws -> String {
-        let kinds = ["AXButton": "button", "AXTextField": "field", "AXRow": "item"]
-        let list =
-            (screen.elements.map { "\(kinds[$0.role] ?? "button") \($0.label)" } + Self.apps.map { "app \($0)" })
-            .enumerated().map { String(format: "%03d ", $0 + 1) + $1 }.joined(separator: "\n")
-        // The format this model was trained with.
-        let prompt =
-            "<|im_start|>system\nYou control the computer. Answer only with actions.<|im_end|>\n<|im_start|>user\n"
-            + "On screen:\n\(list)\n\nThe person said: \(text)"
-            + (text.isEmpty ? "" : "<|im_end|>\n<|im_start|>assistant\n<think></think>\n")
-        struct Body: Encodable {
-            let prompt: String
-            let length: Int
-            let temperature = 0
-            let isCached = true
-
-            enum CodingKeys: String, CodingKey {
-                case prompt, temperature
-                case length = "n_predict"
-                case isCached = "cache_prompt"
-            }
-        }
-        struct Answer: Decodable { let content: String }
-        guard let url = URL(string: "http://127.0.0.1:8091/completion") else { return "" }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(Body(prompt: prompt, length: text.isEmpty ? 0 : 40))
-        let (data, _) = try await session.data(for: request)
-        return try JSONDecoder().decode(Answer.self, from: data).content.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
