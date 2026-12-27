@@ -7,11 +7,11 @@ import LocalModel
 /// and then, and these rules do not take its word for anything. See docs/adr/0011-local-model.md.
 struct StepReader: Sendable {
     private static let maxControls = 80
-    private static let maxTyped = 200
 
     /// By their number in the list, beginning with 1. Fields count also without a name.
     private let controls: [Control]
-    /// As the local model reads them. Without what fields contain, so that it stays the same while somebody writes.
+    /// As the local model reads them. Without what a field contains after its name, so that it stays the same while
+    /// somebody writes. A field without a name may be called by its content, which only the local model gets to see.
     let list: [String]
     private let cursor: String?
     private let frontApp: String?
@@ -19,12 +19,15 @@ struct StepReader: Sendable {
     private struct Control {
         let id: String
         let isField: Bool
+        /// Does something, as opposed to a row or a link that shows something.
+        let isCommand: Bool
         let name: String
         let words: [String]
 
         init(_ element: ScreenElement) {
             id = element.id
             isField = element.isField
+            isCommand = !isField && !Words.showing.contains(element.role)
             name = isField ? element.label.components(separatedBy: ": ")[0] : element.label
             words = StepReader.words(name)
         }
@@ -50,18 +53,23 @@ struct StepReader: Sendable {
         let isGerman: Bool
     }
 
+    private struct Action {
+        let call: ToolCall
+        let description: String
+    }
+
     func step(_ answer: StepAnswer, for request: String, apps: [InstalledApp]) -> Step? {
         let words = Self.words(request)
         let isGerman = !Words.german.isDisjoint(with: words)
         guard answer.probability >= 0.5, !request.contains(where: \.isNewline),
-            Words.refusing.isDisjoint(with: words)
+            Words.refusing.isDisjoint(with: words), !Words.correcting.contains(where: { Self.has($0, in: words) })
         else { return nil }
         let lines = answer.text.split(separator: "\n")
         let parts = lines.first?.split(separator: " ", maxSplits: 1).map(String.init) ?? []
         guard lines.count == 1, let action = parts.first else { return nil }
         let rest = parts.dropFirst().first ?? ""
 
-        let found: (call: ToolCall, description: String)?
+        let found: Action?
         switch action {
         case "click": found = click(rest, .single, words, apps)
         case "double": found = click(rest, .double, words, apps)
@@ -95,7 +103,7 @@ struct StepReader: Sendable {
 
     private func click(
         _ number: String, _ kind: ClickKind, _ words: [String], _ apps: [InstalledApp]
-    ) -> (ToolCall, String)? {
+    ) -> Action? {
         guard let proposed = control(number) else { return nil }
         let (isDouble, isRight) = (
             !Words.double.isDisjoint(with: words), !Words.right.isDisjoint(with: words)
@@ -110,13 +118,17 @@ struct StepReader: Sendable {
             target.id == proposed.id
         else { return nil }
         // "Open Calendar" with a button of this name: nobody knows which one is meant.
+        let said = words.filter { !verbs.contains($0) && !Words.fillers.contains($0) }
         if !Words.opening.isDisjoint(with: words),
-            apps.contains(where: { app in app.names.contains { Self.words($0) == target.words } })
+            apps.contains(where: { $0.names.contains { [target.words, said].contains(Self.words($0)) } })
         {
             return nil
         }
+        // "Press delete" means the key.
+        if !Words.pressing.isDisjoint(with: words), said.count == 1, Words.keys.contains(said[0]) { return nil }
         let verb = [.single: "click", .double: "double-click", .right: "right-click"][kind] ?? "click"
-        return (.click(.element(target.id), kind), "\(verb) \(description(of: target, for: words))")
+        return Action(
+            call: .click(.element(target.id), kind), description: "\(verb) \(description(of: target, for: words))")
     }
 
     /// The one control that these words name completely.
@@ -157,7 +169,9 @@ struct StepReader: Sendable {
         let fitting = candidates.filter { control in
             named.allSatisfy { word in control.words.contains { Self.isSame($0, word) } }
         }
-        return fitting.count == 1 ? fitting[0] : nil
+        // Part of a name is enough for a mail or a field, but "Reply" is not "Reply all" and "Save" not "Don't save".
+        guard fitting.count == 1, !fitting[0].isCommand else { return nil }
+        return fitting[0]
     }
 
     /// "The to field", "das Feld An": the name is right beside the word, since "go to the field" means another one.
@@ -187,22 +201,28 @@ struct StepReader: Sendable {
 
     // MARK: Typing
 
-    private func type(_ typed: String, _ proposed: Control?, _ request: String) -> (ToolCall, String)? {
+    private func type(_ typed: String, _ proposed: Control?, _ request: String) -> Action? {
         var typed = typed.trimmingCharacters(in: .whitespaces)
         guard let place = request.range(of: typed, options: .caseInsensitive), !typed.isEmpty,
-            typed.count <= Self.maxTyped, isWhole(place, in: request)
+            isWhole(place, in: request)
         else { return nil }
-        // As the user said it, without the full stop that belongs to the request.
+        // As the user said it, without the full stop that belongs to the request. A question mark belongs to the text,
+        // unless the request is the question.
         typed = String(request[place])
+        let said = Self.words(String(request[..<place.lowerBound]))
         let after = Self.words(String(request[place.upperBound...]))
-        if after.isEmpty, typed.hasSuffix(".") { typed.removeLast() }
+        if after.isEmpty {
+            while let last = typed.last, ".!?".contains(last) { typed.removeLast() }
+            if request[place.lowerBound...].contains("?"), Words.asking.isDisjoint(with: said) { typed += "?" }
+        }
 
         let inside = Self.words(typed)
         guard let first = inside.first, !Words.into.contains(first), !Words.onto.contains(first),
             // "Type the date of tomorrow" describes the text.
             !Words.describing.contains(first),
             // "Type hello and press return" is more than one step.
-            Words.connecting.isDisjoint(with: inside), Words.commands.isDisjoint(with: inside)
+            Words.connecting.isDisjoint(with: inside), Words.commands.isDisjoint(with: inside),
+            !beginsAnotherStep(typed), !describesItself(inside)
         else { return nil }
         // "Type two for quantity": the name of a field at the end is hardly meant as text.
         for start in inside.indices.dropFirst() {
@@ -210,8 +230,12 @@ struct StepReader: Sendable {
             guard target(end)?.isField != true, Words.field.isDisjoint(with: end) else { return nil }
         }
 
-        let before = Self.words(String(request[..<place.lowerBound])).filter { !Words.fillers.contains($0) }
-        guard before.count == 1, let verb = before.first, Words.type.contains(verb) else { return nil }
+        // "Type please call me back": the word may belong to the text.
+        guard let last = said.last(where: { !Words.betweenVerbAndText.contains($0) }), Words.type.contains(last) else {
+            return nil
+        }
+        let before = said.filter { !Words.fillers.contains($0) }
+        guard before.count == 1, let verb = before.first else { return nil }
         var end = after
         if end.last == "ein" { end.removeLast() } else if verb == "gib" { return nil }
 
@@ -226,10 +250,25 @@ struct StepReader: Sendable {
             guard proposed == nil || proposed?.id == target?.id else { return nil }
         }
         guard let target, target.isField else { return nil }
-        return (
-            .type(typed, into: .element(target.id)),
-            "type \"\(typed)\" into \(description(of: target, for: end)), without sending it"
-        )
+        return Action(
+            call: .type(typed, into: .element(target.id)),
+            description: "type \"\(typed)\" into \(description(of: target, for: end)), without sending it")
+    }
+
+    /// "Hello, save it", but not "save the date".
+    private func beginsAnotherStep(_ typed: String) -> Bool {
+        let clauses = typed.split { ",.;:!?".contains($0) }.map { Self.words(String($0)) }
+        if clauses.dropFirst().contains(where: { $0.first.map(Words.steps.contains) == true }) { return true }
+        let words = clauses.flatMap(\.self)
+        return zip(words, words.dropFirst()).contains { Words.steps.contains($0) && Words.pointing.contains($1) }
+    }
+
+    /// "Hello in French", "today's date": how the text should be, not the text.
+    private func describesItself(_ words: [String]) -> Bool {
+        if words.dropFirst().first == "s" || !Words.manner.isDisjoint(with: words) { return true }
+        return zip(words, words.dropFirst()).contains {
+            Words.beforeManner.contains($0) && Words.mannerAfterPlace.contains($1)
+        }
     }
 
     private func isWhole(_ place: Range<String.Index>, in text: String) -> Bool {
@@ -272,16 +311,17 @@ struct StepReader: Sendable {
             isForBrowsers: true),
     ]
 
-    private func press(_ name: String, _ words: [String]) -> (ToolCall, String)? {
+    private func press(_ name: String, _ words: [String]) -> Action? {
         guard let shortcut = Self.shortcuts[name.filter(\.isLetter)],
             shortcut.needed.allSatisfy({ !$0.isDisjoint(with: words) }),
             !shortcut.isForBrowsers || frontApp.map(Words.browsers.contains) == true
         else { return nil }
         let known = shortcut.needed.reduce(shortcut.optional.union(Words.fillers)) { $0.union($1) }
-        return known.isSuperset(of: words) ? (.press(shortcut.keys), shortcut.description) : nil
+        return known.isSuperset(of: words)
+            ? Action(call: .press(shortcut.keys), description: shortcut.description) : nil
     }
 
-    private func scroll(_ rest: String, _ words: [String]) -> (ToolCall, String)? {
+    private func scroll(_ rest: String, _ words: [String]) -> Action? {
         let directions: [(String, ScrollDirection, Set<String>)] = [
             ("down", .down, ["down", "runter", "unten", "herunter"]), ("up", .up, ["up", "hoch", "oben", "rauf"]),
         ]
@@ -289,12 +329,16 @@ struct StepReader: Sendable {
             !said.isDisjoint(with: words), !Words.scroll.isDisjoint(with: words),
             Words.fillers.union(Words.scroll).union(Words.scrollExtras).union(said).isSuperset(of: words)
         else { return nil }
-        return (.scroll(direction, at: nil), "scroll \(name)")
+        return Action(call: .scroll(direction, at: nil), description: "scroll \(name)")
     }
 
     /// Lower case, without punctuation.
     fileprivate static func words(_ text: String) -> [String] {
         text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+
+    private static func has(_ phrase: [String], in words: [String]) -> Bool {
+        words.indices.contains { words[$0...].starts(with: phrase) }
     }
 }
 
@@ -342,9 +386,10 @@ extension StepReader {
 
 extension ScreenElement {
     /// Where text can be typed.
-    var isField: Bool {
-        !isSecure && ["AXComboBox", "AXSearchField", "AXTextArea", "AXTextField"].contains(role)
-    }
+    var isField: Bool { !isSecure && holdsText }
+
+    /// Its label can contain what the user wrote.
+    var holdsText: Bool { ["AXComboBox", "AXSearchField", "AXTextArea", "AXTextField"].contains(role) }
 }
 
 /// Every word that the rules for the local model know.
@@ -353,6 +398,14 @@ private enum Words {
         "click", "press", "push", "hit", "tap", "select", "choose", "klick", "klicke", "klicken", "drück", "drücke",
         "drücken", "tipp", "tippe", "wähl", "wähle", "open", "öffne", "go", "geh", "gehe",
     ]
+    static let pressing: Set = ["press", "push", "hit", "drück", "drücke", "drücken"]
+    static let keys: Set = [
+        "delete", "backspace", "enter", "return", "escape", "esc", "tab", "space", "shift", "control", "option",
+        "command", "home", "end", "up", "down", "left", "right", "löschen", "entfernen", "eingabe", "leertaste",
+        "umschalt", "steuerung",
+    ]
+    /// Roles whose name tells what they show and not what they do.
+    static let showing: Set = ["AXRow", "AXCell", "AXLink"]
     static let opening: Set = ["open", "öffne", "go", "geh", "gehe"]
     static let double: Set = ["double", "doppelklick", "doppelklicke", "doppelt"]
     static let right: Set = ["right", "rechtsklick", "rechtsklicke", "rechts"]
@@ -371,6 +424,24 @@ private enum Words {
     static let describing: Set = [
         "the", "a", "an", "my", "this", "that", "der", "die", "das", "den", "ein", "eine", "einen", "mein", "meine",
         "meinen", "it", "es", "something", "some", "anything", "etwas", "irgendwas", "irgendetwas", "was", "what",
+        "up", "out", "down", "me", "us", "him", "her", "them", "his", "their", "our", "your", "mir", "uns", "ihm",
+        "ihr",
+        "ihnen", "sein", "seine", "ihre", "unser", "unsere", "dein", "deine", "einem", "einer", "current", "aktuelle",
+        "aktuelles", "heutige", "heutiges", "morgige", "morgiges",
+    ]
+    /// Only these stand between the verb and the text without a doubt.
+    static let betweenVerbAndText: Set = ["mal", "eben", "kurz", "just"]
+    static let asking: Set = ["can", "could", "would", "will", "kannst", "könntest", "würdest"]
+    static let manner: Set = [
+        "uppercase", "lowercase", "capitals", "großbuchstaben", "kleinbuchstaben", "großgeschrieben",
+        "kleingeschrieben", "twice", "zweimal", "dreimal",
+    ]
+    static let beforeManner: Set = ["in", "auf", "as", "als", "all"]
+    static let mannerAfterPlace: Set = [
+        "english", "german", "french", "spanish", "italian", "turkish", "polish", "russian", "chinese", "japanese",
+        "englisch", "deutsch", "französisch", "spanisch", "italienisch", "türkisch", "polnisch", "russisch",
+        "chinesisch", "japanisch", "capital", "caps", "small", "block", "bold", "italic", "italics", "quotes", "fett",
+        "kursiv", "anführungszeichen",
     ]
     static let connecting: Set = ["and", "then", "or", "und", "dann", "oder"]
     /// Say nothing about what is to be done.
@@ -387,6 +458,17 @@ private enum Words {
         "keinen", "stopp", "halt", "warte", "außer", "ohne", "statt", "stattdessen", "sondern", "wenn", "falls",
         "sobald", "bis", "nachdem", "bevor", "doch",
     ]
+    /// Take back what was just said, in more than one word.
+    static let correcting = [
+        ["i", "mean"], ["i", "meant"], ["ich", "meine"], ["ich", "meinte"], ["make", "that"], ["scratch", "that"],
+        ["besser", "gesagt"],
+    ]
+    /// Begin another step if they start a clause or point at something.
+    static let steps: Set = [
+        "save", "close", "open", "copy", "paste", "post", "undo", "scroll", "print", "speicher", "speichere",
+        "speichern", "schließ", "schließe", "öffne", "kopier", "kopiere", "poste", "druck", "drucke",
+    ]
+    static let pointing: Set = ["it", "this", "that", "es", "das", "ihn", "sie"]
     /// Begin another step within what looks like text to type.
     static let commands: Set = [
         "click", "press", "hit", "send", "submit", "delete", "enter", "return", "klick", "klicke", "drück", "drücke",

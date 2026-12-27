@@ -45,6 +45,15 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
         #expect(try await decide(another).route == .mainModel)
         let app = several.with([:], ["action": ("open_app", 0.95)])
         #expect(try await decide(app).route == .mainModel)
+        // It is sure that an app is meant, only not which one.
+        #expect(try await decide(app.with([:], ["app": ("Safari", 0.3)])).route == .mainModel)
+    }
+
+    @Test func onlyRequestsForGalliumKeepItInMemory() async throws {
+        _ = try await decide(several.with(["for_me": 0]))
+        #expect(local.needs == 0)
+        _ = try await decide(several)
+        while local.needs == 0 { await Task.yield() }
     }
 
     /// It does not know their names.
@@ -145,6 +154,7 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
 /// Answers only when nobody waits any more.
 private struct SlowStepModel: StepModel {
     func read(_ list: [String]) async {}
+    func wasNeeded() async {}
     func answer(_ request: String, on list: [String]) async -> StepAnswer? {
         try? await Task.sleep(for: .seconds(600))
         return nil

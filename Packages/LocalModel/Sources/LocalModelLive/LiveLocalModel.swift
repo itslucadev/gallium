@@ -2,9 +2,11 @@ import Core
 import Dispatch
 import Foundation
 import LocalModel
+import Synchronization
 
-/// The model in a process of its own. It is loaded when somebody begins to speak, stays while it is used, and leaves
-/// the memory after a while of quiet: soon if the Mac is short of memory, and at once if that gets critical.
+/// The model in a process of its own. It is loaded when somebody begins to speak, stays while Gallium is asked for
+/// something, and leaves the memory after a while without: soon if the Mac is short of memory, and at once if that gets
+/// critical. If it was loaded for talk that was not for Gallium, only a request to Gallium loads it again.
 public actor LiveLocalModel: StepModel, LocalModelControl {
     struct Rules: Sendable {
         /// Longer, and the way over the main model is not much slower.
@@ -36,6 +38,9 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
     private var loading: Task<Void, Never>?
     private var lastList: [String]?
     private var unloading: Task<Void, Never>?
+    /// Whether Gallium was asked for something since it was loaded.
+    private var isNeeded = false
+    private var mayLoadAhead = true
     private var restsUntil: ContinuousClock.Instant?
     private var isMemoryShort = false
     private var pressure: (any DispatchSourceMemoryPressure)?
@@ -49,7 +54,7 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
 
     init(
         files: LocalModelFiles, rules: Rules = Rules(),
-        start: @escaping @Sendable (LocalModelFiles) async throws -> LocalServer = LiveLocalModel.start
+        start: @escaping @Sendable (LocalModelFiles) async throws -> LocalServer = LiveLocalModel.starter()
     ) {
         self.files = files
         self.rules = rules
@@ -74,10 +79,12 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
     public func setOn(_ isOn: Bool) async {
         self.isOn = isOn
         guard isOn else {
-            download?.cancel()
-            await download?.value
-            return await unload()
+            await end()
+            // Half a download is of no use to somebody who does not want it.
+            if !self.isOn, !files.isComplete { await deleteFiles() }
+            return
         }
+        mayLoadAhead = true
         watchMemory()
         startDownload()
     }
@@ -94,16 +101,33 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
     }
 
     public func remove() async {
-        await setOn(false)
+        isOn = false
+        await end()
+        // Switched on again meanwhile.
+        if !isOn { await deleteFiles() }
+    }
+
+    /// The part of a download that is here already stays for the next start.
+    public func stop() async {
+        isOn = false
+        await end()
+    }
+
+    private func end() async {
+        download?.cancel()
+        await download?.value
+        await unload()
+    }
+
+    private func deleteFiles() async {
         do {
             try await files.remove()
             state = .absent
         } catch {
             state = .failed(.unexpected(detail: "local model not removed"))
         }
+        if isOn { startDownload() }
     }
-
-    public func stop() async { await setOn(false) }
 
     private func fetch() async {
         let (progress, sink) = AsyncStream<Double>.makeStream(bufferingPolicy: .bufferingNewest(1))
@@ -113,7 +137,7 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
         var result: LocalModelState
         do {
             try await files.fetch { sink.yield($0) }
-            result = .ready
+            result = files.isComplete ? .ready : .failed(.unexpected(detail: "local model"))
         } catch {
             result = Task.isCancelled ? .absent : .failed(error as? Problem ?? .unexpected(detail: "local model"))
         }
@@ -130,7 +154,7 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
     // MARK: Asking
 
     public func read(_ list: [String]) async {
-        guard let server = await running(), list != lastList else { return }
+        guard mayLoadAhead || server != nil, let server = await running(), list != lastList else { return }
         lastList = list
         await read(list, server)
     }
@@ -143,24 +167,29 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
 
     public func answer(_ request: String, on list: [String]) async -> StepAnswer? {
         // Waiting for it to load would take longer than the main model.
-        guard isOn, let server, loading == nil, !server.isGone else {
-            Task { await read(list) }
-            return nil
-        }
-        used()
+        guard isOn, let server, loading == nil, !server.isGone else { return nil }
         let question = StepQuestion(prompt: StepPrompt.whole(request, on: list), length: rules.longestAnswer)
         guard let data = try? await server.ask(question, limit: rules.answerLimit) else { return nil }
         return try? JSONDecoder().decode(StepReply.self, from: data).answer
+    }
+
+    public func wasNeeded() async {
+        guard isOn else { return }
+        (isNeeded, mayLoadAhead) = (true, true)
+        if await running() != nil { startQuiet() }
     }
 
     // MARK: Memory
 
     /// The program with the model in memory. Loads it if that is allowed now.
     private func running() async -> LocalServer? {
-        if let loading { await loading.value } else if server == nil || server?.isGone == true { await load() }
-        guard let server, !server.isGone else { return nil }
-        used()
-        return server
+        if server?.isGone == true {
+            // It ended by itself. What made it crash may do so again.
+            server = nil
+            restsUntil = clock.now + rules.rest
+        }
+        if let loading { await loading.value } else if server == nil { await load() }
+        return server?.isGone == false ? server : nil
     }
 
     private func load() async {
@@ -176,9 +205,16 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
                     throw error
                 }
                 // Switched off meanwhile, or the memory was needed.
-                if isOn, !Task.isCancelled { server = new } else { new.stop() }
+                if isOn, !Task.isCancelled {
+                    server = new
+                    startQuiet()
+                } else {
+                    new.stop()
+                }
             } catch {
                 if !Task.isCancelled { restsUntil = clock.now + rules.rest }
+                // Something was damaged and is gone now.
+                if isOn, !files.isComplete { startDownload() }
             }
             loading = nil
         }
@@ -186,10 +222,12 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
         await task.value
     }
 
-    private func used() {
+    /// It leaves the memory when this is over.
+    private func startQuiet() {
         unloading?.cancel()
         unloading = Task { [quiet = isMemoryShort ? rules.quietWhenShort : rules.quiet] in
             guard (try? await Task.sleep(for: quiet)) != nil else { return }
+            (mayLoadAhead, isNeeded) = (isNeeded, false)
             await unload()
         }
     }
@@ -219,7 +257,7 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
     func memoryIs(_ level: Memory) async {
         isMemoryShort = level != .normal
         guard level == .critical else {
-            if server != nil { used() }
+            if server != nil { startQuiet() }
             return
         }
         restsUntil = clock.now + rules.rest
@@ -229,13 +267,21 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
     /// Whether the model is in memory, for tests.
     var isLoaded: Bool { server?.isGone == false }
 
-    private static let start: @Sendable (LocalModelFiles) async throws -> LocalServer = { files in
-        try LocalServer(
-            try await files.program(),
-            arguments: [
-                "--model", files.weights.path(percentEncoded: false), "--host", "127.0.0.1", "--port", "0",
-                "--offline", "--no-ui", "--no-slots", "--ctx-size", "8192", "--parallel", "1", "--gpu-layers", "99",
-                "--batch-size", "1024", "--ubatch-size", "1024", "--cache-ram", "0",
-            ])
+    /// The weights are read once completely, the program before every start.
+    private static func starter() -> @Sendable (LocalModelFiles) async throws -> LocalServer {
+        let isChecked = Mutex(false)
+        return { files in
+            if !isChecked.withLock({ $0 }) {
+                try await files.checkWeights()
+                isChecked.withLock { $0 = true }
+            }
+            return try LocalServer(
+                try await files.program(),
+                arguments: [
+                    "--model", files.weights.path(percentEncoded: false), "--host", "127.0.0.1", "--port", "0",
+                    "--offline", "--no-ui", "--no-slots", "--ctx-size", "8192", "--parallel", "1", "--gpu-layers",
+                    "99", "--batch-size", "1024", "--ubatch-size", "1024", "--cache-ram", "0",
+                ])
+        }
     }
 }

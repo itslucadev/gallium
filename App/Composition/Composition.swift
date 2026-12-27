@@ -87,9 +87,16 @@ final class Composition {
             for await choices in setup.changes() {
                 guard let self else { return }
                 await hearing.setMode(choices.listening)
-                await localModel.setOn(choices.usesLocalModel)
                 if setup.model.provider != model.provider { endWhenIdle(model) }
                 model = setup.model
+            }
+        }
+        // By itself, since switching it off waits for its process to end.
+        Task { [setup, localModel] in
+            var isOn: Bool?
+            for await choices in setup.changes() where choices.usesLocalModel != isOn {
+                isOn = choices.usesLocalModel
+                await localModel.setOn(choices.usesLocalModel)
             }
         }
         await session.start()

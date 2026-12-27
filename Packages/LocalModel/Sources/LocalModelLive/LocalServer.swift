@@ -19,8 +19,10 @@ final class LocalServer: Sendable {
         "$@" </dev/null 3<&- &
         child=$!
         { read -r _ <&3; kill "$child"; sleep 2; kill -9 "$child"; } >/dev/null 2>&1 &
+        guard=$!
         exec 3<&-
         wait "$child"
+        kill "$guard" 2>/dev/null
         """
 
     private let process = Process()

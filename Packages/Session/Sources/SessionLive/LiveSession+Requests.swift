@@ -281,6 +281,8 @@ extension LiveSession {
         case .click(.element(let target), _), .type(_, into: .element(let target)?): id = target
         default: return true
         }
+        // "Type hello" means where the cursor was. If it went on, so did the user.
+        if case .type = call, then?.cursor == id, now?.cursor != id { return false }
         let element = then?.elements.first { $0.id == id }
         return element != nil && element == now?.elements.first { $0.id == id }
     }

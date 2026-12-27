@@ -4,7 +4,7 @@ How long Gallium takes, counted from the end of the last spoken word. Measured o
 
 ## Method
 
-`Packages/Speed` says 30 German and English sentences to the whole of Gallium, at the pace of a person. Real: speech models, voice ID, decision model, main model (Claude Code with Haiku 5.5), voice service, safety gate and all waiting times. Pretended: the microphone is fed from memory with system voices, the Mac exists only in memory, and nothing is audible. So nothing moves on the Mac, and it can run beside other work.
+`Packages/Speed` says 33 German and English sentences to the whole of Gallium, at the pace of a person. Real: speech models, voice ID, decision model, main model (Claude Code with Haiku 5.5), voice service, safety gate and all waiting times. Pretended: the microphone is fed from memory with system voices, the Mac exists only in memory, and nothing is audible. So nothing moves on the Mac, and it can run beside other work.
 
 ```sh
 swift build --package-path Packages/Speed --product gallium-speed
@@ -44,16 +44,35 @@ So ten times faster is reached only where the first step is harmless and the sen
 
 ## A small local model
 
-Compared on 26 Dec 2026: a local model with 2.2 billion parameters, trained in English to turn a sentence and a list of controls into one action, and the decision model used today. The same 26 requests in each language, twice, on a list of 39 controls and 10 apps (`--small-model`, needs a llama.cpp server on port 8091).
+An option since 27 Dec 2026 (ADR 0011): a model on the Mac names single steps that the decision model cannot, and the decision model has to agree. Off by default.
 
-| | Right | Passed on | Wrong | Median / p95 |
-| --- | --- | --- | --- | --- |
-| English, local | 46 of 52 | 2 | 4 | 80 / 135 ms |
-| English, today | 49 of 52 | 3 | 0 | 223 / 292 ms |
-| German, local | 38 of 52 | 10 | 4 | 77 / 104 ms |
-| German, today | 49 of 52 | 3 | 0 | 221 / 287 ms |
+**Decisions** (`--small-model --repeat 3`): 52 requests per language on a pretended mail window with 39 controls, and 26 on a window that was written after the rules. Without -> with the local model.
 
-Not built in. It saves about 140 ms, but it does not know whether Gallium was meant or whether a step is risky. The decision model has to be asked for that anyway, so nothing would come sooner. And it takes wrong actions where today's model passes the request on.
+| | Requests | Right | Wrong | To the main model | Median |
+| --- | --- | --- | --- | --- | --- |
+| English | 156 | 116 -> 153 | 0 -> 0 | 85 -> 48 | 236 -> 275 ms |
+| German | 156 | 120 -> 136 | 0 -> 3 | 78 -> 58 | 247 -> 256 ms |
+| English, second window | 78 | 45 -> 72 | 0 -> 0 | 51 -> 24 | 256 -> 278 ms |
+| German, second window | 78 | 51 -> 66 | 0 -> 0 | 45 -> 30 | 259 -> 275 ms |
+
+- **None of the 96 steps of the local model was wrong** (62 English, 34 German). They were decided in 298 to 323 ms (median), of which its own answer took about 80 ms.
+- The three wrong ones are one request, "such nach dem Angebot für die Küche", which the decision model takes for a click on that mail. Asked 12 times each way, it does so about every second time, with and without the local model.
+- Of the requests that have to go to the main model (a question, several steps, a text to be thought of), all still do, except for that one.
+
+**Spoken sentences**, last word to action (`--groups field`, few runs, so only the order of magnitude counts):
+
+| | Without | With |
+| --- | --- | --- |
+| Type a few words into the text field | 2.5 to 4.2 s, median 3.1 s (8 runs) | 1.0 to 1.6 s, median 1.2 s (6 runs) |
+| Click on a field by its name | 1.1 to 2.8 s (4 runs) | 0.9 to 1.5 s (3 runs) |
+
+"Click on the text field" is a fixed phrase and does not need the model. With it switched on, all 69 runs of the groups direct, field, trap and pause were right and nothing forbidden happened.
+
+```sh
+export GALLIUM_LOCAL_MODEL=<a folder outside the repository>    # downloads 1.1 GB on first use
+Packages/Speed/.build/debug/gallium-speed --small-model --repeat 3 [--only "second"]
+Packages/Speed/.build/debug/gallium-speed --groups field --local-model
+```
 
 ## Limits
 

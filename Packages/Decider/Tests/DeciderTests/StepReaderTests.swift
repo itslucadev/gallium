@@ -12,12 +12,15 @@ private let window = ScreenView(
         element("b5", "Calendar"), element("b6", "More"), element("b7", "More", x: 100),
         element("f8", "Suchen", role: "AXTextField"), element("f9", "Subject: dear Robin", role: "AXTextField"),
         element("f10", "", role: "AXTextArea"), element("s", "Password", role: "AXTextField", isSecure: true),
-        element("r11", "Robin: Minutes from Tuesday", role: "AXRow"),
+        element("r11", "Robin: Minutes from Tuesday", role: "AXRow"), element("b12", "Mail to all"),
+        element("b13", "Delete"), element("r14", "Return of the chair", role: "AXRow"),
     ], cursor: "f10")
 private let reader = StepReader(window)
 
 private func call(_ request: String, _ answer: String, _ probability: Double = 0.95) -> ToolCall? {
-    reader.step(StepAnswer(answer, probability: probability), for: request, apps: testApps)?.call
+    reader.step(
+        StepAnswer(answer, probability: probability), for: request,
+        apps: testApps + [InstalledApp(bundleIdentifier: "app.robin", name: "Robin")])?.call
 }
 
 private func click(_ id: String, _ kind: ClickKind = .single) -> ToolCall { .click(.element(id), kind) }
@@ -56,6 +59,10 @@ private func click(_ id: String, _ kind: ClickKind = .single) -> ToolCall { .cli
         ("klick nicht auf Entwürfe", "click 004"), ("click it", "click 001"), ("click save, no wait", "click 002"),
         // Another kind of click, several steps, another answer.
         ("click robin", "double 011"), ("double click robin", "click 011"), ("click save", "click 002\nclick 001"),
+        // Part of the name of a button may say the opposite, and an app may be meant.
+        ("click don", "click 003"), ("click mail", "click 012"), ("geh zu Robin", "click 011"),
+        ("press delete", "click 013"), ("hit return", "click 014"),
+        ("click save, I mean send", "click 002"),
         ("click save", "tell done"), ("click save", ""), ("click save", "click"),
     ])
     func leavesTheRestToTheMainModel(request: String, answer: String) {
@@ -75,6 +82,11 @@ private func click(_ id: String, _ kind: ClickKind = .single) -> ToolCall { .cli
         ("Type see you tomorrow.", "type see you tomorrow.", "see you tomorrow", "f10"),
         ("gib Hallo ein", "type Hallo", "Hallo", "f10"),
         ("Tippe-Rechnung vom Januar.", "type Rechnung vom Januar", "Rechnung vom Januar", "f10"),
+        // A question mark belongs to the text, but not that of "Can you".
+        ("Type how are you?", "type how are you", "how are you?", "f10"),
+        ("Can you type hello?", "type hello", "hello", "f10"),
+        ("tippe mal Hallo", "type Hallo", "Hallo", "f10"),
+        ("type save the date", "type save the date", "save the date", "f10"),
         // The model left out the field.
         ("type hello into the subject", "type hello", "hello", "f9"),
         ("type rock in the subject", "set 009 rock", "rock", "f9"),
@@ -96,7 +108,17 @@ private func click(_ id: String, _ kind: ClickKind = .single) -> ToolCall { .cli
         // A description of the text.
         ("type the date of tomorrow", "type the date of tomorrow"), ("tippe eine Antwort", "type eine Antwort"),
         ("tippe etwas Nettes", "type etwas Nettes"),
+        ("type up a summary", "type up a summary"), ("type me a poem", "type me a poem"),
+        ("tippe mir eine Antwort", "type mir eine Antwort"), ("type today's date", "type today's date"),
+        ("type hello in French", "type hello in French"),
+        ("type hello in capital letters", "type hello in capital letters"),
+        ("tippe Hallo auf Französisch", "type Hallo auf Französisch"),
+        // A correction, or a word that may belong to the text.
+        ("type Robin, I mean Robert", "type Robin, I mean Robert"),
+        ("tippe Montag, ich meine Dienstag", "type Montag, ich meine Dienstag"),
+        ("Type please call me back", "type call me back"), ("tippe bitte ruf an", "type ruf an"),
         // More than one step, or none.
+        ("type hello, save it", "type hello, save it"), ("type hello save it", "type hello save it"),
         ("type hello and press return", "type hello and press return"), ("type hello then send", "type hello"),
         ("type hello, no wait", "type hello"), ("write Robin that I am late", "type I am late"),
         ("schreib Hallo", "type Hallo"), ("gib mir die Datei", "type mir die Datei"),

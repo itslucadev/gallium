@@ -7,6 +7,7 @@ public final class FakeLocalModel: StepModel, LocalModelControl {
         var answers: [String: StepAnswer]
         var lists: [[String]] = []
         var isOn = false
+        var needs = 0
         var state: LocalModelState
         var observers: [AsyncStream<LocalModelState>.Continuation] = []
     }
@@ -21,6 +22,8 @@ public final class FakeLocalModel: StepModel, LocalModelControl {
     /// The lists it was told to read in advance.
     public var lists: [[String]] { state.withLock { $0.lists } }
 
+    public var needs: Int { state.withLock { $0.needs } }
+
     public func show(_ new: LocalModelState) {
         let observers = state.withLock { state in
             state.state = new
@@ -33,6 +36,8 @@ public final class FakeLocalModel: StepModel, LocalModelControl {
     public func answer(_ request: String, on list: [String]) async -> StepAnswer? {
         state.withLock { $0.answers[request] }
     }
+
+    public func wasNeeded() async { state.withLock { $0.needs += 1 } }
 
     public func states() async -> AsyncStream<LocalModelState> {
         let (stream, continuation) = AsyncStream<LocalModelState>.makeStream()

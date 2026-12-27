@@ -51,7 +51,7 @@ extension ScreenElement {
 
     /// What may be sent about the element. The label of a field can contain what the user wrote in it, so it stays out.
     var sentLabel: String {
-        ["AXComboBox", "AXSearchField", "AXTextArea", "AXTextField"].contains(role) ? "" : label
+        holdsText ? "" : label
     }
 
     /// `AXPopUpButton` becomes "pop up button".

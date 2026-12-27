@@ -110,6 +110,8 @@ public final class JevDecisionModel: DecisionModel {
                 (route, source) = (.act(step), .localModel)
             }
             try Task.checkCancellation()
+            // Talk that is not for Gallium is no reason to keep it in memory.
+            if route != .ignore, let local { Task { await local.wasNeeded() } }
             return Decision(
                 route, source: source, judgements: rules.judgements(answers, options: options), notice: takeNotice(),
                 usage: usage)
@@ -126,8 +128,10 @@ public final class JevDecisionModel: DecisionModel {
         guard !reader.list.isEmpty else { return nil }
         let start = clock.now
         let answer = await local.answer(reader.question(for: request.text), on: reader.list)
-        timed(.local, .decide, since: start, answer == nil ? .failed : .answered, attempts: 1)
-        guard let answer, let step = reader.step(answer, for: request.text, apps: await catalogue.apps()) else {
+        // Without an answer it is mostly switched off, which is no news.
+        guard let answer else { return nil }
+        timed(.local, .decide, since: start, .answered, attempts: 1)
+        guard let step = reader.step(answer, for: request.text, apps: await catalogue.apps()) else {
             return nil
         }
         let agreed: Double? = try? await ask(.confirm) { [questions] apps in

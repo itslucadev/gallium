@@ -93,7 +93,7 @@ struct DecisionRules: Sendable {
             return options.controls[target]?.isField != true || options.controls[id]?.isField == false
         }
         switch (RequestAction(rawValue: answers.action.option), call) {
-        case (.openApp, _): return sure(answers.app) != nil
+        case (.openApp, _): return true
         case (.click, .click(.element(let id), _)), (.click, .type(_, into: .element(let id)?)):
             return isOther(than: id)
         case (.click, _): return sure(answers.target) != nil

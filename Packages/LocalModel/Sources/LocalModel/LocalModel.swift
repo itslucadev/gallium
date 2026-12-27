@@ -18,10 +18,12 @@ public struct StepAnswer: Sendable, Equatable {
 /// names the action. See docs/adr/0011-local-model.md.
 public protocol StepModel: Sendable {
     /// Reads the list in advance, so that the answer comes sooner, and gets the model ready if it is not. Call it when
-    /// somebody begins to speak, without waiting for it.
+    /// somebody begins to speak, without waiting for it. If nobody meant Gallium the last time, it stays unloaded.
     func read(_ list: [String]) async
     /// Nil if the model is switched off, not ready yet, too slow or failing.
     func answer(_ request: String, on list: [String]) async -> StepAnswer?
+    /// Somebody asked Gallium for something, so the model stays in memory for a while or gets there.
+    func wasNeeded() async
 }
 
 public enum LocalModelState: Sendable, Equatable {

@@ -205,6 +205,21 @@ import Testing
         #expect(world.pilot.runs.isEmpty)
     }
 
+    /// "Type hello" was about the field with the cursor at that time.
+    @Test func nothingIsTypedWhereTheCursorWasBefore() async {
+        let world = await World()
+        let fields = ["e1", "e2"].map { ScreenElement(id: $0, role: "AXTextField", label: $0, frame: .zero) }
+        world.pilot.onCall { _ in ToolResult(.done, screen: ScreenView(elements: fields, cursor: "e1")) }
+        world.decider.answer { [world] _ in
+            world.pilot.onCall { _ in ToolResult(.done, screen: ScreenView(elements: fields, cursor: "e2")) }
+            await world.session.startLook()
+            return Decision(.act(.type("hello", into: .element("e1"))), source: .localModel)
+        }
+        await world.type("type hello")
+        _ = await world.run(1)
+        #expect(world.pilot.actions.isEmpty)
+    }
+
     @Test func theDecisionModelReadsTheScreenBeforeTheRequestIsOver() async {
         let world = await World()
         world.pilot.onCall { _ in ToolResult(.done, screen: mail) }
