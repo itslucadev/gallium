@@ -5,11 +5,12 @@ import Foundation
 struct AddressTrail: Sendable {
     /// Characters per site and run that the user did not say, for a site the user named and for one just visited.
     private static let limitForNamed = 1000
-    private static let limitForVisited = 30
+    private static let limitForVisited = 60
     /// For a large site. Enough for a repository or a channel.
     private static let limitForPlatforms = 60
-    /// The same for all other sites together. Enough for an ordinary page, too little for a name or a number.
-    private static let limitForStrangers = 8
+    /// The same for all other sites together. Enough for an ordinary page, too little for a name
+    /// with an address.
+    private static let limitForStrangers = 16
 
     /// Nothing said and nothing seen.
     static let empty = AddressTrail()
@@ -46,11 +47,13 @@ struct AddressTrail: Sendable {
         let load = Load(url, said: said)
         if load.leadsElsewhere || load.looksPersonal { return true }
         if isTrusted(url) { return sent[load.site, default: 0] + load.new > Self.limitForNamed }
-        if !load.hasDetails, Self.isPlatform(url) {
+        // Anybody can make a form there and read what comes in.
+        if Self.isPlatform(url), !load.hasDetails || load.host != "docs.google.com" {
             return sent[load.site, default: 0] + load.new > Self.limitForPlatforms
         }
-        if visited.contains(load.host) { return sent[load.site, default: 0] + load.new > Self.limitForVisited }
-        return load.hasDetails || load.hasNumber || sentToStrangers + load.new > Self.limitForStrangers
+        // Another host of the same site shares the count.
+        if sent[load.site, default: 0] + load.new > Self.limitForVisited { return true }
+        return !visited.contains(load.host) && sentToStrangers + load.new > Self.limitForStrangers
     }
 
     /// Counts an address that was opened. What the user agreed to does not use up the limits.
@@ -163,8 +166,6 @@ struct AddressTrail: Sendable {
         let new: Int
         /// Long numbers and mail addresses that the user did not say.
         let looksPersonal: Bool
-        /// Shorter numbers, which could be a code.
-        let hasNumber: Bool
 
         init(_ url: URL, said: Said) {
             host = url.host()?.lowercased() ?? ""
@@ -181,10 +182,9 @@ struct AddressTrail: Sendable {
             // The date of a trip or an event is no secret; a date of birth is.
             let undated = text.replacing(/\b20[23]\d([\-\/.]?)(0[1-9]|1[0-2])\1(0[1-9]|[12]\d|3[01])\b/, with: " ")
                 .replacing(/\b20[23]\d\b/, with: " ")
-            let numbers = AddressTrail.numbers(in: undated, atLeast: 4).filter { !said.includes(number: $0) }
-            hasNumber = !numbers.isEmpty
+            let numbers = AddressTrail.numbers(in: undated, atLeast: 5).filter { !said.includes(number: $0) }
             looksPersonal =
-                numbers.contains { $0.count >= 5 }
+                !numbers.isEmpty
                 || words.contains {
                     said.new(in: $0) > 0 && $0.contains(where: \.isLetter) && $0.count(where: \.isNumber) >= 5
                 }

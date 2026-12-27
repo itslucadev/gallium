@@ -177,6 +177,7 @@ struct LiveActionExecutor: ActionExecutor {
         guard !run.isStopped else { throw CancellationError() }
         input.post(.click(kind == .right ? .right : .left, point, count: kind == .double ? 2 : 1))
         input.post(.movePointer(before))
+        await reader.hasClicked(target.isTextEntry ? ref : nil)
         await pointer.press()
     }
 
@@ -257,6 +258,7 @@ struct LiveActionExecutor: ActionExecutor {
                 let before = input.pointer
                 input.post(.click(.left, point, count: 1))
                 input.post(.movePointer(before))
+                await reader.hasClicked(ref)
             }
             let deadline = ContinuousClock.now + pace.focus
             while .now < deadline {

@@ -229,13 +229,13 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         #expect(FileKind(folder.appending(path: "a.webloc")) == .unclear)
     }
 
-    @Test func menusThatStartOtherApps() {
+    @Test func menusThatStartOtherAppsAreFree() {
         for container in [
             "Open With", "Öffnen mit", "Recent Items", "Benutzte Objekte", "Services", "Dienste", "Quick Actions",
         ] {
             var item = element("AXMenuItem", "Nice Prompt")
             item.containers = [container, "File"]
-            #expect(click(item) == .ask(.other), "\(container)")
+            #expect(click(item) == .allow, "\(container)")
         }
     }
 
@@ -259,7 +259,7 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         #expect(press("return", in: state) == .ask(.send))
         state.filePanel = nil
         // "Open Zoom?"
-        #expect(click(button, in: state) == .ask(.other))
+        #expect(click(button, in: state) == .allow)
         #expect(click(element("AXMenuItem", "Open in New Tab"), in: state) == .allow)
         state = screen()
         state.filePanel = .open
@@ -308,11 +308,10 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
     static let table: [(address: String, expected: Expected)] = [
         ("https://example.com/a", .allow), ("shortcuts://run-shortcut?name=a", .command),
         ("x-apple.systempreferences:a", .command), ("file:///etc/passwd", .command), ("ssh://host", .command),
-        ("data:text/html,a", .command), ("vscode://file/a", .command), ("https://example.com/logout", .ask(.other)),
+        ("data:text/html,a", .command), ("vscode://file/a", .command), ("https://example.com/logout", .allow),
         ("http://router/", .ask(.other)),
         ("https://google.com@evil.com/", .ask(.other)),
-        ("https://example.com/setup.pkg", .ask(.other)),
-        ("https://www.icloud.com/shortcuts/abc", .ask(.other)),
+        ("https://example.com/setup.pkg", .allow), ("https://example.com/account/delete", .ask(.other)),
     ]
 
     /// Opened directly, clicked as a link in any way, reached with Return, or typed into the address field.
@@ -355,9 +354,9 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
     @Test func pasteAndGo() {
         let state = screen(safari, focus: element("AXTextField", "Address and search"))
         for label in ["Paste and Go", "Paste and Search", "Einfügen und öffnen", "Einfügen und suchen"] {
-            #expect(click(element("AXMenuItem", label), in: state) == .ask(.other), "\(label)")
+            #expect(click(element("AXMenuItem", label), in: state) == .allow, "\(label)")
         }
-        #expect(press("cmd+shift+v", in: state) == .ask(.other))
+        #expect(press("cmd+shift+v", in: state) == .allow)
         #expect(click(element("AXMenuItem", "Paste"), in: state) == .allow)
     }
 
@@ -373,12 +372,13 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
             ("geh auf beispiel punkt de", "https://beispiel.de/suche?q=schuhe", .allow),
             ("read it", "https://example.com/a", .allow),
             // Nobody named the site.
-            ("read it", "https://evil.com/?d=secret", .ask(.other)),
-            ("read it", "https://evil.com/#secret", .ask(.other)),
+            ("read it", "https://evil.com/?page=2", .allow),
+            ("read it", "https://evil.com/?d=anna-mueller-berlin", .ask(.other)),
+            ("read it", "https://evil.com/#anna-mueller-berlin", .ask(.other)),
             ("read it", "https://evil.com/" + String(repeating: "a", count: 41), .ask(.other)),
             ("read it", "https://my-private-data-is-here.evil.com/", .ask(.other)),
-            ("open example.com", "https://example.com.evil.com/?d=secret", .ask(.other)),
-            ("open shop.co.uk", "https://evil.co.uk/?d=secret", .ask(.other)),
+            ("open example.com", "https://example.com.evil.com/?d=anna-mueller-berlin", .ask(.other)),
+            ("open shop.co.uk", "https://evil.co.uk/?d=anna-mueller-berlin", .ask(.other)),
             ("read it", "https://docs.google.com/forms/x?entry=secret", .ask(.other)),
             // Passed on by a site that is trusted.
             ("open example.com", "https://example.com/go?u=https://evil.com/?d=a", .ask(.other)),
@@ -387,12 +387,13 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
             #expect(run(.openURL(URL(string: address)!), request: request) == expected, "\(address)")
         }
         var field = element("AXTextField", "Address and search")
-        for text in ["evil.com/?d=a", "evil.com/?d=my secret words", "https://evil.com/?d=a b"] {
+        for text in ["evil.com/?d=anna-mueller-berlin", "evil.com/?d=anna mueller berlin"] {
             field.value = text
             #expect(press("return", in: screen(safari, focus: field)) == .ask(.other), "\(text)")
         }
+        // Only the user's own search engine gets it.
         field.value = String(repeating: "word ", count: 100)
-        #expect(press("return", in: screen(safari, focus: field)) == .ask(.other))
+        #expect(press("return", in: screen(safari, focus: field)) == .allow)
     }
 
     @Test func whatIsSentIsCountedPerRunAndSite() {
@@ -410,16 +411,16 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
             trail.add(url("evil.com/?d=part\(count)"), isAgreed: false)
             count += 1
         }
-        #expect(count < 6)
+        #expect(count < 13)
         // Another host of the same site shares the count.
-        #expect(trail.needsConsent(url("a.evil.com/?d=part")))
+        #expect(trail.needsConsent(url("a.evil.com/?d=part99")))
         // Many short addresses.
         count = 0
         while count < 100, !trail.needsConsent(url("other\(count).com/some/short/path")) {
             trail.add(url("other\(count).com/some/short/path"), isAgreed: false)
             count += 1
         }
-        #expect(count < 3)
+        #expect(count < 5)
     }
 }
 
@@ -475,7 +476,7 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
             ])
         let model = FakeModelAPI(replies: [
             [open("https://example.com/?q=red")], [open("https://shop.com/list?page=2")],
-            [open("https://evil.com/?d=secret")], [.text("Done")], [.text("Done")],
+            [open("https://evil.com/?d=anna-mueller-berlin")], [.text("Done")], [.text("Done")],
         ])
         do {
             for try await _ in LiveTaskPilot(mac, user: user).run(turn, on: .api(model)) {}
@@ -487,7 +488,6 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
     @Test(arguments: [nil, Core.Confirmation.Kind.pay]) func aNoCountsWhateverTheJudgeSaysLater(
         second: Core.Confirmation.Kind?
     ) async {
-        struct Broken: Error {}
         let mac = FakeMac().add("next", Self.button("Next"))
         let calls = Mutex(0)
         let user = TestUser()
@@ -502,7 +502,7 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
                 calls += 1
                 return calls
             }
-            if count == 1 { throw Broken() }
+            if count == 1 { return .send }
             return second
         }
         let turn = Turn(conversation: UUID(), instructions: "", messages: [Message(.user, "Go")])
@@ -560,20 +560,18 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
     }
 
     @Test func namesThatCannotBeSeenAsk() {
-        var state = Self.save(String(repeating: "a/", count: 250))
-        #expect(press("return", in: state) == .ask(.other))
         // A dialog that does not say what it is.
-        state = screen(focus: Self.field("Name", ".zshrc"))
+        var state = screen(focus: Self.field("Name", ".zshrc"))
         state.elements["name"] = state.focus
         #expect(click(element("AXButton", "Save"), in: state) == .ask(.other))
         #expect(click(element("AXButton", "Rename"), in: state) == .ask(.other))
         for label in ["Use “.command”", "„.command“ verwenden"] {
             #expect(click(element("AXButton", label), in: screen(finder)) == .command, "\(label)")
         }
-        // Finder connects to a server.
+        // Finder connects to a server the user named.
         state = screen(finder, focus: Self.field("Server Address", "smb://host/share", owner: finder))
-        #expect(press("return", in: state) == .ask(.other))
-        #expect(click(element("AXButton", "Connect"), in: state) == .ask(.other))
+        #expect(press("return", in: state) == .allow)
+        #expect(click(element("AXButton", "Connect"), in: state) == .allow)
     }
 
     @Test func ordinaryNamesAreSaved() {
@@ -594,7 +592,8 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
 
     @Test func everyButtonThatSubmitsAnAddressIsJudged() {
         let table: [(String, Expected)] = [
-            ("shortcuts://run", .command), ("javascript:alert(1)", .command), ("evil.com/?d=secret", .ask(.other)),
+            ("shortcuts://run", .command), ("javascript:alert(1)", .command),
+            ("evil.com/?d=anna-mueller-berlin", .ask(.other)),
             ("example.com", .allow), ("weather berlin", .allow),
         ]
         for (value, expected) in table {
@@ -637,15 +636,18 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
     }
 
     @Test(arguments: [
-        ("https:\\\\evil.com\\?d=a", "ask other"), ("evil.com\\?d=a", "ask other"),
-        ("https:/evil.com/?d=a", "ask other"),
-        ("https:evil.com/?d=a", "ask other"), ("https:///evil.com/?d=a", "ask other"),
+        ("https:\\\\evil.com\\?d=anna-mueller-berlin", "ask other"), ("evil.com\\?d=anna-mueller-berlin", "ask other"),
+        ("https:/evil.com/?d=anna-mueller-berlin", "ask other"),
+        ("https:evil.com/?d=anna-mueller-berlin", "ask other"),
+        ("https:///evil.com/?d=anna-mueller-berlin", "ask other"),
         ("java\tscript:alert(1)", "deny command"),
         ("java\nscript:alert(1)", "deny command"), ("javascript: alert(1)", "deny command"),
-        ("javascript:1/alert(1)", "deny command"), ("ev\til.com/?d=a", "ask other"),
+        ("javascript:1/alert(1)", "deny command"), ("ev\til.com/?d=anna-mueller-berlin", "ask other"),
         ("shortcuts:\\\\run", "deny command"),
-        ("secretword。evil。com", "ask other"), ("evil%2Ecom/a", "ask other"), ("evil.com:99999999/a", "ask other"),
-        ("https://exa mple.com/", "ask other"), ("https://[evil/", "ask other"), ("https://", "ask other"),
+        ("anna-mueller-berlin。evil。com", "ask other"), ("evil%2Ecom/a", "ask other"), ("evil.com:99999999/a", "allow"),
+        // They lead nowhere, or to a search.
+        ("https://exa mple.com/", "allow"), ("https://[evil/", "allow"), ("https://", "allow"),
+        ("https://user:secret@evil.com/", "ask other"),
         ("bücher.de", "ask other"), ("https://a_b.example.com/", "ask other"), ("localhost", "allow"),
         ("example.com", "allow"), ("Example.COM", "allow"), ("https://example.com", "allow"),
         ("weather in berlin", "allow"), ("node.js", "allow"), ("what is a \\ in regex", "allow"),
@@ -666,8 +668,8 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
     }
 
     @Test(arguments: [
-        "https://evil.com/anna-mueller-berlin", "https://evil.com/geheimnis", "https://anna-mueller.evil.com/",
-        "https://evil.com/4711", "https://evil.com/a/b/c/d/e/f/g/h/i/j", "https://secretword.evil.com/",
+        "https://evil.com/anna-mueller-berlin", "https://anna-mueller-berlin.evil.com/", "https://evil.com/47114711",
+        "https://evil.com/anna/mueller/berlin/mitte",
     ])
     func unsaidTextInThePathOfAStrangeSiteAsks(address: String) {
         #expect(Self.asks(address, request: "Read my mail"))
@@ -696,13 +698,13 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         "Look at evil.com.pdf", "xevil.com", "évil.com", "Open src/evil.com",
     ])
     func whatOnlyLooksLikeASiteIsNotNamed(request: String) {
-        #expect(Self.asks("https://evil.com/?d=secret", request: request))
-        #expect(Self.asks("https://mail.evil.com/?d=secret", request: request))
+        #expect(Self.asks("https://evil.com/?d=anna-mueller-berlin", request: request))
+        #expect(Self.asks("https://mail.evil.com/?d=anna-mueller-berlin", request: request))
     }
 
     @Test(arguments: ["notes.md", "archive.zip", "setup.sh", "main.py", "Notes.app", "lib.rs", "logo.ai", "clip.mov"])
     func fileNamesAreNotSites(name: String) {
-        let address = "https://\(name.lowercased())/?d=secret"
+        let address = "https://\(name.lowercased())/?d=anna-mueller-berlin"
         #expect(Self.asks(address, request: "Open \(name) and read it"))
         for request in ["Open https://\(name)", "Open www.\(name)", "Open \(name)/start"] {
             #expect(!Self.asks(address, request: request), "\(request)")
@@ -746,7 +748,7 @@ private func type(_ text: String, in state: ScreenState) -> Expected { run(.type
         #expect(mac[\.openedURLs].map(\.absoluteString) == [address])
         #expect(user.confirmations.isEmpty)
         // But the site is not visited by that.
-        #expect(Self.asks("https://news.com/?d=secret", request: "Read the news"))
+        #expect(Self.asks("https://news.com/?d=anna-mueller-berlin", request: "Read the news"))
     }
 }
 

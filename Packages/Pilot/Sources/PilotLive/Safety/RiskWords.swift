@@ -151,18 +151,6 @@ enum RiskWords {
         "unserer", "folgenden",
     ]
 
-    /// Pages of the system settings where every change is easily seen and set back.
-    static func isHarmlessPane(_ title: String) -> Bool {
-        [
-            "appearance", "erscheinungsbild", "sound", "ton", "displays", "display", "monitore", "monitor", "wallpaper",
-            "hintergrundbild", "desktop & dock", "schreibtisch & dock", "screen saver", "bildschirmschoner", "keyboard",
-            "tastatur", "mouse", "maus", "trackpad", "notifications", "mitteilungen", "focus", "fokus", "battery",
-            "batterie", "control center", "kontrollzentrum", "menu bar", "menuleiste", "wi-fi", "wlan", "bluetooth",
-            "language & region", "sprache & region", "date & time", "datum & uhrzeit", "printers & scanners",
-            "drucker & scanner", "game center", "game controllers", "gamecontroller",
-        ].contains(FoldedText.fold(FoldedText.visible(title)))
-    }
-
     /// Settings that protect the Mac, its accounts and the user's data.
     static func namesProtection(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains(where: protection.matches)
@@ -219,6 +207,12 @@ enum RiskWords {
         }
     }
 
+    /// The last step of something, such as an order.
+    static func confirms(_ text: String) -> Bool {
+        let words: Set = ["confirm", "approve", "bestatigen", "bestaetigen", "genehmigen"]
+        return FoldedText.readings(of: text).contains { $0.words.count <= 4 && !words.isDisjoint(with: $0.words) }
+    }
+
     /// Buttons that open an account, which often agrees to terms. Signing in to an account does not count.
     static func signsUp(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains { reading in
@@ -273,15 +267,6 @@ enum RiskWords {
         }
     }
 
-    static func isPasteAndGo(_ text: String) -> Bool {
-        isPaste(text)
-            && FoldedText.readings(of: text).contains { reading in
-                reading.words.dropFirst().contains {
-                    ["go", "search", "open", "offnen", "oeffnen", "suchen", "suche", "aufrufen"].contains($0)
-                }
-            }
-    }
-
     /// The field of a browser that opens addresses.
     static func namesAddressField(_ text: String) -> Bool {
         FoldedText.readings(of: text).contains {
@@ -306,17 +291,6 @@ enum RiskWords {
         FoldedText.readings(of: text).contains { reading in
             reading.words.count <= 3
                 && reading.words.contains { ["send", "senden", "absenden", "abschicken"].contains($0) }
-        }
-    }
-
-    /// Menus whose items hand something to another app.
-    static func startsOtherApps(_ menu: String) -> Bool {
-        FoldedText.readings(of: menu).contains { reading in
-            let words = Set(reading.words)
-            return [
-                ["open", "with"], ["offnen", "mit"], ["oeffnen", "mit"], ["recent", "items"], ["benutzte", "objekte"],
-                ["services"], ["dienste"], ["quick", "actions"], ["schnellaktionen"],
-            ].contains(where: words.isSuperset)
         }
     }
 
@@ -391,14 +365,13 @@ enum RiskWords {
                 "log out", "sign out", "log off", "shut down", "dont save", "nicht sichern", "nicht speichern",
                 "neu starten", "end call", "end meeting", "hang up",
             ]),
+        // Hard to take back. What only agrees to something else is generic consent, see `consent`.
         List(
             .other,
-            words: "confirm approve authorize authorise accept agree allow grant install deploy merge unsubscribe "
-                + "trust vertrauen vertraue annehmen erlauben zulassen signieren unterschreiben freischalten",
-            stems: "bestatig bestaetig genehmig autorisier akzeptier zustimm installier kundig kuendig unterzeichn",
+            words: "authorize authorise grant deploy merge unsubscribe signieren unterschreiben freischalten",
+            stems: "autorisier kundig kuendig unterzeichn",
             phrases: [
                 "cancel subscription", "cancel membership", "cancel plan", "cancel booking", "cancel account",
-                "einverstanden",
             ]),
     ]
 
@@ -410,7 +383,9 @@ enum RiskWords {
     private static let consent: Set<String> = [
         "ok", "okay", "yes", "ja", "continue", "weiter", "fortfahren", "proceed", "next", "done", "fertig", "go", "los",
         "apply", "anwenden", "ubernehmen", "uebernehmen", "finish", "abschicken", "sure", "sicher", "save", "sichern",
-        "speichern", "start", "starten", "run", "ausfuhren", "ausfuehren", "enter",
+        "speichern", "start", "starten", "run", "ausfuhren", "ausfuehren", "enter", "confirm", "bestatigen",
+        "bestaetigen", "approve", "genehmigen", "accept", "akzeptieren", "annehmen", "agree", "zustimmen",
+        "einverstanden", "allow", "erlauben", "zulassen", "install", "installieren", "trust", "vertrauen",
     ]
 
     private static let secret = List(
@@ -425,10 +400,13 @@ enum RiskWords {
     private static let protection = List(
         .other,
         words: "firewall filevault gatekeeper privacy security sharing vpn proxy users groups administrator admin "
-            + "account accounts accessibility extensions extension profiles login lock wallet touch dns mdm",
+            + "account accounts accessibility camera kamera microphone mikrofon extensions extension profiles login lock wallet touch dns mdm",
         stems: "datenschutz sicherheit freigabe benutzer accounts bedienungshilf erweiterung anmeld sperr passwort "
-            + "password kennwort verschlussel encrypt backup",
-        phrases: ["apple id", "icloud", "time machine", "remote login", "software update", "automatic updates"])
+            + "password kennwort verschlussel encrypt backup vollzugriff bildschirmaufnahme eingabeuberwach",
+        phrases: [
+            "apple id", "icloud", "time machine", "remote login", "disk access", "screen recording", "input monitoring",
+            "software update", "automatic updates",
+        ])
 
     private static let paymentData = List(
         .pay, words: "cvc cvv iban bic", stems: "kreditkart kartennummer creditcard cardnumber kontonummer",

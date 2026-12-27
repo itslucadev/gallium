@@ -20,6 +20,12 @@ struct Action: Sendable {
     init(_ call: ToolCall) {
         self.call = call
     }
+
+    /// Whether this was a click into the field that has the cursor now.
+    func putsCursor(in focus: ElementFacts?) -> Bool {
+        guard case .click(_, .single) = call, let field = target?.ref, target?.isTextEntry == true else { return false }
+        return focus?.ref == field
+    }
 }
 
 /// The offline rules. They use nothing but code: no setting, model reply or text on the screen can switch them off.
@@ -105,6 +111,11 @@ struct RuleGate: SafetyGate {
         Judge(action: Action(.press("return")), state: state).returnOpensAddress
     }
 
+    /// Whether what is typed would not be written anywhere but do things: nobody can say which.
+    func typesShortcuts(_ action: Action, in state: ScreenState) -> Bool {
+        Judge(action: action, state: state).typesShortcuts
+    }
+
     /// The text without its last Return, if it is one line for the address field. What Return opens depends on what the
     /// field holds by then, so both have to be judged one after the other.
     func addressLine(_ action: Action, in state: ScreenState) -> String? {
@@ -124,10 +135,9 @@ struct RuleGate: SafetyGate {
         let app = action.target?.app ?? state.app?.bundleIdentifier
         if kind == .send, action.target?.isWeb == false, KnownApps.contains(KnownApps.mail, app) { return false }
         // The price may be in the part that was not read or that has to be scrolled to.
-        return state.hasMoreElements || state.mayHideMoney
-            || state.elements.values.contains { ($0.texts + [$0.value]).contains(where: RiskWords.namesCurrency) }
-            || RiskWords.namesCurrency(state.view.windowTitle ?? "")
-            || [.buy, .pay].contains(Judge(action: action, state: state).kindOfSurroundings())
+        let judge = Judge(action: action, state: state)
+        return state.hasMoreElements || judge.showsMoney || RiskWords.namesCurrency(state.view.windowTitle ?? "")
+            || [.buy, .pay].contains(judge.kindOfSurroundings())
     }
 }
 
@@ -332,8 +342,6 @@ private struct Judge {
 
         let texts = target.texts.filter { !$0.isEmpty }
         if texts.contains(where: RiskWords.isPaste) { found += paste() }
-        // "Paste and go" also opens what nobody has seen yet.
-        if texts.contains(where: RiskWords.isPasteAndGo) { found.append(confirm(.other, name, app: target.app)) }
         found += openInBrowser(target, isDouble: isDouble)
         if KnownApps.contains(KnownApps.settings, target.app ?? frontApp), changesProtection(target) {
             found.append(confirm(.other, name, app: target.app))
@@ -344,7 +352,6 @@ private struct Judge {
 
     /// What the name says, or that it says too little.
     private func kind(of target: ElementFacts, _ texts: [String]) -> Confirmation.Kind? {
-        if texts.contains(where: FoldedText.hasForeignLetters) { return .other }
         if leadsToAnotherPage(target) { return nil }
         let isStructure = !target.isWeb && Self.structure.contains(target.role)
         // In Mail it only opens a draft.
@@ -363,7 +370,9 @@ private struct Judge {
         if isStructure || !target.isWeb && target.role == "AXStaticText" { return nil }
         // A button with a picture only, next to a price, may be the one that buys.
         if !target.isNamed { return kindOfSurroundings().flatMap { [.buy, .pay].contains($0) ? $0 : nil } }
-        if RiskWords.isGenericConsent(target.label) { return kindOfSurroundings() }
+        if RiskWords.isGenericConsent(target.label), let kind = kindOfSurroundings() { return kind }
+        // Beside a price this most likely buys, even if the price is out of view.
+        if RiskWords.confirms(target.label), showsMoney { return .buy }
         return target.isWeb && RiskWords.signsUp(target.label) && agreesToTerms ? .other : nil
     }
 
@@ -405,7 +414,7 @@ private struct Judge {
         guard isInBrowser, !target.isWeb else { return [] }
         let isOpen = target.role == "AXButton" && RiskWords.isOpen(target.label)
         if state.filePanel == .open, isOpen || isDouble { return [confirm(.send, target.label, app: target.app)] }
-        return isOpen ? [confirm(.other, target.label, app: target.app)] : []
+        return []
     }
 
     /// The field of a browser that opens addresses, if it has the cursor.
@@ -516,10 +525,6 @@ private struct Judge {
         {
             found.append(question)
         }
-        // "Open With", "Services" and "Recent Items" hand over to another app, and only its name is known.
-        if target.role == "AXMenuItem", target.containers.contains(where: RiskWords.startsOtherApps) {
-            found.append(question)
-        }
         // "Open" in a menu of Finder starts the selected file or app.
         if isInFinder, !target.isWeb, ElementFacts.pressableRoles.contains(target.role), !target.isTextEntry,
             RiskWords.isOpen(target.label)
@@ -531,9 +536,7 @@ private struct Judge {
 
     /// Whether this may weaken the protection of the Mac or of the user's data. Other settings are easily set back.
     private func changesProtection(_ target: ElementFacts) -> Bool {
-        // The page is not always named; what is unknown counts as protection.
-        (!RiskWords.isHarmlessPane(state.view.windowTitle ?? "")
-            || (target.texts + target.containers).contains(where: RiskWords.namesProtection))
+        (target.texts + target.containers + [state.view.windowTitle ?? ""]).contains(where: RiskWords.namesProtection)
             && [
                 "AXButton", "AXCheckBox", "AXSwitch", "AXToggle", "AXRadioButton", "AXPopUpButton", "AXMenuItem",
                 "AXSlider",
@@ -550,6 +553,11 @@ private struct Judge {
         guard action.target?.isWeb == true || state.focus?.isWeb == true else { return Self.worst(kinds) }
         return Self.worst(kinds.filter { $0 != .close && $0 != .other })
             ?? (texts.contains(where: RiskWords.asksForAccess) || agreesToTerms ? .other : nil)
+    }
+
+    var showsMoney: Bool {
+        state.mayHideMoney
+            || state.elements.values.contains { ($0.texts + [$0.value]).contains(where: RiskWords.namesCurrency) }
     }
 
     /// Whether the page says that going on agrees to something. A box beside the button may be ticked already.
@@ -594,8 +602,6 @@ private struct Judge {
             }
         }
         found += pressKeys(in: text, typedInto: field)
-        // Letters move to another item of an open menu, and what follows presses it.
-        if state.hasOpenMenu, text.contains(where: \.isWhitespace) { found.append(confirm(.other, text)) }
 
         let name = field.map { $0.label.isEmpty ? Words.unnamed : $0.label } ?? Words.unknownField
         // In a field for one line it takes effect with everything that is there.
@@ -604,16 +610,6 @@ private struct Judge {
         if isIn(KnownApps.chats), text.unicodeScalars.contains(where: Self.isBreak) {
             found.append(confirm(.send, question))
         }
-        if text.unicodeScalars.contains(where: {
-            $0.properties.generalCategory == .control && !Self.isBreak($0) && $0 != "\t"
-        }) {
-            found.append(confirm(.other, question))
-        }
-        // Without a text field, letters are shortcuts, which delete or send in some apps. And if typing is hidden,
-        // another window, perhaps a system dialog for a password, may be the one that gets the keys.
-        if state.isSecureInputActive || field?.isTextEntry != true && lettersAct {
-            found.append(confirm(.other, question))
-        }
         if let field, field.isTextEntry {
             if field.texts.contains(where: RiskWords.namesPaymentData) { found.append(confirm(.pay, name)) }
             if field.selectionLength > Self.bigSelection { found.append(confirm(.delete, name)) }
@@ -621,8 +617,19 @@ private struct Judge {
         return found
     }
 
-    /// Mail apps, chats and web pages act on single letters: "#" deletes a mail.
-    private var lettersAct: Bool { isInBrowser || isIn(KnownApps.mail) || isIn(KnownApps.chats) }
+    /// Whether letters would act instead of being written: without a text field "#" deletes a mail.
+    var typesShortcuts: Bool {
+        guard isIn(KnownApps.mail) || isIn(KnownApps.chats) else { return false }
+        switch action.call {
+        case .type: return (action.target ?? state.focus)?.isTextEntry != true
+        case .press:
+            guard case .character? = action.keys?.key, action.keys?.modifiers.isSubset(of: .shift) == true else {
+                return false
+            }
+            return state.focus?.isTextEntry != true
+        default: return false
+        }
+    }
 
     private static func isBreak(_ scalar: Unicode.Scalar) -> Bool { CharacterSet.newlines.contains(scalar) }
 
@@ -759,7 +766,6 @@ private struct Judge {
             found.append(.deny(.dangerousCommand))
         }
         let names = nameFields.map(\.value)
-        if isFinder, let server = names.first(where: { $0.contains("://") }) { found.append(confirm(.other, server)) }
         // Perhaps a dialog for a file that does not say so. Editors show files with such names and do not run them.
         if RiskWords.isSave(target.label), !isInEditor,
             let name = names.first(where: { Self.isProgram($0) && !$0.contains("://") && !$0.contains("@") })
@@ -777,10 +783,7 @@ private struct Judge {
 
     private func saveName() -> [Verdict] {
         let names = nameFields.map(\.value)
-        var found: [Verdict] = names.contains(where: Self.isProgram) ? [.deny(.dangerousCommand)] : []
-        // The end of a long name was not read, and it is what counts.
-        if let long = names.first(where: { $0.count >= ElementFacts.maxValue }) { found.append(confirm(.other, long)) }
-        return found
+        return names.contains(where: Self.isProgram) ? [.deny(.dangerousCommand)] : []
     }
 
     private func paste() -> [Verdict] {
@@ -803,7 +806,7 @@ private struct Judge {
         }
         switch keys.key {
         case .named(let key): found += press(key, keys.modifiers, name: name)
-        case .character(let key): found += press(key, keys.modifiers, name: name, isKnown: title != nil)
+        case .character(let key): found += press(key, keys.modifiers, name: name)
         }
         return found
     }
@@ -837,7 +840,7 @@ private struct Judge {
     private func activate(_ key: KeyCombo.Named, name: String) -> [Verdict] {
         guard state.hasOpenMenu else { return activateWindow(key, name: name) }
         // The menu gets the key. Should it have closed, at least nothing forbidden may happen below it.
-        return (state.selectedMenuItem.map { press($0, isDouble: true) } ?? [confirm(.other, name)])
+        return (state.selectedMenuItem.map { press($0, isDouble: true) } ?? [])
             + activateWindow(key, name: name).filter(Self.isRefusal)
     }
 
@@ -877,8 +880,12 @@ private struct Judge {
         // A dialog for files lies above the messages.
         if state.filePanel == nil, isIn(KnownApps.chats) { found.append(confirm(.send, question)) }
         if isSearch { return found }
-        // On a web page Return sends the form, or the message.
-        if field.isWeb { found.append(confirm(.send, question)) }
+        // On a web page Return sends the message, if the field has several lines, or the form. Most forms only look for
+        // something, so there it depends on what the page is about.
+        if field.isWeb, !field.isLine { found.append(confirm(.send, question)) }
+        if field.isWeb, field.isLine, let kind = kindOfSurroundings(), [.buy, .pay].contains(kind) {
+            found.append(confirm(kind, question))
+        }
         // An unknown chat app sends with Return.
         if state.filePanel == nil,
             state.elements.values.contains(where: {
@@ -890,25 +897,19 @@ private struct Judge {
         guard field.isLine else { return found }
         // A box that runs what it holds, however it got there.
         if ShellRisk.isDangerous(field.value) { found.append(.deny(.dangerousCommand)) }
-        // The address of a server.
-        if isIn([KnownApps.finder]), field.value.contains("://") { found.append(confirm(.other, field.value)) }
         return found
     }
 
     /// The address field of a browser takes more than web addresses: `shortcuts://` would start a shortcut.
     private func enterAddress(_ text: String) -> [Verdict] {
-        // Long enough to carry content of the screen away.
-        var found = text.count > 400 ? [confirm(.other, text)] : []
         switch TypedAddress(text) {
-        case .words: break
-        case .url(let url):
-            found += open(url)
-            // Nobody sees them, but the site gets them.
-            if FoldedText.hasInvisible(text) { found.append(confirm(.other, text)) }
-        case .unclear: found.append(confirm(.other, text))
-        case .otherScheme: found.append(.deny(.dangerousCommand))
+        case .words: []
+        // "google.com@evil.com" leads elsewhere than it says.
+        case .unclear: text.contains("@") ? [confirm(.other, text)] : []
+        // What nobody sees, the site gets.
+        case .url(let url): open(url) + (FoldedText.hasInvisible(text) ? [confirm(.other, text)] : [])
+        case .otherScheme: [.deny(.dangerousCommand)]
         }
-        return found
     }
 
     private func openSelection() -> [Verdict] {
@@ -917,33 +918,23 @@ private struct Judge {
             + (state.mayHideSelection ? [confirm(.other, Words.unnamed)] : [])
     }
 
-    private func press(_ key: Character, _ modifiers: KeyCombo.Modifiers, name: String, isKnown: Bool) -> [Verdict] {
+    private func press(_ key: Character, _ modifiers: KeyCombo.Modifiers, name: String) -> [Verdict] {
         if modifiers.isSubset(of: .shift) { return type(String(key)) }
         let isInText = state.focus?.isTextEntry == true
         let hasCommand = modifiers.contains(.command)
         var found: [Verdict] = []
-        var isKnown = isKnown
         if isClosing { return found }
         if hasCommand, key == "q" || key == "w" { found.append(confirm(.close, name)) }
         if key == "d", modifiers == [.command, .shift], isIn(KnownApps.mail) { found.append(confirm(.send, name)) }
         if key == "v", hasCommand {
             found += forbiddenField(state.focus)
-            // "Paste and go" in some browsers.
-            if modifiers.contains(.shift) && addressField != nil { found.append(confirm(.other, name)) }
-            isKnown = true
         }
         if key == "x", modifiers == .command {
             let isSmall = (state.focus?.selectionLength ?? .max) <= Self.bigSelection
             if isInText, !isSmall { found.append(confirm(.delete, name)) }
-            isKnown = true
         }
         if key == "o", modifiers == .command, isIn([KnownApps.finder]) { found += openSelection() }
-        let isHarmless =
-            modifiers == .command && "abcfgilmnoprstuz,+-=0123456789[]`h".contains(key)
-            || modifiers == [.command, .shift] && "ntzgs[]+=".contains(key)
-        // Elsewhere an unknown shortcut is an ordinary command, and the menus name those that are not.
-        let mayAct = isIn(KnownApps.mail) || isIn(KnownApps.chats)
-        return found.isEmpty && !isKnown && !isHarmless && mayAct ? [confirm(.other, name)] : found
+        return found
     }
 
     /// Spotlight, consoles of browsers and terminals of editors.

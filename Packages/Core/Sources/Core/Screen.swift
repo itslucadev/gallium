@@ -47,14 +47,18 @@ public struct ScreenView: Sendable, Equatable {
     public let frontApp: String?
     public let windowTitle: String?
     public let elements: [ScreenElement]
+    /// The id of the text field that has the cursor, if it is one of the elements.
+    public let cursor: String?
     public let image: ScreenImage?
 
     public init(
-        frontApp: String? = nil, windowTitle: String? = nil, elements: [ScreenElement] = [], image: ScreenImage? = nil
+        frontApp: String? = nil, windowTitle: String? = nil, elements: [ScreenElement] = [], cursor: String? = nil,
+        image: ScreenImage? = nil
     ) {
         self.frontApp = frontApp
         self.windowTitle = windowTitle
         self.elements = elements
+        self.cursor = cursor
         self.image = image
     }
 }

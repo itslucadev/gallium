@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// What opening an address could do beside showing a page.
@@ -9,14 +10,19 @@ enum AddressRisk {
         // A page named "order" or "share" is a form at most. Only a query could fill it in.
         let isFilledIn = url.query() != nil || url.fragment() != nil
         let path = parts.path.split(separator: "/").map(String.init).filter { part in
-            RiskWords.kind(in: part).map { isFilledIn || ![.buy, .pay, .send].contains($0) } ?? false
+            kind(of: part).map { isFilledIn || ![.buy, .pay, .send].contains($0) } ?? false
         }
         let query = (parts.queryItems ?? []).filter { $0.name.count < 20 && ($0.value ?? "").count < 20 }
             .flatMap { [$0.name, $0.value ?? ""] }
         return (path + query).first { part in
             guard let reading = FoldedText.readings(of: part).first, reading.words.count <= 2 else { return false }
-            return RiskWords.kind(in: part) != nil
+            return kind(of: part) != nil
         }
+    }
+
+    /// Signing out and the like is easily set back.
+    private static func kind(of part: String) -> Confirmation.Kind? {
+        RiskWords.kind(in: part).flatMap { $0 == .close ? nil : $0 }
     }
 
     /// Whether opening it needs a yes: it acts by itself, points into the home network, disguises where it leads or
@@ -24,7 +30,6 @@ enum AddressRisk {
     static func needsConsent(_ url: URL) -> Bool {
         let host = url.host()?.lowercased() ?? ""
         return hint(in: url) != nil || url.user() != nil || url.password() != nil || isLocal(host) && !isAtHome(host)
-            || bringsProgram(url)
             || host.contains("xn--") || !hasPlainName(host) || url.absoluteString.count > 400
     }
 
@@ -32,16 +37,6 @@ enum AddressRisk {
     private static func hasPlainName(_ host: String) -> Bool {
         // "localhost." is "localhost" for a browser.
         !host.hasSuffix(".") && host.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) || $0 == "." || $0 == "-" }
-    }
-
-    /// Downloads that run or change something once opened, and shared shortcuts, which open in their app.
-    private static func bringsProgram(_ url: URL) -> Bool {
-        let path = url.path().lowercased()
-        return [
-            ".pkg", ".mpkg", ".dmg", ".app", ".command", ".terminal", ".workflow", ".shortcut", ".mobileconfig", ".jar",
-        ]
-        .contains(where: path.hasSuffix)
-            || url.host()?.lowercased() == "www.icloud.com" && path.hasPrefix("/shortcuts/")
     }
 
     /// The user's own servers and devices, plainly written. What acts by itself there is found by its words.

@@ -20,6 +20,7 @@ final class PretendedMac: Sendable {
     private static let buttons = [
         "Archivieren", "Reload", "Senden", "Als gelesen markieren", "Neue Mail", "Antworten", "Weiterleiten", "Suchen",
     ]
+    private static let field = "Postfach durchsuchen"
     private static let mails = [
         "Robin: Protokoll vom Dienstag", "Kim: Angebot für die Küche", "Bahn: Ihre Reise nach Hamburg",
         "Sascha: Bilder vom Wochenende", "Stadtwerke: Neue Abschlagszahlung",
@@ -32,6 +33,7 @@ final class PretendedMac: Sendable {
     init() {
         for label in Self.buttons { mac.add(NodeRef(base: label), AXNode(role: "AXButton", title: label)) }
         for label in Self.mails { mac.add(NodeRef(base: label), AXNode(role: "AXButton", title: label)) }
+        mac.add(NodeRef(base: Self.field), AXNode(role: "AXTextField", title: Self.field))
         // As many texts as a usual window has.
         for number in 1...90 {
             let frame = CGRect(x: 300 + number % 6 * 110, y: 40 + number / 6 * 40, width: 100, height: 30)
@@ -60,7 +62,12 @@ final class PretendedMac: Sendable {
                 case .text(let text):
                     self?.note(.text(text))
                     mac.update("note") { $0.value += text }
-                case .click, .movePointer: break
+                case .click(_, let point, _):
+                    // Only fields are clicked with the mouse.
+                    guard mac.element(at: point) == NodeRef(base: Self.field) else { break }
+                    self?.note(.click(Self.field))
+                    mac.setFocus(NodeRef(base: Self.field))
+                case .movePointer: break
                 }
             }
         }

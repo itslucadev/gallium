@@ -238,7 +238,7 @@ extension Turn {
         #expect(task.error as? Problem == .stuck)
     }
 
-    /// The way to the risky step is free. What nobody can judge asks, as somebody found the request risky.
+    /// The way to the risky step is free, also when nobody can judge it.
     @Test(arguments: [true, false]) func aRiskyTaskAsksOnlyWhereItMatters(isJudged: Bool) async {
         let mac = FakeMac().add("next", button("Next")).add("name", AXNode(role: "AXTextField", title: "Name"))
         let user = TestUser { _ in true }
@@ -250,7 +250,7 @@ extension Turn {
             LiveTaskPilot(mac, user: user) { _, _ in
                 if isJudged { nil } else { throw Problem.offline }
             }.run(request("Go"), on: .api(model), caution: .mustConfirm(.send)))
-        #expect(user.confirmations.map(\.target) == (isJudged ? [] : ["Next"]))
+        #expect(user.confirmations.map(\.target) == [])
         #expect(mac.typedText == "Anna")
         #expect(mac[\.pressed] == ["next"])
     }

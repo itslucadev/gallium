@@ -371,11 +371,46 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(mac[\.pressed].isEmpty)
     }
 
+    /// Some browsers never say where the cursor is.
+    @Test func typingInAnAppThatHidesItsCursorAsksNothing() async {
+        let mac = FakeMac(app: "com.officecommun.search")
+            .add("address", AXNode(role: "AXTextField", title: "Search or enter address"))
+        mac.change { $0.onEvent = { mac, _ in mac.setFocus(nil) } }
+        let user = TestUser()
+        let tools = LiveTaskPilot(mac, user: user, judge: { _, _ in .other }).tools(.standard, trust: .untrusted)
+        _ = await tools.run(.look)
+        #expect(await tools.run(.type("cute piglets", into: nil)).outcome == .done)
+        // Also a second time, although nothing changes on the screen.
+        for _ in 0..<2 {
+            let result = await tools.run(.click(.element("e1"), .single))
+            #expect(result.outcome == .done && result.text.contains("The screen changed"))
+            #expect(result.screen?.cursor == "e1")
+        }
+        #expect(await tools.run(.type("cute piglets\n", into: nil)).outcome == .done)
+        #expect(user.confirmations.isEmpty)
+        #expect(mac.typedText.hasSuffix("cute piglets⏎"))
+    }
+
+    /// In a mail app "#" deletes the mail that is open.
+    @Test func lettersAreNotTypedAsShortcuts() async {
+        let mac = FakeMac(app: "com.apple.mail").add("note", AXNode(role: "AXTextArea", title: "Note"))
+        let user = TestUser()
+        let tools = LiveTaskPilot(mac, user: user).tools
+        _ = await tools.run(.look)
+        #expect(await tools.run(.type("#", into: nil)).outcome == .failed)
+        #expect(await tools.run(.press("e")).outcome == .failed)
+        #expect(mac[\.events].isEmpty && user.confirmations.isEmpty)
+        mac.setFocus("note")
+        _ = await tools.run(.look)
+        #expect(await tools.run(.type("#", into: nil)).outcome == .done)
+    }
+
     @Test func aHintCanOnlyMakeItStricter() async {
         let mac = Self.mac()
         let no = TestUser()
-        #expect(await LiveTaskPilot(mac, user: no).tools(.mustConfirm(.other)).click("Next").outcome == .refused)
-        #expect(no.confirmations.map(\.kind) == [.other])
+        #expect(await LiveTaskPilot(mac, user: no).tools(.mustConfirm(.send)).click("Next").outcome == .refused)
+        #expect(no.confirmations.map(\.kind) == [.send])
+        #expect(await LiveTaskPilot(Self.mac(), user: no).tools(.mustConfirm(.other)).click("Next").outcome == .done)
         let yes = TestUser { _ in true }
         #expect(await LiveTaskPilot(mac, user: yes).tools(.mustConfirm(.buy)).click("Next").outcome == .done)
         #expect(yes.confirmations.count == 1)
@@ -399,9 +434,11 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(await outcome("Next") { _, _ in .pay } == (.refused, [.pay]))
         #expect(await outcome("Next") { _, _ in nil } == (.done, []))
         #expect(await outcome("Send") { _, _ in nil } == (.refused, [.send]))
-        // Failing or slow: the rules decide alone, except for an unknown voice.
+        // What nobody knows, and closing, are no reason to ask.
+        #expect(await outcome("Next") { _, _ in .other } == (.done, []))
+        // Failing or slow: the rules decide alone.
         #expect(await outcome("Next") { _, _ in throw Broken() } == (.done, []))
-        #expect(await outcome("Next", trust: .untrusted) { _, _ in throw Broken() } == (.refused, [.other]))
+        #expect(await outcome("Next", trust: .untrusted) { _, _ in throw Broken() } == (.done, []))
         #expect(await outcome("Send") { _, _ in throw Broken() } == (.refused, [.send]))
         #expect(
             await outcome("Next") { _, _ in

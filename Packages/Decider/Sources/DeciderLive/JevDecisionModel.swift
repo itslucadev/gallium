@@ -205,6 +205,8 @@ public final class JevDecisionModel: DecisionModel {
             let isKnown = !before.elements.isEmpty && !after.elements.isEmpty
             return Judgement(isKnown && before.elements != after.elements, confidence: isKnown ? 1 : 0)
         case .openURL(let url) where url.isNamed(in: after.windowTitle): return Judgement(true, confidence: 1)
+        // The click was for the cursor, and it is there.
+        case .click(.element(let id), .single) where after.cursor == id: return Judgement(true, confidence: 1)
         case .click, .type, .press, .openURL:
             // Without a name for the target there is nothing to compare, so it is not confirmed.
             guard let step = questions.step(call, on: before) else { return Judgement(false, confidence: 0) }

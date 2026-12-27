@@ -38,6 +38,28 @@ import Testing
         #expect(PhraseBook().call(for: "Schließ den Browser", on: nil, apps: apps) == nil)
     }
 
+    /// A field that is alone needs no name.
+    @Test func aFieldIsClickedWithoutTheMainModel() {
+        func element(_ id: String, _ role: String, _ label: String) -> ScreenElement {
+            ScreenElement(id: id, role: role, label: label, frame: .zero)
+        }
+        func target(_ text: String, _ elements: ScreenElement...) -> ToolCall? {
+            PhraseBook().call(for: text, on: ScreenView(elements: elements), apps: apps)
+        }
+        let back = element("e1", "AXButton", "Back")
+        let address = element("e2", "AXTextField", "Search or enter address")
+        let name = element("e3", "AXTextField", "Name")
+        for text in ["Klick auf das Textfeld", "Klick in das Textfeld.", "Geh in das Suchfeld", "Click the text field"]
+        {
+            #expect(target(text, back, address) == .click(.element("e2"), .single), "\(text)")
+        }
+        #expect(target("Klick auf das Suchfeld", address, name) == .click(.element("e2"), .single))
+        #expect(target("Klick auf das Textfeld", address, name) == nil, "nobody knows which")
+        #expect(target("Klick auf das Textfeld", back) == nil)
+        let button = element("e4", "AXButton", "Search")
+        #expect(target("Click search", address, button) == .click(.element("e4"), .single), "a name comes first")
+    }
+
     @Test func theEndOfTheTextProvesNothing() {
         #expect(step("Öffne Safari.")?.end == .likely)
         #expect(step("Open Teams")?.end == .open)

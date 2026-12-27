@@ -25,12 +25,20 @@ struct PhraseBook: Sendable {
     ]
     private static let click = [
         ("click on ", ""), ("click ", ""), ("press ", ""), ("klicke auf ", ""), ("klick auf ", ""),
-        ("drücke auf ", ""), ("drück auf ", ""),
+        ("drücke auf ", ""), ("drück auf ", ""), ("klick in ", ""), ("klicke in ", ""), ("geh in ", ""),
+        ("click into ", ""), ("click in ", ""), ("tipp auf ", ""), ("tippe auf ", ""),
     ]
     private static let quit = [
         ("close ", ""), ("quit ", ""), ("schließ ", ""), ("schließe ", ""), ("schliess ", ""), ("schliesse ", ""),
         ("beende ", ""), ("mach ", " zu"), ("can you close ", ""), ("can you quit ", ""), ("kannst du ", " schließen"),
         ("kannst du ", " beenden"), ("kannst du ", " zumachen"),
+    ]
+    private static let textFields: Set = [
+        "text field", "textfield", "text box", "textbox", "input", "input field", "field", "textfeld", "eingabefeld",
+        "feld", "text-feld",
+    ]
+    private static let searchFields: Set = [
+        "search field", "search bar", "search box", "search", "suchfeld", "suchleiste", "suchzeile", "suche",
     ]
     private static let beginnings: Set = [
         "please", "bitte", "okay", "ok", "so", "also", "und", "and", "then", "dann", "jetzt", "now", "ähm", "äh", "um",
@@ -57,9 +65,24 @@ struct PhraseBook: Sendable {
         }
         if let names = names(in: sentence, after: Self.click) {
             let matches = (screen?.controls ?? []).filter { names.contains(plain($0.label)) }
-            return matches.count == 1 ? .click(.element(matches[0].id), .single) : nil
+            let target = matches.count == 1 ? matches[0] : matches.isEmpty ? field(names, on: screen) : nil
+            return target.map { .click(.element($0.id), .single) }
         }
         return nil
+    }
+
+    /// "The text field", "das Suchfeld": the only one there is, whatever it is called.
+    private func field(_ names: Set<String>, on screen: ScreenView?) -> ScreenElement? {
+        let entries = (screen?.elements ?? []).filter {
+            !$0.isSecure && ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains($0.role)
+        }
+        let isSearch = !names.isDisjoint(with: Self.searchFields)
+        guard isSearch || !names.isDisjoint(with: Self.textFields) else { return nil }
+        if entries.count == 1 { return entries[0] }
+        let searches = entries.filter { entry in
+            entry.role == "AXSearchField" || ["search", "such"].contains { entry.label.lowercased().contains($0) }
+        }
+        return isSearch && searches.count == 1 ? searches[0] : nil
     }
 
     /// The harmless step that the text begins with, if it is said completely.

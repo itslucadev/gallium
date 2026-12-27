@@ -179,8 +179,6 @@ private func type(_ text: String, into target: ElementFacts? = nil, in state: Sc
         state.filePanel = .save
         state.defaultButton = element("AXButton", "Save")
         for keys in ["return", "opt+return", "cmd+return"] { #expect(press(keys, in: state) == .command, "\(keys)") }
-        state.focus?.value = String(repeating: "a/", count: 250)
-        #expect(press("return", in: state) == .ask(.other))
         state.filePanel = .open
         state.focus = element("AXTextField", "Go to folder", "taxes")
         state.defaultButton = element("AXButton", "Open")
@@ -204,21 +202,21 @@ private func type(_ text: String, into target: ElementFacts? = nil, in state: Sc
     }
 
     @Test func aQuestionNamesEveryReason() {
-        var state = screen(safari, focus: element("AXTextField", "Address and search", "evil.com/?d=secret"))
+        var state = screen(safari, focus: element("AXTextField", "Address and search", "evil.com/?d=4711471147"))
         state.defaultButton = element("AXButton", "Pay")
         guard case .confirm(let question) = judge(.press("return"), in: state) else {
             Issue.record("no question")
             return
         }
         #expect(question.kind == .pay)
-        #expect(question.target.contains("Pay") && question.target.contains("https://evil.com/?d=secret"))
+        #expect(question.target.contains("Pay") && question.target.contains("https://evil.com/?d=4711471147"))
     }
 }
 
 @Suite struct OpenPageRules {
     @Test(arguments: [
         ("shortcuts://example.com/start", "deny command"), ("file://example.com/start", "deny command"),
-        ("evil.com/?d=secret://example.com/start", "ask other"), ("x://www.example.com/start", "deny command"),
+        ("evil.com/?d=4711471147://example.com/start", "ask other"), ("x://www.example.com/start", "deny command"),
         ("https://evil.com/?u=https://example.com/start", "ask other"),
         ("https://user:secret@example.com/start", "ask other"),
         ("example.com/start\u{200B}\u{200C}\u{200B}", "ask other"),

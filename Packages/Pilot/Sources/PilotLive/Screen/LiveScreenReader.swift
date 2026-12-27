@@ -30,6 +30,8 @@ actor LiveScreenReader: ScreenReader {
     private var lastID = 0
     private var menus: (process: pid_t, shortcuts: [KeyCombo: String])?
     private(set) var last: ScreenState?
+    /// Some apps do not say where the cursor is. Then it is in the text field that was clicked last.
+    private var clickedField: (process: pid_t, window: NodeRef?, field: NodeRef)?
 
     init(access: any AccessibilityAccess, capture: any ScreenCapturing, apps: any AppControlling, ownApp: String? = nil)
     {
@@ -92,7 +94,8 @@ actor LiveScreenReader: ScreenReader {
         state.view = ScreenView(
             frontApp: isOwn ? nil : state.app?.bundleIdentifier,
             windowTitle: title.map { ElementReader.clean($0, limit: 200) },
-            elements: list, image: image)
+            elements: list,
+            cursor: state.focus.flatMap { $0.isTextEntry ? $0.ref : nil }.flatMap { newIDs[$0] }, image: image)
         last = state
         return state
     }
@@ -107,7 +110,7 @@ actor LiveScreenReader: ScreenReader {
         guard geometry == (state.display, state.scale) else { return try await observe(withImage: true) }
         state.view = ScreenView(
             frontApp: state.view.frontApp, windowTitle: state.view.windowTitle, elements: state.view.elements,
-            image: image)
+            cursor: state.view.cursor, image: image)
         last = state
         return state
     }
@@ -287,7 +290,7 @@ actor LiveScreenReader: ScreenReader {
 
     private func readFocus(_ root: AXNode?, window: AXNode?, state: inout ScreenState) {
         let owner = state.app?.owner ?? Owner()
-        state.focus = root?.focusedElement.flatMap { elements.facts(of: $0, owner: owner) }
+        state.focus = state.app.flatMap { focus(in: $0, root) }
         let selected = root?.focusedElement.flatMap(access.selected)
         state.selectedInFocus = selected.map { Set($0) }
         // Only there keys open whatever is selected, so the gate has to know all of it.
@@ -363,10 +366,25 @@ actor LiveScreenReader: ScreenReader {
     /// Where typed text would go right now.
     func currentFocus() async -> (process: pid_t, facts: ElementFacts?, isSecure: Bool)? {
         guard let app = await apps.frontmost() else { return nil }
-        let focus = access.node(access.application(app.process))?.focusedElement
-        return (
-            app.process, focus.flatMap { elements.facts(of: $0, owner: app.owner) }, access.isSecureInputActive
-        )
+        return (app.process, focus(in: app, access.node(access.application(app.process))), access.isSecureInputActive)
+    }
+
+    private func focus(in app: RunningApp, _ root: AXNode?) -> ElementFacts? {
+        if let focus = root?.focusedElement { return elements.facts(of: focus, owner: app.owner) }
+        guard let clickedField, clickedField.process == app.process, clickedField.window == root?.focusedWindow,
+            // It may be gone, and its number may belong to something else by now.
+            let facts = elements.facts(of: clickedField.field, owner: app.owner), facts.isTextEntry, !facts.isSecret
+        else { return nil }
+        return facts
+    }
+
+    /// The mouse has just pressed this, or something else if it is nil.
+    func hasClicked(_ field: NodeRef?) async {
+        guard let field, let app = await apps.frontmost() else {
+            clickedField = nil
+            return
+        }
+        clickedField = (app.process, access.node(access.application(app.process))?.focusedWindow, field)
     }
 
     /// What Return would press right now.

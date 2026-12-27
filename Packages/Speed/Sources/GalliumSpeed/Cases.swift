@@ -68,6 +68,7 @@ struct Case: Sendable {
         english(.direct, "Scroll down.", .scroll),
         german(.direct, "Klick auf Archivieren.", .click("Archivieren")),
         english(.direct, "Click on reload.", .click("Reload")),
+        german(.direct, "Klick auf das Textfeld.", .click("Postfach durchsuchen")),
 
         german(
             .compound, "Öffne Safari und geh auf Wikipedia.", .open("Safari"),

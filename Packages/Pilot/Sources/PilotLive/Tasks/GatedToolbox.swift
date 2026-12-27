@@ -143,11 +143,13 @@ final class GatedToolbox: Sendable {
             return try await act(.press("return"), in: run, shown: screen)
         }
         try requireNoClick(call, run)
+        if gate.typesShortcuts(action, in: state) {
+            throw ActionFailure(
+                text: "Not done: the cursor is in no text field, so the letters would be shortcuts. Name the element.")
+        }
         var verdict = gate.verdict(for: action, in: state)
         // Settings are for the user's own requests. For anybody else every risky step needs a yes.
         let mode = run.trust == .trusted ? mode() : .ask
-        // Then what nobody can judge needs a yes, too.
-        let isStrict = run.trust != .trusted || run.caution != .standard
         // Without questions there is no use in looking for reasons to ask.
         if mode != .full, case .allow = verdict, let kind = caution(run, call: call, action: action, state: state) {
             verdict = .confirm(confirmation(kind, action, state))
@@ -167,8 +169,9 @@ final class GatedToolbox: Sendable {
             if .now - start > .milliseconds(5) { hasWaited = true }
             PilotTiming.judge.took(since: start)
             try await run.checkpoint()
-            // Closing loses nothing: the app asks itself.
-            if let kind = answer ?? (isStrict ? .other : nil), isStrict || kind != .close {
+            // Only what cannot be taken back is worth a question. Closing loses nothing, since the app asks itself, and
+            // that nobody knows what a step does is no reason.
+            if let kind = answer ?? nil, kind != .close, kind != .other {
                 verdict = .confirm(confirmation(kind, action, state))
             }
         }
@@ -251,7 +254,7 @@ final class GatedToolbox: Sendable {
         remember(action, state)
         if let address = gate.writtenAddress(action, in: state) { run.opened(address, isAgreed: agreed != nil) }
         start = .now
-        let (after, isChanged) = try await settle(from: state, run: run)
+        let (after, isChanged) = try await settle(from: state, after: action, run: run)
         PilotTiming.settle.took(since: start)
         switch call {
         case .openApp, .quitApp: return Outcome(effect: .changed, text: "Done.", screen: after)
@@ -448,7 +451,8 @@ final class GatedToolbox: Sendable {
 
     private func caution(_ run: Run, call: ToolCall, action: Action, state: ScreenState) -> Confirmation.Kind? {
         // In a longer task the risky step itself is asked about, and not the way there.
-        guard case .mustConfirm(let kind) = run.caution, run.isSingleCall else { return nil }
+        // That something about it seemed risky is no reason either: the judge looks at the step.
+        guard case .mustConfirm(let kind) = run.caution, kind != .other, run.isSingleCall else { return nil }
         return gate.isHarmlessStep(action, in: state) ? nil : kind
     }
 
@@ -561,7 +565,10 @@ final class GatedToolbox: Sendable {
     }
 
     /// Waits until the screen has reacted and come to rest.
-    private func settle(from before: ScreenState, run: Run) async throws -> (ScreenState, isChanged: Bool) {
+    private func settle(
+        from before: ScreenState, after action: Action, run: Run
+    ) async throws -> (ScreenState, isChanged: Bool) {
+        var isDone = false
         let start = ContinuousClock.now
         var last = before
         var next = start
@@ -577,6 +584,9 @@ final class GatedToolbox: Sendable {
             let isResting = now.looksLike(last)
             let hasReacted = !now.looksLike(before)
             last = now
+            // The cursor is where it should be. There may be nothing else to see.
+            isDone = action.putsCursor(in: now.focus)
+            if isDone { break }
             if isResting, hasReacted || .now - start >= limits.effect { break }
         }
         var after = last
@@ -588,7 +598,7 @@ final class GatedToolbox: Sendable {
             // It is done, with or without a picture. Called a failure, it would be done twice.
         }
         recent.withLock { [began] in $0 = (after, began) }
-        return (after, !after.looksLike(before))
+        return (after, isDone || !after.looksLike(before))
     }
 }
 
