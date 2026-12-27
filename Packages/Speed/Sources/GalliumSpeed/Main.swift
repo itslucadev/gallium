@@ -1,6 +1,7 @@
 import Core
 import Decider
 import DeciderLive
+import Downloads
 import Foundation
 import Hearing
 import Models
@@ -120,7 +121,9 @@ struct GalliumSpeed {
 
 /// What stays loaded between two sentences, as in the app.
 struct LastingParts {
-    let hearing = FluidModels(store: ModelStore(folder: .applicationSupportDirectory.appending(path: "Gallium/Models")))
+    let hearing = FluidModels(
+        store: ModelStore(
+            folder: .applicationSupportDirectory.appending(path: "Gallium/Models"), service: ModelPart.service))
     let models: LiveModels
     let choice: ModelChoice
     let isWarm: Bool

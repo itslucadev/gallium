@@ -4,7 +4,7 @@ import Foundation
 import Synchronization
 import Testing
 
-@testable import HearingLive
+@testable import Downloads
 
 /// A server that can lose the connection, send wrong data or ignore where a download should go on.
 private final class FakeTransport: ModelTransport {
@@ -43,7 +43,7 @@ private final class FakeTransport: ModelTransport {
 }
 
 @Suite struct ModelStoreTests {
-    private let folder = FileManager.default.temporaryDirectory.appending(path: "hearing-\(UUID().uuidString)")
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "downloads-\(UUID().uuidString)")
     private let weights = Data((0..<1_000).map { UInt8($0 % 251) })
     private let words = Data("words".utf8)
 
@@ -62,7 +62,7 @@ private final class FakeTransport: ModelTransport {
     @Test func downloadsChecksAndReportsProgress() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let transport = transport()
-        let store = ModelStore(folder: folder, transport: transport)
+        let store = ModelStore(folder: folder, service: "models", transport: transport)
         let progress = Mutex<[Double]>([])
         #expect(!store.isComplete(package))
         try await store.fetch([package]) { value in progress.withLock { $0.append(value) } }
@@ -81,10 +81,10 @@ private final class FakeTransport: ModelTransport {
         let transport = transport()
         transport.behavior.withLock { $0.breaksAfter = 400 }
         await #expect(throws: Problem.offline) {
-            try await ModelStore(folder: folder, transport: transport).fetch([package]) { _ in }
+            try await ModelStore(folder: folder, service: "models", transport: transport).fetch([package]) { _ in }
         }
         transport.behavior.withLock { $0.breaksAfter = nil }
-        let store = ModelStore(folder: folder, transport: transport)
+        let store = ModelStore(folder: folder, service: "models", transport: transport)
         let first = Mutex<Double?>(nil)
         try await store.fetch([package]) { value in first.withLock { $0 = $0 ?? value } }
         #expect(transport.offsets.withLock { $0 } == [0, 400, 0])
@@ -96,7 +96,7 @@ private final class FakeTransport: ModelTransport {
         defer { try? FileManager.default.removeItem(at: folder) }
         let transport = transport()
         transport.behavior.withLock { $0.breaksAfter = 400 }
-        let store = ModelStore(folder: folder, transport: transport)
+        let store = ModelStore(folder: folder, service: "models", transport: transport)
         try? await store.fetch([package]) { _ in }
         transport.behavior.withLock { $0 = .init(ignoresOffset: true) }
         try await store.fetch([package]) { _ in }
@@ -106,8 +106,8 @@ private final class FakeTransport: ModelTransport {
     @Test func wrongDataNeverArrivesAtItsPlace() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let transport = FakeTransport(["weights": Data(repeating: 1, count: 1_000), "words": words])
-        let store = ModelStore(folder: folder, transport: transport)
-        await #expect(throws: Problem.unavailable(service: ModelStore.service)) {
+        let store = ModelStore(folder: folder, service: "models", transport: transport)
+        await #expect(throws: Problem.unavailable(service: "models")) {
             try await store.fetch([package]) { _ in }
         }
         #expect(!store.isComplete(package))
@@ -117,7 +117,7 @@ private final class FakeTransport: ModelTransport {
 
     @Test func removesWhatWasDamagedLater() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
-        let store = ModelStore(folder: folder, transport: transport())
+        let store = ModelStore(folder: folder, service: "models", transport: transport())
         try await store.fetch([package]) { _ in }
         let file = store.location(of: package).appending(path: "a/weights")
         try Data(repeating: 7, count: weights.count).write(to: file)
@@ -127,21 +127,23 @@ private final class FakeTransport: ModelTransport {
         #expect(FileManager.default.fileExists(atPath: store.location(of: package).appending(path: "words").path))
     }
 
-    @Test func theRealPackagesAreFixed() {
-        let packages = ModelPart.allCases.map(\.package)
-        #expect(packages.allSatisfy { $0.revision.count == 40 && !$0.files.isEmpty })
-        let files = packages.flatMap(\.files)
-        #expect(files.allSatisfy { $0.sha256.count == 64 && $0.size > 0 })
-        #expect(files.reduce(0) { $0 + $1.size } < 520_000_000)
-        #expect(
-            ModelPackage.voiceDetection.url(of: ModelPackage.voiceDetection.files[0]).absoluteString.hasPrefix(
-                "https://huggingface.co/FluidInference/silero-vad-coreml/resolve/"))
+    @Test func whatIsRemovedLeavesNothing() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let transport = transport()
+        let store = ModelStore(folder: folder, service: "models", transport: transport)
+        try await store.fetch([package]) { _ in }
+        try await store.remove(package)
+        #expect(!store.isComplete(package))
+        transport.behavior.withLock { $0.breaksAfter = 400 }
+        try? await store.fetch([package]) { _ in }
+        try await store.remove(package)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "Partial").path).isEmpty)
     }
 
-    @Test func everyModelHasANotice() {
-        #expect(ModelNotice.all.count == ModelPart.allCases.count)
-        #expect(ModelNotice.all.filter { $0.license == "CC-BY-4.0" }.allSatisfy { $0.text.contains("Changed:") })
-        #expect(ModelNotice.all[0].text.contains("END OF TERMS AND CONDITIONS"))
-        #expect(ModelNotice.all[2].text.contains("Silero Team"))
+    @Test func addressesNameTheRevision() {
+        let file = ModelFile(path: "a.gz", size: 1, sha256: "")
+        let release = ModelPackage(from: .gitHubRelease, repository: "o/r", revision: "b1", files: [file])
+        #expect(release.url(of: file).absoluteString == "https://github.com/o/r/releases/download/b1/a.gz")
+        #expect(package.url(of: file).absoluteString == "https://huggingface.co/test/model/resolve/1/a.gz")
     }
 }

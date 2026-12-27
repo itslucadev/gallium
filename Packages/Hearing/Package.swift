@@ -11,6 +11,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../Core"),
+        .package(path: "../Downloads"),
         // Without the TTS and text-normalization traits: no unused voices, no prebuilt Rust library.
         .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.8", traits: ["Diarizer"]),
     ],
@@ -25,7 +26,7 @@ let package = Package(
         // Implementation. Only the app target depends on it.
         .target(
             name: "HearingLive",
-            dependencies: ["Hearing", .product(name: "FluidAudio", package: "FluidAudio")],
+            dependencies: ["Hearing", "Downloads", .product(name: "FluidAudio", package: "FluidAudio")],
             resources: [.process("Resources")],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
@@ -36,6 +37,6 @@ let package = Package(
             path: "Sources/HearingCheck",
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
-        .testTarget(name: "HearingTests", dependencies: ["Hearing", "HearingLive"]),
+        .testTarget(name: "HearingTests", dependencies: ["Hearing", "HearingLive", "Downloads"]),
     ]
 )

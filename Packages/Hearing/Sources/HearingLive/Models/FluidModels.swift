@@ -1,5 +1,6 @@
 import Core
 @preconcurrency import CoreML
+import Downloads
 import FluidAudio
 import Foundation
 
@@ -31,10 +32,10 @@ actor FluidModels: HearingModelSource {
                 try await load(part)
             } catch {
                 await store.removeDamaged(in: part.package)
-                throw Problem.unavailable(service: ModelStore.service)
+                throw Problem.unavailable(service: ModelPart.service)
             }
         }
-        guard let detector, let recognizer else { throw Problem.unavailable(service: ModelStore.service) }
+        guard let detector, let recognizer else { throw Problem.unavailable(service: ModelPart.service) }
         let clips = clips ?? SystemVoiceClips()
         self.clips = clips
         return HearingToolkit(
@@ -152,7 +153,7 @@ private actor WeSpeakerEmbedder: VoiceEmbedder {
     init(model: MLModel) throws {
         // One entry per frame; all of them count, because the audio holds only speech.
         guard let frames = model.modelDescription.inputDescriptionsByName["mask"]?.multiArrayConstraint?.shape.last
-        else { throw Problem.unavailable(service: ModelStore.service) }
+        else { throw Problem.unavailable(service: ModelPart.service) }
         mask = [Float](repeating: 1, count: frames.intValue)
         extractor = EmbeddingExtractor(embeddingModel: model)
     }

@@ -1,4 +1,5 @@
 import AVFoundation
+import Downloads
 import Foundation
 import Hearing
 import Synchronization
@@ -186,7 +187,8 @@ struct RealModelTests {
 
 enum RealModels {
     static let folder = ProcessInfo.processInfo.environment["GALLIUM_MODELS"].map { URL(filePath: $0) }
-    static let source = FluidModels(store: ModelStore(folder: folder ?? .temporaryDirectory))
+    static let source = FluidModels(
+        store: ModelStore(folder: folder ?? .temporaryDirectory, service: ModelPart.service))
 
     static func toolkit() async throws -> HearingToolkit { try await source.load(Set(ModelPart.allCases)) { _ in } }
 }

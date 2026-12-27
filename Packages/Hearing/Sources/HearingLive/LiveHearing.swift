@@ -1,4 +1,5 @@
 import Core
+import Downloads
 import Foundation
 import Hearing
 import Synchronization
@@ -103,7 +104,8 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
         var known = KnownApps.all
         known.notCalls.formUnion(notCalls)
         self.init(
-            mode: mode, audio: CoreAudioSystem(), models: FluidModels(store: ModelStore(folder: folder)),
+            mode: mode, audio: CoreAudioSystem(),
+            models: FluidModels(store: ModelStore(folder: folder, service: ModelPart.service)),
             voiceprints: KeychainVoiceprintStore(service: voiceprintService), rules: HearingRules(),
             known: known)
     }

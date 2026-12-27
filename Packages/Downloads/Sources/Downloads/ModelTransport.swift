@@ -14,7 +14,10 @@ protocol ModelTransport: Sendable {
 
 /// Downloads over HTTPS. Sends nothing but the address of the file.
 struct HTTPModelTransport: ModelTransport {
-    static let service = "Hugging Face"
+    /// The name of the service for a `Problem`.
+    static func service(of url: URL?) -> String {
+        url?.host()?.hasSuffix("huggingface.co") == true ? "Hugging Face" : "GitHub"
+    }
 
     func open(_ url: URL, from offset: Int) async throws -> ModelResponse {
         var request = URLRequest(url: url, timeoutInterval: 30)
@@ -33,19 +36,19 @@ struct HTTPModelTransport: ModelTransport {
         }
         guard status == 200 || status == 206 else {
             task.cancel()
-            throw Problem.unavailable(service: Self.service)
+            throw Problem.unavailable(service: Self.service(of: url))
         }
         return ModelResponse(continuesAtOffset: status == 206, chunks: receiver.chunks)
     }
 
-    static func problem(for error: any Error) -> any Error {
+    static func problem(for error: any Error, at url: URL?) -> any Error {
         guard let error = error as? URLError else { return error }
         switch error.code {
         case .cancelled: return CancellationError()
         case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .dnsLookupFailed,
             .dataNotAllowed, .internationalRoamingOff:
             return Problem.offline
-        default: return Problem.unavailable(service: service)
+        default: return Problem.unavailable(service: service(of: url))
         }
     }
 }
@@ -86,7 +89,7 @@ private final class Receiver: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        let error = error.map(HTTPModelTransport.problem)
+        let error = error.map { HTTPModelTransport.problem(for: $0, at: task.originalRequest?.url) }
         answered.finish(throwing: error)
         continuation.finish(throwing: error)
     }

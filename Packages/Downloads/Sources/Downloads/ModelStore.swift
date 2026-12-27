@@ -3,23 +3,29 @@ import CryptoKit
 import Foundation
 
 /// The model files on disk. A file appears at its place only after its checksum was right, so what is there is good.
-actor ModelStore {
-    static let service = "speech models"
+public actor ModelStore {
+    /// How the models are called in a `Problem`.
+    private let service: String
 
     private let folder: URL
     private let transport: any ModelTransport
 
-    init(folder: URL, transport: any ModelTransport = HTTPModelTransport()) {
+    public init(folder: URL, service: String) {
+        self.init(folder: folder, service: service, transport: HTTPModelTransport())
+    }
+
+    init(folder: URL, service: String, transport: any ModelTransport) {
         self.folder = folder
+        self.service = service
         self.transport = transport
     }
 
-    nonisolated func location(of package: ModelPackage) -> URL { folder.appending(path: package.folder) }
+    public nonisolated func location(of package: ModelPackage) -> URL { folder.appending(path: package.folder) }
 
-    nonisolated func isComplete(_ package: ModelPackage) -> Bool { missing(in: package).isEmpty }
+    public nonisolated func isComplete(_ package: ModelPackage) -> Bool { missing(in: package).isEmpty }
 
     /// Downloads what is missing. An interrupted download goes on where it stopped, also after a restart.
-    func fetch(_ packages: [ModelPackage], progress: @Sendable (Double) -> Void) async throws {
+    public func fetch(_ packages: [ModelPackage], progress: @Sendable (Double) -> Void) async throws {
         let missing = packages.flatMap { package in self.missing(in: package).map { (package, $0) } }
         guard !missing.isEmpty else { return }
         var done = packages.flatMap(\.files).reduce(0) { $0 + $1.size } - missing.reduce(0) { $0 + $1.1.size }
@@ -36,10 +42,17 @@ actor ModelStore {
     }
 
     /// Reads every file again and deletes the damaged ones. For models that do not load although they are complete.
-    func removeDamaged(in package: ModelPackage) {
+    public func removeDamaged(in package: ModelPackage) {
         for file in package.files where !missing(in: package).contains(file) {
             let url = location(of: package).appending(path: file.path)
             if (try? Self.checksum(of: url)) != file.sha256 { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
+    /// Deletes the files of a package, also those that did not arrive completely.
+    public func remove(_ package: ModelPackage) throws {
+        for url in [location(of: package)] + package.files.map(partial) {
+            do { try FileManager.default.removeItem(at: url) } catch CocoaError.fileNoSuchFile {}
         }
     }
 
@@ -54,7 +67,7 @@ actor ModelStore {
             try await download(package.url(of: file), to: partial, size: file.size, progress: progress)
             guard try Self.checksum(of: partial) == file.sha256 else {
                 try FileManager.default.removeItem(at: partial)
-                throw Problem.unavailable(service: Self.service)
+                throw Problem.unavailable(service: service)
             }
         }
         let target = location(of: package).appending(path: file.path)
@@ -87,7 +100,7 @@ actor ModelStore {
         }
         try Task.checkCancellation()
         // What did arrive is kept for the next attempt.
-        guard offset >= size else { throw Problem.unavailable(service: HTTPModelTransport.service) }
+        guard offset >= size else { throw Problem.unavailable(service: HTTPModelTransport.service(of: url)) }
     }
 
     // MARK: Files
@@ -116,7 +129,8 @@ actor ModelStore {
         (try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? Int
     }
 
-    private static func checksum(of file: URL) throws -> String {
+    /// The SHA-256 of a file, in hexadecimal digits.
+    public static func checksum(of file: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         var hash = SHA256()
@@ -124,7 +138,10 @@ actor ModelStore {
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The detail of the `Problem` when the files do not fit on the disk.
+    public static let diskFull = "disk full"
+
     private static func problem(_ error: CocoaError) -> Problem {
-        .unexpected(detail: error.code == .fileWriteOutOfSpace ? "disk full" : "model folder, \(error.code.rawValue)")
+        .unexpected(detail: error.code == .fileWriteOutOfSpace ? diskFull : "model folder, \(error.code.rawValue)")
     }
 }

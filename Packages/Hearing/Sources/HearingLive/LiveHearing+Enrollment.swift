@@ -61,7 +61,7 @@ extension LiveHearing {
         }
         guard await audio.mayUseMicrophone() else { throw Problem.permissionMissing(.microphone) }
         let toolkit = try await models.load([.detector, .embedder]) { events.yield(.preparing(progress: $0)) }
-        guard let embedder = toolkit.embedder else { throw Problem.unavailable(service: ModelStore.service) }
+        guard let embedder = toolkit.embedder else { throw Problem.unavailable(service: ModelPart.service) }
         guard let microphone = await currentMicrophone() else { throw Problem.unavailable(service: "microphone") }
         try Task.checkCancellation()
 

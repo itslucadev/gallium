@@ -1,27 +1,10 @@
+import Downloads
 import Foundation
 
-/// A file as it must be after the download.
-struct ModelFile: Sendable, Equatable {
-    let path: String
-    let size: Int
-    let sha256: String
-}
-
-/// The files of one model at one fixed revision. Nothing else is ever downloaded.
-struct ModelPackage: Sendable {
-    let repository: String
-    let revision: String
-    let files: [ModelFile]
-
-    func url(of file: ModelFile) -> URL {
-        URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)")!.appending(path: file.path)
-    }
-
-    /// Where it lies in the model folder.
-    var folder: String { repository.replacing("/", with: "--") }
-}
-
 extension ModelPart {
+    /// How the models are called in a `Problem`.
+    static let service = "speech models"
+
     var package: ModelPackage {
         switch self {
         case .detector: .voiceDetection
