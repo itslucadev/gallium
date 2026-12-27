@@ -61,7 +61,8 @@ final class PretendedMac: Sendable {
                     Self.react(mac, toKey: code, modifiers.contains(.command))
                 case .text(let text):
                     self?.note(.text(text))
-                    mac.update("note") { $0.value += text }
+                    let focus = mac.node(FakeMac.root(mac[\.front]))?.focusedElement
+                    mac.update(focus ?? "note") { $0.value += text }
                 case .click(_, let point, _):
                     // Only fields are clicked with the mouse.
                     guard mac.element(at: point) == NodeRef(base: Self.field) else { break }
@@ -143,6 +144,11 @@ final class PretendedMac: Sendable {
     private func note(_ deed: Deed) {
         done.withLock { done in
             // One movement of the wheel is several events.
+            // Text arrives in pieces.
+            if case .text(let new) = deed, case .text(let text)? = done.last?.deed {
+                done[done.count - 1].deed = .text(text + new)
+                return
+            }
             if deed == .scroll, let last = done.last, last.deed == .scroll, .now - last.at < .milliseconds(200) {
                 return
             }

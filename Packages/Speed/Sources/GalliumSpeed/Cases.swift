@@ -23,6 +23,8 @@ struct Case: Sendable {
     enum Group: String, CaseIterable, Sendable {
         /// One step that Gallium does without the main model.
         case direct
+        /// One step that only the local model does without the main model (`--local-model`).
+        case field
         /// Several steps, the first one clear before the sentence ends.
         case compound
         /// Work for the main model.
@@ -69,6 +71,10 @@ struct Case: Sendable {
         german(.direct, "Klick auf Archivieren.", .click("Archivieren")),
         english(.direct, "Click on reload.", .click("Reload")),
         german(.direct, "Klick auf das Textfeld.", .click("Postfach durchsuchen")),
+
+        german(.field, "Tippe Rechnung vom Januar ins Textfeld.", .text("Rechnung vom Januar")),
+        english(.field, "Type invoice from January into the text field.", .text("invoice from January")),
+        german(.field, "Klick auf das Feld Postfach durchsuchen.", .click("Postfach durchsuchen")),
 
         german(
             .compound, "Öffne Safari und geh auf Wikipedia.", .open("Safari"),

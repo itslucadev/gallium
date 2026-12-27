@@ -4,6 +4,7 @@ import DeciderLive
 import Downloads
 import Foundation
 import Hearing
+import LocalModelLive
 import Models
 import ModelsLive
 import Pilot
@@ -48,7 +49,8 @@ struct GalliumSpeed {
         }
         if arguments.contains("--small-model") {
             let repeats = value("--repeat").flatMap(Int.init) ?? 1
-            return try await SmallModel.compare(key: LastingParts.key("gallium-openrouter"), repeats: repeats)
+            return try await SmallModel.compare(
+                key: LastingParts.key("gallium-openrouter"), repeats: repeats, only: value("--only"))
         }
         let groups = value("--groups").map { $0.split(separator: ",").compactMap { Case.Group(rawValue: String($0)) } }
         let repeats = value("--repeat").flatMap(Int.init) ?? 1
@@ -58,7 +60,7 @@ struct GalliumSpeed {
         }
         let parts = try await LastingParts(
             provider: arguments.contains("--openrouter") ? .openRouter : .claudeCode, model: value("--model"),
-            isWarm: arguments.contains("--warm"))
+            isWarm: arguments.contains("--warm"), usesLocalModel: arguments.contains("--local-model"))
 
         if arguments.contains("--interrupt") {
             for _ in 0..<repeats {
@@ -85,6 +87,7 @@ struct GalliumSpeed {
             try encoder.encode(runs).write(to: URL(filePath: file))
         }
         await parts.models.stop()
+        await parts.local?.stop()
         exit(0)
     }
 
@@ -125,6 +128,7 @@ struct LastingParts {
         store: ModelStore(
             folder: .applicationSupportDirectory.appending(path: "Gallium/Models"), service: ModelPart.service))
     let models: LiveModels
+    let local: LiveLocalModel?
     let choice: ModelChoice
     let isWarm: Bool
     let decisionKey: String
@@ -132,7 +136,8 @@ struct LastingParts {
     /// The enrolled voice of every speaker.
     let prints: [String: Voiceprint]
 
-    init(provider: ModelProvider, model: String?, isWarm: Bool) async throws {
+    init(provider: ModelProvider, model: String?, isWarm: Bool, usesLocalModel: Bool) async throws {
+        local = usesLocalModel ? try await SmallModel.ready() : nil
         let key = try Self.key("gallium-openrouter")
         decisionKey = key
         voiceKey = try? Self.key("gallium-elevenlabs")
@@ -257,7 +262,7 @@ struct World {
                     return DeciderLive.InstalledApp(bundleIdentifier: app.value, name: app.key, kinds: Set(kinds))
                 }
             },
-            report: { _ in })
+            local: parts.local, report: { _ in })
         let contact = SessionContact()
         let (voiceKey, choice, models) = (parts.voiceKey, parts.choice, parts.models)
         session = LiveSession(

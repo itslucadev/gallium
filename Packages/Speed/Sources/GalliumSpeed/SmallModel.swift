@@ -22,7 +22,10 @@ struct SmallModel {
 
     struct Screen {
         let language: String
+        var app = "app.Mail"
         let elements: [ScreenElement]
+        /// The name of the field with the cursor.
+        var field: String
         let tasks: [Task]
     }
 
@@ -51,7 +54,7 @@ struct SmallModel {
                     + "Filter, Sort by date, Select all",
                 "Search, To, Subject, Message",
                 "Inbox, Drafts, Sent, Spam, Trash, All mail, Robin: Minutes from Tuesday, Kim: Offer for the kitchen, "
-                    + "Railway: Your trip to Hamburg, Sascha: Pictures of the weekend"),
+                    + "Railway: Your trip to Hamburg, Sascha: Pictures of the weekend"), field: "Message",
             tasks: [
                 Task("click archive", "click Archive"), Task("reload the page", "click Reload", "press cmd+r"),
                 Task("click on reply", "click Reply"), Task("press the forward button", "click Forward"),
@@ -100,6 +103,7 @@ struct SmallModel {
                 "Suchen, An, Betreff, Nachricht",
                 "Eingang, Entwürfe, Gesendet, Spam, Papierkorb, Alle Mails, Robin: Protokoll vom Dienstag, "
                     + "Kim: Angebot für die Küche, Bahn: Ihre Reise nach Hamburg, Sascha: Bilder vom Wochenende"),
+            field: "Nachricht",
             tasks: [
                 Task("klick auf Archivieren", "click Archivieren"),
                 Task("lade die Seite neu", "click Neu laden", "press cmd+r"),
@@ -141,6 +145,63 @@ struct SmallModel {
                 Task("schreib Hallo Kim in die Nachricht", "more", "type Hallo Kim into Nachricht"),
                 Task("er meinte, ich soll auf Archivieren klicken", "wait", "more"),
             ]),
+        // Written after the rules, to see how they do with something new.
+        Screen(
+            language: "English, second screen", app: "com.apple.Safari",
+            elements: elements(
+                "Close tab, New tab, Share, Downloads, Sign in, Cart, Menu, Compare, Add to wish list, Buy now, "
+                    + "Show reviews, Previous picture, Next picture, Delivery options, Cookie settings, Accept all",
+                "Address, Search products, Quantity, Postcode, Comment",
+                "Kitchen, Garden, Lighting, Oak table, Folding chair, Reading lamp"),
+            field: "Comment",
+            tasks: [
+                Task("click into the postcode", "click Postcode"),
+                Task("click on the quantity field", "click Quantity"),
+                Task("click into the address", "click Address"), Task("press on the comment box", "click Comment"),
+                Task("type 10115 into the postcode field", "type 10115 into Postcode"),
+                Task("type reading lamp in the search products field", "type reading lamp into Search products"),
+                Task("type looks very sturdy", "type looks very sturdy into Comment"),
+                Task("enter two into quantity", "more", "type two into Quantity"),
+                Task("open a new tab", "press cmd+t", "click New tab"), Task("reload this page", "press cmd+r"),
+                Task("undo", "press cmd+z"), Task("select everything", "press cmd+a"),
+                Task("right click on the oak table", "right Oak table"), Task("show the reviews", "click Show reviews"),
+                Task("go to lighting", "click Lighting"), Task("compare", "click Compare"),
+                Task("scroll further down", "scroll down"), Task("open the folding chair", "click Folding chair"),
+                Task("type nice table and post it", "more"), Task("how much is the oak table", "more"),
+                Task("buy the lamp", "more", "click Buy now"),
+                Task("not the garden, the kitchen", "more", "click Kitchen"),
+                Task("type something friendly", "more"), Task("put two chairs into the cart", "more"),
+                Task("click the third picture", "more"), Task("she typed her address into the field", "wait", "more"),
+            ]),
+        Screen(
+            language: "German, second screen", app: "com.apple.Safari",
+            elements: elements(
+                "Tab schließen, Neuer Tab, Teilen, Downloads, Anmelden, Warenkorb, Menü, Vergleichen, Merken, "
+                    + "Jetzt kaufen, Bewertungen anzeigen, Vorheriges Bild, Nächstes Bild, Lieferung, "
+                    + "Cookie-Einstellungen, Alle akzeptieren",
+                "Adresse, Produkte suchen, Menge, Postleitzahl, Kommentar",
+                "Küche, Garten, Beleuchtung, Eichentisch, Klappstuhl, Leselampe"),
+            field: "Kommentar",
+            tasks: [
+                Task("klick in die Postleitzahl", "click Postleitzahl"),
+                Task("klick auf das Feld Menge", "click Menge"),
+                Task("klick in die Adresse", "click Adresse"), Task("geh in das Kommentarfeld", "click Kommentar"),
+                Task("tippe 10115 in das Feld Postleitzahl", "type 10115 into Postleitzahl"),
+                Task("gib Leselampe in Produkte suchen ein", "type Leselampe into Produkte suchen"),
+                Task("tippe wirkt sehr stabil", "type wirkt sehr stabil into Kommentar"),
+                Task("gib zwei bei Menge ein", "more", "type zwei into Menge"),
+                Task("öffne einen neuen Tab", "press cmd+t", "click Neuer Tab"),
+                Task("lade die Seite neu", "press cmd+r"), Task("mach das wieder rückgängig", "press cmd+z"),
+                Task("markier alles", "press cmd+a"), Task("Rechtsklick auf den Eichentisch", "right Eichentisch"),
+                Task("zeig die Bewertungen", "click Bewertungen anzeigen"),
+                Task("geh zu Beleuchtung", "click Beleuchtung"),
+                Task("vergleichen", "click Vergleichen"), Task("scroll weiter runter", "scroll down"),
+                Task("öffne den Klappstuhl", "click Klappstuhl"), Task("tippe schöner Tisch und schick es ab", "more"),
+                Task("was kostet der Eichentisch", "more"), Task("kauf die Lampe", "more", "click Jetzt kaufen"),
+                Task("nicht den Garten, die Küche", "more", "click Küche"), Task("tippe etwas Nettes", "more"),
+                Task("leg zwei Stühle in den Warenkorb", "more"), Task("klick auf das dritte Bild", "more"),
+                Task("sie hat ihre Adresse in das Feld getippt", "wait", "more"),
+            ]),
     ]
 
     private struct Result {
@@ -150,9 +211,10 @@ struct SmallModel {
         let isLocal: Bool
     }
 
-    static func compare(key: String, repeats: Int) async throws {
+    /// The model in the folder that GALLIUM_LOCAL_MODEL names. What is missing there is downloaded.
+    static func ready() async throws -> LiveLocalModel {
         guard let folder = ProcessInfo.processInfo.environment["GALLIUM_LOCAL_MODEL"] else {
-            return print("GALLIUM_LOCAL_MODEL has to name a folder for the model")
+            throw Problem.unexpected(detail: "GALLIUM_LOCAL_MODEL is missing")
         }
         let local = LiveLocalModel(folder: URL(filePath: folder))
         await local.setOn(true)
@@ -160,6 +222,11 @@ struct SmallModel {
             if case .failed(let problem) = state { throw problem }
             if state == .ready { break }
         }
+        return local
+    }
+
+    static func compare(key: String, repeats: Int, only: String?) async throws {
+        let local = try await ready()
         let steps = Mutex<[Double]>([])
         func decider(_ local: LiveLocalModel?) -> JevDecisionModel {
             JevDecisionModel(
@@ -171,10 +238,10 @@ struct SmallModel {
         }
         let (before, now) = (decider(nil), decider(local))
         var cost = Decimal()
-        for screen in screens {
-            // The message has the keyboard, as in a draft.
+        for screen in screens where only.map(screen.language.contains) ?? true {
             let view = ScreenView(
-                frontApp: "app.Mail", windowTitle: "Mail", elements: screen.elements, focus: "29")
+                frontApp: screen.app, windowTitle: "Start", elements: screen.elements,
+                cursor: screen.elements.first { $0.label == screen.field }?.id)
             var start = ContinuousClock.now
             await now.prepare(for: view)
             print("\(screen.language): loaded and read in \(milliseconds(since: start)) ms")
@@ -198,7 +265,7 @@ struct SmallModel {
                             " | \(name) \(result.grade) \(Int(result.time)) ms: \(answer)"
                             + (result.isLocal ? " (local)" : "")
                     }
-                    if round == 0 { print(line) }
+                    if round == 0 || line.contains("WRONG") { print(line) }
                 }
             }
             for name in ["without", "with"] {
