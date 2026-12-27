@@ -9,8 +9,11 @@ import Synchronization
 /// A mail window on a Mac that exists only in memory, behind the real pilot with its real waiting times and its real
 /// safety gate. Reading takes as long as on a real Mac.
 final class PretendedMac: Sendable {
+    /// Not Safari, so that a guess shows.
+    static let defaults: [AppKind: String] = [.browser: "org.mozilla.firefox", .mail: "com.apple.mail"]
     static let apps = [
-        "Safari": "com.apple.Safari", "Mail": "com.apple.mail", "Notizen": "com.apple.Notes",
+        "Safari": "com.apple.Safari", "Firefox": "org.mozilla.firefox", "Mail": "com.apple.mail",
+        "Notizen": "com.apple.Notes",
         "Kalender": "com.apple.iCal", "Musik": "com.apple.Music", "Finder": "com.apple.finder",
         "Nachrichten": "com.apple.MobileSMS", "Slack": "com.tinyspeck.slackmacgap", "Spotify": "com.spotify.client",
     ]
@@ -39,7 +42,8 @@ final class PretendedMac: Sendable {
         mac.change { state in
             state.apps[0].name = "Mail"
             state.installed = Self.apps.map { InstalledApp($0.key, $0.value) }
-            state.defaultBrowser = RunningApp(process: 90, bundleIdentifier: "com.apple.Safari", name: "Safari")
+            state.defaults = Self.defaults
+            state.defaultBrowser = RunningApp(process: 90, bundleIdentifier: "org.mozilla.firefox", name: "Firefox")
             state.onPress = { [weak self] mac, ref in
                 self?.note(Self.deed(ref))
                 Self.react(mac, to: ref)
@@ -189,6 +193,7 @@ private struct WatchedApps: AppControlling {
     func frontmost() async -> RunningApp? { await mac.frontmost() }
     func app(for process: pid_t) async -> RunningApp? { await mac.app(for: process) }
     func installed() async -> [InstalledApp] { await mac.installed() }
+    func defaults() async -> [AppKind: String] { await mac.defaults() }
     func open(_ app: InstalledApp) async throws {
         note(.open(app.names[0]))
         try await Task.sleep(for: .milliseconds(60))

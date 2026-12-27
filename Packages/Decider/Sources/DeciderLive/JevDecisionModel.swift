@@ -66,10 +66,12 @@ public final class JevDecisionModel: DecisionModel {
         do {
             var (answers, options, usage) = try await judge(
                 request.text, lastAnswer: request.lastAnswer, screen: request.screen)
-            let phrase = phrases.call(for: request.text, on: request.screen, apps: await catalogue.apps())
+            let apps = await catalogue.apps()
+            let phrase = phrases.call(for: request.text, on: request.screen, apps: apps)
             // In "open Google" and "open ChatGPT" the name is what to open and not who is spoken to.
             if phrase?.isOpening == true { answers.otherAssistant = 0 }
-            var route = rules.route(answers, origin: request.origin, options: options)
+            var route = withDefaultApp(
+                rules.route(answers, origin: request.origin, options: options), for: request.text, apps: apps)
             var source = Decision.Source.model
             // The model judged addressee, task and risk but is unsure about the step. A fixed phrase leaves no doubt.
             if let phrase, phrase != route.call {
@@ -88,6 +90,23 @@ public final class JevDecisionModel: DecisionModel {
         } catch {
             guard !Task.isCancelled else { throw CancellationError() }
             return await decideWithoutModel(request, DecisionGap(error))
+        }
+    }
+
+    /// The model picks any browser for "I need the browser". Unless the user named that one, it is the default one.
+    private func withDefaultApp(_ route: Decision.Route, for text: String, apps: [InstalledApp]) -> Decision.Route {
+        func corrected(_ call: ToolCall) -> ToolCall {
+            guard case .openApp(let identifier) = call, let kind = AppKind.mentioned(in: text),
+                let chosen = apps.first(where: { $0.bundleIdentifier == identifier }),
+                !chosen.names.contains(where: { text.localizedCaseInsensitiveContains($0) }),
+                let usual = apps.first(where: { $0.kinds.contains(kind) })
+            else { return call }
+            return .openApp(usual.bundleIdentifier)
+        }
+        return switch route {
+        case .act(let call): .act(corrected(call))
+        case .askFirst(let call?): .askFirst(corrected(call))
+        default: route
         }
     }
 
@@ -176,7 +195,9 @@ public final class JevDecisionModel: DecisionModel {
         case .openApp(let app):
             let apps = await catalogue.apps()
             let isInFront = apps.contains {
-                $0.bundleIdentifier == after.frontApp && ($0.names + [$0.bundleIdentifier]).contains(app)
+                $0.bundleIdentifier == after.frontApp
+                    && (($0.names + [$0.bundleIdentifier]).contains(app)
+                        || AppKind(named: app).map($0.kinds.contains) == true)
             }
             return Judgement(isInFront || after.frontApp == app, confidence: 1)
         case .scroll:

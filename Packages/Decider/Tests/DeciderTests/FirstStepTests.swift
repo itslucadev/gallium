@@ -8,7 +8,7 @@ import Testing
 /// What is clear before the sentence is over.
 @Suite struct FirstStepTests {
     private let apps = [
-        InstalledApp(bundleIdentifier: "com.apple.Safari", name: "Safari"),
+        InstalledApp(bundleIdentifier: "com.apple.Safari", name: "Safari", kinds: [.browser]),
         InstalledApp(bundleIdentifier: "com.apple.Notes", name: "Notizen", otherNames: ["Notes"]),
         InstalledApp(bundleIdentifier: "com.microsoft.teams", name: "Teams"),
         InstalledApp(bundleIdentifier: "com.microsoft.teams.classic", name: "Teams Classic"),
@@ -24,6 +24,18 @@ import Testing
         #expect(step(text)?.call == safari)
         #expect(step(text)?.words == words)
         #expect(step(text)?.end == .certain)
+    }
+
+    @Test(arguments: [
+        "Öffne Browser", "Öffne den Browser und", "Öffne meinen Browser.", "Mach den Browser auf", "Open the browser",
+        "Starte den Standardbrowser",
+    ]) func theBrowserIsTheDefaultOne(text: String) {
+        #expect(step(text)?.call == safari)
+    }
+
+    @Test func aKindWithoutADefaultAppIsForTheMainModel() {
+        #expect(step("Öffne den Texteditor") == nil)
+        #expect(PhraseBook().call(for: "Schließ den Browser", on: nil, apps: apps) == nil)
     }
 
     @Test func theEndOfTheTextProvesNothing() {

@@ -26,6 +26,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var openedURLs: [URL] = []
         /// The first app if nil.
         var defaultBrowser: RunningApp?
+        var defaults: [AppKind: String] = [:]
         /// Where the addresses were opened.
         var browsers: [String] = []
         /// The browser opens a page without coming to the front.
@@ -202,6 +203,7 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         }
     }
     func installed() async -> [InstalledApp] { self[\.installed] }
+    func defaults() async -> [AppKind: String] { self[\.defaults] }
     func open(_ app: InstalledApp) async throws {
         self[\.onOpen](self)
         state.withLock { state in

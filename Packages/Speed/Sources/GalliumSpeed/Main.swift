@@ -248,7 +248,12 @@ struct World {
         let key = parts.decisionKey
         let decider = JevDecisionModel(
             key: { key },
-            apps: { PretendedMac.apps.map { DeciderLive.InstalledApp(bundleIdentifier: $0.value, name: $0.key) } },
+            apps: {
+                PretendedMac.apps.map { app in
+                    let kinds = PretendedMac.defaults.filter { $0.value == app.value }.keys
+                    return DeciderLive.InstalledApp(bundleIdentifier: app.value, name: app.key, kinds: Set(kinds))
+                }
+            },
             report: { _ in })
         let contact = SessionContact()
         let (voiceKey, choice, models) = (parts.voiceKey, parts.choice, parts.models)

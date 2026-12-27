@@ -376,7 +376,9 @@ extension Action {
         switch call {
         case .look, .ask, .plan, .openURL: return action
         case .openApp(let name), .quitApp(let name):
-            action.app = await apps.installed().named(name)
+            // Which browser to quit is not the default one, but the one that is open. The model sees which.
+            let defaults = if case .openApp = call { await apps.defaults() } else { [AppKind: String]() }
+            action.app = await apps.installed().named(name, defaults: defaults)
             // The gate still judges the name, so that a terminal is refused and not just "not found".
             return action
         case .press(let keys):

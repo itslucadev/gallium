@@ -60,6 +60,8 @@ struct Case: Sendable {
     static let all: [Case] = [
         german(.direct, "Öffne Safari.", .open("Safari")),
         english(.direct, "Open Safari.", .open("Safari")),
+        german(.direct, "Öffne Browser.", .open("Firefox")),
+        german(.direct, "Browser öffnen.", .open("Firefox")),
         german(.direct, "Öffne den Kalender.", .open("Kalender")),
         german(.direct, "Geh auf Wikipedia.", .website("www.wikipedia.org"), .website("de.wikipedia.org")),
         german(.direct, "Scroll nach unten.", .scroll),
@@ -70,6 +72,9 @@ struct Case: Sendable {
         german(
             .compound, "Öffne Safari und geh auf Wikipedia.", .open("Safari"),
             .website("www.wikipedia.org"), goal: "wikipedia.org"),
+        german(
+            .compound, "Öffne den Browser und geh auf Google.", .open("Firefox"), .website("www.google.com"),
+            goal: "google."),
         english(.compound, "Open Safari and search for the weather in Hamburg.", .open("Safari"), goal: "www."),
         german(
             .compound, "Öffne die Notizen und schreib eine Notiz mit dem Titel Einkauf.", .open("Notizen"),

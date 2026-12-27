@@ -48,7 +48,8 @@ struct PhraseBook: Sendable {
         if Self.scrollUp.contains(sentence) { return .scroll(.up, at: nil) }
         if let names = names(in: sentence, after: Self.open) {
             // Somebody who has an app of this name means the app.
-            return app(names, in: apps).map { .openApp($0.bundleIdentifier) } ?? website(names)
+            return (app(names, in: apps) ?? defaultApp(names, in: apps)).map { .openApp($0.bundleIdentifier) }
+                ?? website(names)
         }
         if let names = names(in: sentence, after: Self.visit), let site = website(names) { return site }
         if let names = names(in: sentence, after: Self.quit) {
@@ -98,6 +99,12 @@ struct PhraseBook: Sendable {
     private func app(_ names: Set<String>, in apps: [InstalledApp]) -> InstalledApp? {
         let matches = apps.filter { app in app.names.contains { names.contains($0.lowercased()) } }
         return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// "The browser" is the one the user has chosen in macOS. Only for opening: what to close is the one they look at.
+    private func defaultApp(_ names: Set<String>, in apps: [InstalledApp]) -> InstalledApp? {
+        guard let kind = names.lazy.compactMap(AppKind.init(named:)).first else { return nil }
+        return apps.first { $0.kinds.contains(kind) }
     }
 
     /// Lower case, without the punctuation around it, "please" and what people say before they get to the point.

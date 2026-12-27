@@ -173,6 +173,21 @@ private func route(
         #expect(!text.contains("password"))
     }
 
+    /// The model takes any browser. A name in the request counts more.
+    @Test func aKindOfAppIsTheDefaultOneAndNotAGuess() async throws {
+        let apps = testApps + [InstalledApp(bundleIdentifier: "org.example.web", name: "Web", kinds: [.browser])]
+        for (text, app) in [
+            ("I need the browser", "org.example.web"), ("I need the browser Safari", "com.apple.Safari"),
+            ("I need to surf", "com.apple.Safari"),
+        ] {
+            let answers = Answers()
+            let model = JevDecisionModel(
+                key: { "test-key" }, apps: { apps }, report: { _ in }, transport: StubTransport(answers),
+                rules: patientRules)
+            #expect(try await model.decide(DecisionRequest(text, origin: .hotkey)).route == .act(.openApp(app)))
+        }
+    }
+
     @Test func asksOnlyWhatHasOptions() async throws {
         let (_, body) = try await sent("open Safari", screen: nil)
         #expect(body["questions"]?["target"] == nil)

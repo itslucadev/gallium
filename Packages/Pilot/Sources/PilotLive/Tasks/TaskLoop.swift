@@ -6,6 +6,7 @@ import Pilot
 /// One task on one model route.
 struct TaskLoop: Sendable {
     let turn: Turn
+    let instructions: String
     let run: Run
     let tools: RunToolbox
     let speech: Speech
@@ -163,8 +164,7 @@ struct TaskLoop: Sendable {
 
     private func request(_ messages: [Message]) -> Turn {
         Turn(
-            conversation: turn.conversation, instructions: PilotPrompt.instructions(turn.instructions),
-            messages: messages, model: turn.model)
+            conversation: turn.conversation, instructions: instructions, messages: messages, model: turn.model)
     }
 
     /// Sending the first screen along saves the model one step.

@@ -14,6 +14,7 @@ public final class LiveTaskPilot: TaskPilot {
     }
 
     private let core: GatedToolbox
+    private let apps: any AppControlling
     private let watch: InputWatch
     private let pointer: any PointerShowing
     private let shown = DirectToolbox.Shown()
@@ -49,6 +50,7 @@ public final class LiveTaskPilot: TaskPilot {
         core = GatedToolbox(
             reader: reader, executor: executor, apps: apps, contact: contact, judge: judge, orderJudge: orderJudge,
             mode: mode, ownApp: ownApp, limits: limits)
+        self.apps = apps
         watch = InputWatch(source: userInput, ownMark: ownMark)
         self.pointer = pointer
         self.grace = grace
@@ -63,7 +65,8 @@ public final class LiveTaskPilot: TaskPilot {
     public func prepare(conversation: UUID, instructions: String, on route: ModelRoute, model: String?) async {
         guard case .agent(let agent) = route else { return }
         await agent.prepare(
-            conversation: conversation, instructions: PilotPrompt.instructions(instructions), model: model)
+            conversation: conversation,
+            instructions: PilotPrompt.instructions(instructions, defaults: await apps.defaults()), model: model)
     }
 
     public func resume() { watch.resume() }
@@ -94,7 +97,10 @@ public final class LiveTaskPilot: TaskPilot {
             Task { await tools.work() }
             let speech = Speech()
             let task = Task {
-                let work = TaskLoop(turn: turn, run: run, tools: tools, speech: speech) { continuation.yield($0) }
+                let instructions = PilotPrompt.instructions(turn.instructions, defaults: await apps.defaults())
+                let work = TaskLoop(
+                    turn: turn, instructions: instructions, run: run, tools: tools, speech: speech
+                ) { continuation.yield($0) }
                 let earlier = interrupted.withLock { $0.removeValue(forKey: turn.conversation) }
                 switch route {
                 case .api(let model):

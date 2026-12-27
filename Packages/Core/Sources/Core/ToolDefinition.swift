@@ -11,7 +11,9 @@ public struct ToolDefinition: Sendable, Equatable {
     /// All Gallium tools.
     public static let all: [ToolDefinition] = [
         .init("look", "See the screen: a screenshot and the controls of the front app with their ids.", [:]),
-        .init("open_app", "Open an app or bring it to the front.", ["app": text("Name or bundle identifier")], ["app"]),
+        .init(
+            "open_app", "Open an app or bring it to the front.",
+            ["app": text("Name or bundle identifier, or \"browser\" and the like for the default one")], ["app"]),
         .init(
             "quit_app", "Quit an app. It asks by itself about unsaved changes.",
             ["app": text("Name or bundle identifier")], ["app"]),

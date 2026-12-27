@@ -31,7 +31,12 @@ enum PilotPrompt {
         """
 
     /// The same for getting ready and for the request itself, or the agent would have to start again.
-    static func instructions(_ general: String) -> String { general + "\n\n" + rules }
+    /// - Parameter defaults: The bundle identifiers of the user's default apps.
+    static func instructions(_ general: String, defaults: [AppKind: String]) -> String {
+        let known = AppKind.allCases.compactMap { kind in defaults[kind].map { "\(kind.rawValue): \($0)" } }
+        let apps = known.isEmpty ? "" : "\n- The user's default apps are \(known.joined(separator: ", "))."
+        return general + "\n\n" + rules + apps
+    }
 
     static let stuck = """
         You are not getting any further, so the tools are off now. Tell the user in one or two sentences, in their \

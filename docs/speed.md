@@ -4,7 +4,7 @@ How long Gallium takes, counted from the end of the last spoken word. Measured o
 
 ## Method
 
-`Packages/Speed` says 26 German and English sentences to the whole of Gallium, at the pace of a person. Real: speech models, voice ID, decision model, main model (Claude Code with Haiku 5.5), voice service, safety gate and all waiting times. Pretended: the microphone is fed from memory with system voices, the Mac exists only in memory, and nothing is audible. So nothing moves on the Mac, and it can run beside other work.
+`Packages/Speed` says 29 German and English sentences to the whole of Gallium, at the pace of a person. Real: speech models, voice ID, decision model, main model (Claude Code with Haiku 5.5), voice service, safety gate and all waiting times. Pretended: the microphone is fed from memory with system voices, the Mac exists only in memory, and nothing is audible. So nothing moves on the Mac, and it can run beside other work.
 
 ```sh
 swift build --package-path Packages/Speed --product gallium-speed

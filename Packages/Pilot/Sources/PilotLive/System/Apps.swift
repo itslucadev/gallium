@@ -1,4 +1,5 @@
 import AppKit
+import Core
 import Synchronization
 
 /// What an app says about itself in its bundle. Known identifiers cover the usual apps, this covers the others.
@@ -79,6 +80,8 @@ protocol AppControlling: Sendable {
     func frontmost() async -> RunningApp?
     func app(for process: pid_t) async -> RunningApp?
     func installed() async -> [InstalledApp]
+    /// The bundle identifiers of the apps the user has chosen for the usual things.
+    func defaults() async -> [AppKind: String]
     func open(_ app: InstalledApp) async throws
     /// Opens a page in a new tab and tells which app shows it.
     /// - Parameter browser: Nil for the default browser.
@@ -93,18 +96,26 @@ protocol AppControlling: Sendable {
 
 extension [InstalledApp] {
     /// The one app that is meant. Nil if there is none or more than one; Gallium does not guess.
-    func named(_ query: String) -> InstalledApp? {
+    /// - Parameter defaults: What "the browser" means, if no app is called that.
+    func named(_ query: String, defaults: [AppKind: String] = [:]) -> InstalledApp? {
         let wanted = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         // A path or address could point at anything, also at something just downloaded.
         guard !wanted.isEmpty, !wanted.contains("/"), !wanted.contains(":") else { return nil }
         if let exact = first(where: { $0.bundleIdentifier.lowercased() == wanted }) { return exact }
         let plain = FoldedText.fold(wanted.hasSuffix(".app") ? String(wanted.dropLast(4)) : wanted)
-        for test in [{ $0 == plain }, { $0.hasPrefix(plain) }] as [(String) -> Bool] {
+        for (isExact, test) in [(true, { $0 == plain }), (false, { $0.hasPrefix(plain) })] as [(Bool, (String) -> Bool)]
+        {
+            // "Browser" is not the beginning of an app's name, as long as there is a default one.
+            if !isExact, let app = AppKind(named: wanted).flatMap({ defaults[$0] }).flatMap(identified) { return app }
             let hits = filter { $0.names.contains { test(FoldedText.fold($0)) } }
             if Set(hits.map(\.bundleIdentifier)).count == 1 { return hits.first }
             if !hits.isEmpty { return nil }
         }
         return nil
+    }
+
+    private func identified(_ identifier: String) -> InstalledApp? {
+        first { $0.bundleIdentifier.lowercased() == identifier.lowercased() }
     }
 }
 
@@ -159,6 +170,8 @@ struct LiveApps: AppControlling {
             }
         }
     }
+
+    func defaults() async -> [AppKind: String] { AppKind.defaults() }
 
     @MainActor func open(_ app: InstalledApp) async throws {
         _ = try await NSWorkspace.shared.openApplication(at: app.url, configuration: NSWorkspace.OpenConfiguration())

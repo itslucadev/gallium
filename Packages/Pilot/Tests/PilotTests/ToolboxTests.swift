@@ -185,6 +185,32 @@ private func field(_ title: String, secret: Bool = false) -> AXNode {
         #expect(user.askedQuestions.isEmpty)
     }
 
+    @Test func theBrowserIsTheOneChosenInMacOS() async {
+        let mac = FakeMac()
+        mac.change {
+            $0.installed = [
+                InstalledApp("BrowserStack", "com.other.stack"), InstalledApp("Search", "com.example.search"),
+                InstalledApp("Mail", "com.apple.mail"), InstalledApp("Prompt", "org.prompt", runsCommands: true),
+            ]
+            $0.defaults = [.browser: "com.example.search", .mail: "com.example.gone", .textEditor: "org.prompt"]
+        }
+        let tools = LiveTaskPilot(mac).tools
+        #expect(await tools.run(.openApp("Browser")).outcome == .done)
+        #expect(await mac.frontmost()?.bundleIdentifier == "com.example.search")
+        // An app that is really called that comes first.
+        #expect(await tools.run(.openApp("mail")).outcome == .done)
+        #expect(await mac.frontmost()?.bundleIdentifier == "com.apple.mail")
+        // The gate judges the app and not what it is called.
+        #expect(await tools.run(.openApp("text editor")).outcome == .refused)
+        #expect(await tools.run(.quitApp("music player")).outcome == .failed)
+    }
+
+    @Test func theModelKnowsTheDefaultApps() {
+        let text = PilotPrompt.instructions("General", defaults: [.mail: "b.mail", .browser: "a.web"])
+        #expect(text.hasSuffix("The user's default apps are browser: a.web, mail: b.mail."))
+        #expect(PilotPrompt.instructions("General", defaults: [:]).hasSuffix(PilotPrompt.rules))
+    }
+
     @Test func scrollsDownInTheWindow() async {
         let mac = FakeMac()
         #expect(await LiveTaskPilot(mac).tools.act { _ in .scroll(.down, at: nil) }.outcome == .done)

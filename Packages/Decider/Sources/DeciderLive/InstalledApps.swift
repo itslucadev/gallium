@@ -1,3 +1,4 @@
+import Core
 import Foundation
 
 /// An app the user can ask for.
@@ -7,11 +8,14 @@ public struct InstalledApp: Sendable, Equatable {
     public let name: String
     /// Other names people use for it, for example in the other language.
     public let otherNames: [String]
+    /// What it is the default app for.
+    public let kinds: Set<AppKind>
 
-    public init(bundleIdentifier: String, name: String, otherNames: [String] = []) {
+    public init(bundleIdentifier: String, name: String, otherNames: [String] = [], kinds: Set<AppKind> = []) {
         self.bundleIdentifier = bundleIdentifier
         self.name = name
         self.otherNames = otherNames
+        self.kinds = kinds
     }
 
     var names: [String] { [name] + otherNames }
@@ -25,6 +29,7 @@ extension InstalledApp {
             .homeDirectory.appending(path: "Applications"),
         ]
         let extra = ["/System/Library/CoreServices/Finder.app", "/System/Cryptexes/App/System/Applications/Safari.app"]
+        let defaults = AppKind.defaults()
         var seen: Set<String> = []
         return (extra.map { URL(filePath: $0) } + folders.flatMap(bundles)).compactMap { url in
             guard let identifier = Bundle(url: url)?.bundleIdentifier, seen.insert(identifier).inserted else {
@@ -34,7 +39,9 @@ extension InstalledApp {
             let shown = FileManager.default.displayName(atPath: url.path)
             let name = shown.hasSuffix(".app") ? String(shown.dropLast(4)) : shown
             let others = [fileName] + (germanNames[identifier] ?? [])
-            return InstalledApp(bundleIdentifier: identifier, name: name, otherNames: others.filter { $0 != name })
+            return InstalledApp(
+                bundleIdentifier: identifier, name: name, otherNames: others.filter { $0 != name },
+                kinds: Set(defaults.filter { $0.value == identifier }.keys))
         }
     }
 
