@@ -81,17 +81,31 @@ import Testing
         await model.stop()
     }
 
-    @Test func leavesAtOnceWhenMemoryIsShortAndStaysAway() async throws {
+    @Test func leavesAtOnceWhenMemoryIsCriticalAndStaysAway() async throws {
         let starts = Mutex(0)
         let model = try model(try await StubServer(), rules()) { starts.withLock { $0 += 1 } }
         await model.setOn(true)
         await model.read(list)
         #expect(await model.isLoaded)
-        await model.memoryIsShort()
+        await model.memoryIs(.critical)
         #expect(await !model.isLoaded)
         await model.read(list)
         #expect(await !model.isLoaded)
         #expect(starts.withLock { $0 } == 1)
+    }
+
+    @Test func doesNotStayUnusedWhileMemoryIsShort() async throws {
+        let model = try model(try await StubServer(), rules { $0.quietWhenShort = .milliseconds(20) })
+        await model.setOn(true)
+        await model.read(list)
+        await model.memoryIs(.normal)
+        #expect(await model.isLoaded)
+        await model.memoryIs(.short)
+        try await eventually { await !model.isLoaded }
+        // It is no reason to do without it.
+        await model.read(list)
+        #expect(await model.answer("click reply", on: list) != nil)
+        await model.stop()
     }
 
     @Test func aFailingProgramIsNotStartedAgainAndAgain() async throws {

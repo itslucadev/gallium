@@ -85,12 +85,17 @@ struct DecisionRules: Sendable {
     }
 
     /// Whether the model is sure that the request means something else than this call.
-    func contradicts(_ call: ToolCall, _ answers: RequestAnswers) -> Bool {
+    func contradicts(_ call: ToolCall, _ answers: RequestAnswers, options: RequestOptions) -> Bool {
         guard answers.action.probability >= actionFrom else { return false }
+        // It does not get to know the names of fields, so it cannot tell one from another.
+        func isOther(than id: String) -> Bool {
+            guard let target = sure(answers.target), target != id else { return false }
+            return options.controls[target]?.isField != true || options.controls[id]?.isField == false
+        }
         switch (RequestAction(rawValue: answers.action.option), call) {
         case (.openApp, _): return sure(answers.app) != nil
         case (.click, .click(.element(let id), _)), (.click, .type(_, into: .element(let id)?)):
-            return sure(answers.target).map { $0 != id } ?? false
+            return isOther(than: id)
         case (.click, _): return sure(answers.target) != nil
         case (.scrollDown, .scroll(.down, _)), (.scrollUp, .scroll(.up, _)): return false
         case (.scrollDown, _), (.scrollUp, _): return true

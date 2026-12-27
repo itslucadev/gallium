@@ -4,7 +4,7 @@
 - Date: 2026-12-23
 - Ticket: GAL-5 (prototype P3), used by GAL-13
 - Refines `docs/DECISIONS.md`, "Models and cost", item 1, and changes the "where is the target (box)" idea in `docs/plans/v0.1.md`, S5
-- Changed by: ADR 0008. A missing risk judgement is a reason to ask only for an unconfirmed voice or a risky request.
+- Changed by: ADR 0008. A missing risk judgement is a reason to ask only for an unconfirmed voice or a risky request. ADR 0011: a local model may name the step, if this one agrees.
 
 ## Decision
 

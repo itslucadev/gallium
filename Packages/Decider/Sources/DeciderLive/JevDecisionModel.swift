@@ -88,6 +88,10 @@ public final class JevDecisionModel: DecisionModel {
             if phrase?.isOpening == true { answers.otherAssistant = 0 }
             var route = withDefaultApp(
                 rules.route(answers, origin: request.origin, options: options), for: request.text, apps: apps)
+            // It knows only the plain click.
+            if case .click(_, .single) = route.call, StepReader.wantsOtherClick(request.text) {
+                if case .act = route { route = .mainModel } else { route = .askFirst(nil) }
+            }
             var source = Decision.Source.model
             // The model judged addressee, task and risk but is unsure about the step. A fixed phrase leaves no doubt.
             if let phrase, phrase != route.call {
@@ -101,7 +105,7 @@ public final class JevDecisionModel: DecisionModel {
                 }
             }
             if route == .mainModel, phrase == nil, let step = await inTime(proposal),
-                !rules.contradicts(step, answers)
+                !rules.contradicts(step, answers, options: options)
             {
                 (route, source) = (.act(step), .localModel)
             }
@@ -121,7 +125,7 @@ public final class JevDecisionModel: DecisionModel {
         let reader = StepReader(screen)
         guard !reader.list.isEmpty else { return nil }
         let start = clock.now
-        let answer = await local.answer(StepReader.question(for: request.text), on: reader.list)
+        let answer = await local.answer(reader.question(for: request.text), on: reader.list)
         timed(.local, .decide, since: start, answer == nil ? .failed : .answered, attempts: 1)
         guard let answer, let step = reader.step(answer, for: request.text, apps: await catalogue.apps()) else {
             return nil

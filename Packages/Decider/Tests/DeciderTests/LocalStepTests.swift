@@ -8,7 +8,7 @@ import Testing
 
 private let window = ScreenView(
     frontApp: "com.apple.mail",
-    elements: [element("e1", "Reply"), element("e2", "Search: private words", role: "AXTextField")], cursor: "e2")
+    elements: [element("e1", "Reply"), element("e2", "Subject: private words", role: "AXTextField")], cursor: "e2")
 private let clickField = ToolCall.click(.element("e2"), .single)
 
 /// The decision model needs the main model for these.
@@ -16,12 +16,12 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
 
 @Suite struct LocalStepTests {
     private let local = FakeLocalModel([
-        "click the search field": StepAnswer("click 002", probability: 0.95),
+        "click the Subject field": StepAnswer("click 002", probability: 0.95),
         "type hello": StepAnswer("type hello", probability: 0.95),
     ])
 
     private func decide(
-        _ answers: Answers, _ text: String = "click the search field", origin: RequestOrigin = .speech
+        _ answers: Answers, _ text: String = "click the subject line", origin: RequestOrigin = .speech
     ) async throws -> Decision {
         try await makeModel(StubTransport(answers), local: local)
             .decide(DecisionRequest(text, origin: origin, screen: window))
@@ -47,11 +47,39 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
         #expect(try await decide(app).route == .mainModel)
     }
 
+    /// It does not know their names.
+    @Test func anotherFieldIsNoContradiction() async throws {
+        let screen = ScreenView(elements: window.elements + [element("e3", "Search", role: "AXTextField")])
+        let answers = several.with([:], ["action": ("click", 0.95), "target": ("e3", 0.95)]).with(["simple": 0.1])
+        let decision = try await makeModel(StubTransport(answers), local: local)
+            .decide(DecisionRequest("click the subject line", origin: .speech, screen: screen))
+        #expect(decision.route == .act(clickField))
+    }
+
+    /// The decision model knows only the plain click and takes it for the others as well.
+    @Test func anotherKindOfClickIsNotReplacedByAPlainOne() async throws {
+        let plain = Answers.clicking("e1")
+        for text in ["Doppelklick auf Reply", "right click reply"] {
+            #expect(try await decide(plain, text).route == .mainModel)
+            #expect(try await decide(plain.with(["risky": 0.9]), text).route == .askFirst(nil))
+        }
+        #expect(try await decide(plain, "click the right reply").route == .act(.click(.element("e1"), .single)))
+    }
+
+    @Test func aGermanStepNeedsMoreAgreement() async throws {
+        let local = FakeLocalModel(["click the Subject field": StepAnswer("click 002", probability: 0.95)])
+        for (text, isDone) in [("click the subject line", true), ("klick auf die Subject Zeile", false)] {
+            let model = makeModel(StubTransport(several.with(["exactly": 0.85])), local: local)
+            let decision = try await model.decide(DecisionRequest(text, origin: .speech, screen: window))
+            #expect((decision.route == .act(clickField)) == isDone, "\(text)")
+        }
+    }
+
     @Test(arguments: RequestOrigin.allCases)
     func doesNothingWithoutTheDecisionModel(origin: RequestOrigin) async throws {
         let model = makeModel(StubTransport { _ in (Data(), 500) }, local: local)
         let decision = try await model.decide(
-            DecisionRequest("click the search field", origin: origin, screen: window))
+            DecisionRequest("click the subject line", origin: origin, screen: window))
         #expect(decision.route == (origin == .speech ? .ignore : .mainModel))
     }
 
@@ -62,7 +90,7 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
         }
         // The judgement comes first or second, but one of the two is missing either way.
         let decision = try await makeModel(transport, local: local)
-            .decide(DecisionRequest("click the search field", origin: .hotkey, screen: window))
+            .decide(DecisionRequest("click the subject line", origin: .hotkey, screen: window))
         #expect(decision.route == .mainModel)
     }
 
@@ -76,7 +104,7 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
         }
         let slow = SlowStepModel()
         let decision = try await makeModel(transport, rules: rules, local: slow)
-            .decide(DecisionRequest("click the search field", origin: .speech, screen: window))
+            .decide(DecisionRequest("click the subject line", origin: .speech, screen: window))
         #expect(decision.route == .mainModel)
         #expect(decision.source == .model)
     }
@@ -84,7 +112,7 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
     @Test func theSecondQuestionDoesNotTellWhatIsInTheField() async throws {
         let transport = StubTransport(several)
         _ = try await makeModel(transport, local: local)
-            .decide(DecisionRequest("click the search field", origin: .speech, screen: window))
+            .decide(DecisionRequest("click the subject line", origin: .speech, screen: window))
         #expect(transport.requests.count == 2)
         for request in transport.requests {
             #expect(!String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("private words"))
@@ -93,7 +121,7 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
 
     @Test func readsTheScreenInAdvance() async {
         await makeModel(StubTransport(several), local: local).prepare(for: window)
-        #expect(local.lists == [["button Reply", "field Search"]])
+        #expect(local.lists == [["button Reply", "field Subject"]])
     }
 
     @Test func seesForItselfWhetherAFieldWasUsed() async throws {
@@ -103,13 +131,13 @@ private let several = Answers().with(["simple": 0.1], ["action": ("other", 0.9)]
             ScreenView(elements: [element("e2", label, role: "AXTextField")], cursor: cursor)
         }
         let typing = ToolCall.type("hello", into: .element("e2"))
-        #expect(try await model.didWork(clickField, before: window, after: after("Search", cursor: "e2")).answer)
-        #expect(try await model.didWork(typing, before: window, after: after("Search: hello", cursor: nil)).answer)
+        #expect(try await model.didWork(clickField, before: window, after: after("Subject", cursor: "e2")).answer)
+        #expect(try await model.didWork(typing, before: window, after: after("Subject: hello", cursor: nil)).answer)
         await #expect(throws: Problem.self) {
-            try await model.didWork(clickField, before: window, after: after("Search", cursor: nil))
+            try await model.didWork(clickField, before: window, after: after("Subject", cursor: nil))
         }
         await #expect(throws: Problem.self) {
-            try await model.didWork(typing, before: window, after: after("Search", cursor: "e2"))
+            try await model.didWork(typing, before: window, after: after("Subject", cursor: "e2"))
         }
     }
 }

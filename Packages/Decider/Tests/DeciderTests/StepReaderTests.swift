@@ -62,10 +62,10 @@ private func click(_ id: String, _ kind: ClickKind = .single) -> ToolCall { .cli
         #expect(call(request, answer) == nil)
     }
 
-    @Test func anUnsureAnswerDoesNotCountAndLessSoInGerman() {
+    @Test func anUnsureAnswerDoesNotCount() {
         #expect(call("click save", "click 002", 0.6) != nil)
         #expect(call("click save", "click 002", 0.4) == nil)
-        #expect(call("klick auf Entwürfe", "click 004", 0.6) == nil)
+        #expect(call("klick auf Entwürfe", "click 004", 0.4) == nil)
     }
 
     @Test(arguments: [
@@ -74,6 +74,9 @@ private func click(_ id: String, _ kind: ClickKind = .single) -> ToolCall { .cli
         ("gib Rechnung März in das Suchfeld ein", "set 008 Rechnung März", "Rechnung März", "f8"),
         ("Type see you tomorrow.", "type see you tomorrow.", "see you tomorrow", "f10"),
         ("gib Hallo ein", "type Hallo", "Hallo", "f10"),
+        ("Tippe-Rechnung vom Januar.", "type Rechnung vom Januar", "Rechnung vom Januar", "f10"),
+        // The model left out the field.
+        ("type hello into the subject", "type hello", "hello", "f9"),
         ("type rock in the subject", "set 009 rock", "rock", "f9"),
     ])
     func typesWordForWordWhatWasSaid(request: String, answer: String, text: String, field: String) {
@@ -85,10 +88,14 @@ private func click(_ id: String, _ kind: ClickKind = .single) -> ToolCall { .cli
         ("type hello", "type Hello, how are you"), ("type hello world", "type hello"),
         ("type hello world", "type world"),
         ("type hello into the subject", "type hello into the subject"),
-        ("type hello into the subject", "set 009 hello into"), ("type hello into the subject", "type hello"),
+        ("gib zwei bei Subject ein", "type zwei bei Subject"), ("type two for the subject", "type two for the subject"),
+        ("type hello into the subject", "set 009 hello into"),
         // Another field, a button, the wrong focus.
         ("type hello into the subject", "set 008 hello"), ("type hello into send", "set 001 hello"),
         ("type hello", "set 009 hello"),
+        // A description of the text.
+        ("type the date of tomorrow", "type the date of tomorrow"), ("tippe eine Antwort", "type eine Antwort"),
+        ("tippe etwas Nettes", "type etwas Nettes"),
         // More than one step, or none.
         ("type hello and press return", "type hello and press return"), ("type hello then send", "type hello"),
         ("type hello, no wait", "type hello"), ("write Robin that I am late", "type I am late"),
@@ -138,13 +145,36 @@ private func click(_ id: String, _ kind: ClickKind = .single) -> ToolCall { .cli
     }
 
     @Test(arguments: [
-        ("Klick bitte mal auf das Suchfeld.", "click Suchfeld"),
-        ("tippe Hallo ins Suchfeld", "type Hallo into Suchfeld"),
-        ("Gib Hallo Welt ein", "type Hallo Welt"), ("mach das rückgängig", "undo"),
-        ("Doppelklick auf Robin", "double click Robin"), ("click on Reply", "click on Reply"),
-        ("tippe auf Senden", "click Senden"),
+        ("Klick bitte mal auf das Suchfeld.", "click the Suchen field"),
+        ("tippe Hallo ins Suchfeld", "type Hallo into the Suchen field"), ("Gib Hallo Welt ein", "type Hallo Welt"),
+        ("mach das rückgängig", "undo that"), ("Doppelklick auf Robin", "double click Robin: Minutes from Tuesday"),
+        ("geh zu den Entwürfen", "click Entwürfe"), ("click on the subject line, please", "click the Subject field"),
+        ("klick auf das Ding", "click Ding"), ("tippe auf Senden", "click Send"),
+        ("type hello in the morning", "type hello in the morning"), ("open Safari", "open Safari"),
+        ("Tippe-Rechnung", "type Rechnung"),
     ])
     func asksInEnglish(request: String, question: String) {
-        #expect(StepReader.question(for: request) == question)
+        #expect(reader.question(for: request) == question)
+    }
+
+    @Test func aCommandCanBeTheNameOfAButton() {
+        #expect(call("save this", "click 002") == click("b2"))
+        #expect(call("save the world", "click 002") == nil)
+        #expect(call("robin", "click 011") == nil)
+    }
+
+    @Test func aFieldCanBeCalledTo() {
+        let draft = StepReader(
+            ScreenView(elements: [
+                element("t", "To", role: "AXTextField"), element("a", "An", role: "AXTextField"),
+                element("m", "Message", role: "AXTextArea"),
+            ]))
+        func call(_ request: String, _ answer: String) -> ToolCall? {
+            draft.step(StepAnswer(answer, probability: 1), for: request, apps: [])?.call
+        }
+        #expect(call("tap the to field please", "click 001") == .click(.element("t"), .single))
+        #expect(call("klick auf das Feld An", "click 002") == .click(.element("a"), .single))
+        #expect(call("go to the field", "click 001") == nil)
+        #expect(call("go to the text field", "click 003") == nil)
     }
 }

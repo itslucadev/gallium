@@ -24,3 +24,14 @@ Chosen in ADR 0002. A model gets a row here, with the source of its license, bef
 | Parakeet TDT 0.6B v3 (NVIDIA), Core ML version | CC-BY-4.0, attribution needed | yes, ADR 0002 | Hearing |
 | WeSpeaker ResNet34-LM, Core ML version | CC-BY-4.0, attribution to WeSpeaker, pyannote and Fluid Inference needed | yes, ADR 0002 | Hearing |
 | LocalVQE 1.3 | Apache-2.0 | yes, ADR 0002 | Hearing |
+| [Swooplet-Omni-2B](https://huggingface.co/kareemgameel/Swooplet-Omni-2B), made from LFM3-Omni-2B (Liquid AI) | LFM Open License 1.0: not open source, free below 10 million US dollars of yearly revenue. Never bundled, downloaded only if switched on | yes, `LICENSE` and `NOTICE` of the pinned revision, ADR 0011 | LocalModel |
+
+## Programs
+
+Downloaded only if switched on, and run as a process of their own.
+
+| Program | Version | License | Used by |
+| --- | --- | --- | --- |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | b13368 | MIT | LocalModel |
+
+Their texts are in `Packages/LocalModel/Sources/LocalModelLive/Resources` and shown in the same window.

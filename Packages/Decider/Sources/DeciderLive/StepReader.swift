@@ -53,8 +53,7 @@ struct StepReader: Sendable {
     func step(_ answer: StepAnswer, for request: String, apps: [InstalledApp]) -> Step? {
         let words = Self.words(request)
         let isGerman = !Words.german.isDisjoint(with: words)
-        // The model was trained in English and is wrong more often in German.
-        guard answer.probability >= (isGerman ? 0.7 : 0.5), !request.contains(where: \.isNewline),
+        guard answer.probability >= 0.5, !request.contains(where: \.isNewline),
             Words.refusing.isDisjoint(with: words)
         else { return nil }
         let lines = answer.text.split(separator: "\n")
@@ -85,6 +84,15 @@ struct StepReader: Sendable {
 
     // MARK: Clicking
 
+    /// Whether the request is about a double click or a right click.
+    static func wantsOtherClick(_ request: String) -> Bool {
+        let words = words(request)
+        if !["doppelklick", "doppelklicke", "rechtsklick", "rechtsklicke"].allSatisfy({ !words.contains($0) }) {
+            return true
+        }
+        return zip(words, words.dropFirst()).contains { ["double", "right"].contains($0) && $1.hasPrefix("click") }
+    }
+
     private func click(
         _ number: String, _ kind: ClickKind, _ words: [String], _ apps: [InstalledApp]
     ) -> (ToolCall, String)? {
@@ -94,9 +102,13 @@ struct StepReader: Sendable {
         )
         let asked: ClickKind? = isDouble && isRight ? nil : isDouble ? .double : isRight ? .right : .single
         let verbs = kind == .single ? Words.click : Words.click.union(Words.double).union(Words.right)
-        guard asked == kind, !verbs.isDisjoint(with: words) else { return nil }
-        let named = words.filter { !verbs.contains($0) }
-        guard let target = target(named), target.id == proposed.id else { return nil }
+        guard asked == kind else { return nil }
+        // "Snooze this" says no more than the name of the button.
+        let isNameOnly = kind == .single && verbs.isDisjoint(with: words)
+        guard isNameOnly || !verbs.isDisjoint(with: words),
+            let target = target(words.filter { !verbs.contains($0) }, isNameOnly: isNameOnly),
+            target.id == proposed.id
+        else { return nil }
         // "Open Calendar" with a button of this name: nobody knows which one is meant.
         if !Words.opening.isDisjoint(with: words),
             apps.contains(where: { app in app.names.contains { Self.words($0) == target.words } })
@@ -108,7 +120,7 @@ struct StepReader: Sendable {
     }
 
     /// The one control that these words name completely.
-    private func target(_ words: [String]) -> Control? {
+    private func target(_ words: [String], isNameOnly: Bool = false) -> Control? {
         var wantsField = false
         var wantsButton = false
         var named: [String] = []
@@ -128,7 +140,7 @@ struct StepReader: Sendable {
         guard !(wantsField && wantsButton) else { return nil }
         let candidates = controls.filter { wantsField ? $0.isField : wantsButton ? !$0.isField : true }
         // A name may consist of words that otherwise say nothing, as in "To", "Next page" or "Text field".
-        let exact = candidates.filter { !$0.words.isEmpty && $0.words == words }
+        let exact = candidates.filter { !$0.words.isEmpty && $0.words == words || wantsField && isField($0, words) }
         if !exact.isEmpty { return exact.count == 1 ? exact[0] : nil }
         named.removeAll { Words.fillers.contains($0) }
         guard !named.isEmpty else {
@@ -141,10 +153,21 @@ struct StepReader: Sendable {
             return name.count == named.count && zip(name, named).allSatisfy { Self.isSame($0, $1) }
         }
         if !same.isEmpty { return same.count == 1 ? same[0] : nil }
+        guard !isNameOnly else { return nil }
         let fitting = candidates.filter { control in
             named.allSatisfy { word in control.words.contains { Self.isSame($0, word) } }
         }
         return fitting.count == 1 ? fitting[0] : nil
+    }
+
+    /// "The to field", "das Feld An": the name is right beside the word, since "go to the field" means another one.
+    private func isField(_ control: Control, _ words: [String]) -> Bool {
+        guard let name = control.words.first, control.words.count == 1, Words.fillers.contains(name),
+            let place = words.firstIndex(where: Words.field.contains)
+        else { return false }
+        let rest = words.enumerated().filter { abs($0.offset - place) != 1 || $0.element != name }.map(\.element)
+        return rest.count == words.count - 1
+            && rest.allSatisfy { Words.field.contains($0) || Words.fillers.contains($0) }
     }
 
     /// The same word, or the same with a German ending: "Entwürfen" for "Entwürfe", "such" for "suchen".
@@ -176,13 +199,15 @@ struct StepReader: Sendable {
 
         let inside = Self.words(typed)
         guard let first = inside.first, !Words.into.contains(first), !Words.onto.contains(first),
+            // "Type the date of tomorrow" describes the text.
+            !Words.describing.contains(first),
             // "Type hello and press return" is more than one step.
             Words.connecting.isDisjoint(with: inside), Words.commands.isDisjoint(with: inside)
         else { return nil }
-        // "Type hello into the subject": the model did not understand that the end is no text.
-        for index in inside.indices where Words.into.contains(inside[index]) {
-            let rest = Array(inside[(index + 1)...])
-            guard rest.isEmpty || target(rest) == nil && Words.field.isDisjoint(with: rest) else { return nil }
+        // "Type two for quantity": the name of a field at the end is hardly meant as text.
+        for start in inside.indices.dropFirst() {
+            let end = Array(inside[start...])
+            guard target(end)?.isField != true, Words.field.isDisjoint(with: end) else { return nil }
         }
 
         let before = Self.words(String(request[..<place.lowerBound])).filter { !Words.fillers.contains($0) }
@@ -197,7 +222,8 @@ struct StepReader: Sendable {
         } else {
             guard Words.into.contains(end.removeFirst()) else { return nil }
             target = self.target(end)
-            guard target?.id == proposed?.id else { return nil }
+            // The model may leave out the field, but it must not name another one.
+            guard proposed == nil || proposed?.id == target?.id else { return nil }
         }
         guard let target, target.isField else { return nil }
         return (
@@ -273,30 +299,44 @@ struct StepReader: Sendable {
 }
 
 extension StepReader {
-    /// The model knows English commands only. The names of the controls stay as they are.
-    static func question(for request: String) -> String {
+    /// The request in the words that the model knows: English commands and the names as they are in the list.
+    func question(for request: String) -> String {
         var text = request.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        text = text.replacing(/(?i)\b(bitte|mal|eben|kurz)\b ?/, with: "").trimmingCharacters(in: .whitespaces)
-        let article = #/(?i)^(das|den|die|der|dem) /#
-        func name(_ part: Substring) -> String { String(part).replacing(article, with: "") }
-        if let match = text.wholeMatch(of: /(?i)(?:mach )?(?:einen? )?doppelklicke? (?:auf|in|ins) (.+)/) {
+        text = text.replacing(/(?i)\b(please|bitte|mal|eben|kurz)\b ?/, with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            // As recognition sometimes writes "Tippe Rechnung".
+            .replacing(/(?i)^(type|tippe?|gib|klicke?)-/) { "\($0.1) " }
+        if let match = text.wholeMatch(of: /(?i)(?:mach )?(?:einen? )?(?:doppelklicke?|double[- ]click) (.+)/) {
             return "double click " + name(match.1)
         }
-        if let match = text.wholeMatch(of: /(?i)(?:mach )?(?:einen? )?rechtsklicke? (?:auf|in|ins) (.+)/) {
+        if let match = text.wholeMatch(of: /(?i)(?:mach )?(?:einen? )?(?:rechtsklicke?|right[- ]click) (.+)/) {
             return "right click " + name(match.1)
         }
-        if let match = text.wholeMatch(of: /(?i)(?:klicke?|drücke?|tippe?) (?:auf|in|ins) (.+)/) {
+        if let match = text.wholeMatch(of: /(?i)(?:klicke?|drücke?|tippe? auf|tippe? in|gehe?|click|tap|go) (.+)/) {
             return "click " + name(match.1)
         }
-        if let match = text.wholeMatch(of: /(?i)(?:tippe?|gib) (.+?) (?:ins|in) (.+?)(?: ein)?/) {
-            return "type \(match.1) into \(name(match.2))"
+        if let match = text.wholeMatch(of: /(?i)(?:type|tippe?|gib) (.+) (?:into|ins|in|im) (.+?)(?: ein)?/),
+            target(Self.words(String(match.2))) != nil
+        {
+            return "type \(match.1) into " + name(match.2)
         }
         if let match = text.wholeMatch(of: /(?i)(?:tippe?|gib) (.+?)(?: ein)?/) { return "type \(match.1)" }
-        if text.firstMatch(of: /(?i)\brückgängig\b|^widerrufen?\b/) != nil { return "undo" }
+        if text.firstMatch(of: /(?i)\brückgängig\b|^widerrufen?\b/) != nil { return "undo that" }
         if text.wholeMatch(of: /(?i)(?:markiere?|wähle?) alles(?: aus)?/) != nil { return "select all" }
         if text.firstMatch(of: /(?i)\bneuen tab\b/) != nil { return "open a new tab" }
         if text.wholeMatch(of: /(?i)lade (?:die )?(?:seite )?neu/) != nil { return "reload the page" }
         return text
+    }
+
+    /// The name of the control that is meant. The words of the user if that is not clear.
+    private func name(_ part: Substring) -> String {
+        guard let target = target(Self.words(String(part))) else {
+            let place = #/(?i)(?:auf|into|in|ins|on|onto|zu|zum|zur|to) /#
+            let rest = part.prefixMatch(of: place).map { part[$0.range.upperBound...] } ?? part
+            return rest.trimmingCharacters(in: .whitespaces).replacing(#/(?i)^(?:das|den|die|der|dem) /#, with: "")
+        }
+        let name = target.name.isBlank ? "text" : target.name
+        return target.isField ? "the \(name) field" : name
     }
 }
 
@@ -321,11 +361,17 @@ private enum Words {
     static let scrollExtras: Set = [
         "bit", "little", "bisschen", "etwas", "stück", "further", "more", "weiter", "nach", "page", "seite",
     ]
-    static let field: Set = ["field", "box", "textbox", "feld", "textfeld", "eingabefeld", "textfield"]
+    static let field: Set = [
+        "field", "box", "line", "textbox", "feld", "zeile", "textfeld", "eingabefeld", "textfield",
+    ]
     static let fieldEnds = ["feldes", "feld"]
     static let button: Set = ["button", "knopf", "schaltfläche", "taste"]
     static let into: Set = ["into", "in", "ins", "im"]
     static let onto: Set = ["on", "onto", "to", "auf", "an"]
+    static let describing: Set = [
+        "the", "a", "an", "my", "this", "that", "der", "die", "das", "den", "ein", "eine", "einen", "mein", "meine",
+        "meinen", "it", "es", "something", "some", "anything", "etwas", "irgendwas", "irgendetwas", "was", "what",
+    ]
     static let connecting: Set = ["and", "then", "or", "und", "dann", "oder"]
     /// Say nothing about what is to be done.
     static let fillers: Set = [

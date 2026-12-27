@@ -25,6 +25,7 @@ The window leads through everything; what is skipped can be done later in the se
 | System audio | Click the row and agree. Only always-on listening needs it. |
 | Main model | Claude Code or Codex if installed and signed in, otherwise a key for OpenRouter or your own address. |
 | Keys (optional) | OpenRouter for the fast decision model, ElevenLabs for the voice. Both are checked without a charge and kept in the Keychain. |
+| Local model (optional) | Later, in Settings > Model > Local model: 1.1 GB, needs the OpenRouter key. Clicks into fields and types without the main model. |
 | Voice (optional) | Choose a voice, read five sentences aloud. |
 
 ## 3. Try it
@@ -88,7 +89,7 @@ In a test run (debug builds only) Gallium keeps its settings in a file of its ow
 
 ## 5. Start over
 
-Switch off Settings > General > Open at login and quit Gallium first. This deletes settings, keys, voiceprints, speech models and permissions:
+Switch off Settings > General > Open at login and quit Gallium first. This deletes settings, keys, voiceprints, downloaded models and permissions:
 
 ```sh
 defaults delete app.getgallium.Gallium

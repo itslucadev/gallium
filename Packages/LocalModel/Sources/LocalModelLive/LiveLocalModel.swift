@@ -4,7 +4,7 @@ import Foundation
 import LocalModel
 
 /// The model in a process of its own. It is loaded when somebody begins to speak, stays while it is used, and leaves
-/// the memory after a while of quiet or as soon as the Mac runs short of it.
+/// the memory after a while of quiet: soon if the Mac is short of memory, and at once if that gets critical.
 public actor LiveLocalModel: StepModel, LocalModelControl {
     struct Rules: Sendable {
         /// Longer, and the way over the main model is not much slower.
@@ -12,12 +12,16 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
         var readLimit = Duration.seconds(10)
         var loadLimit = Duration.seconds(60)
         var quiet = Duration.seconds(600)
+        /// While macOS warns that memory gets short, which on a busy Mac it does often.
+        var quietWhenShort = Duration.seconds(30)
         /// After the Mac ran short of memory or the program failed.
         var rest = Duration.seconds(300)
         /// About 1.5 GB are needed beside everything else.
         var memory = UInt64(8) << 30
         var longestAnswer = 40
     }
+
+    enum Memory { case normal, short, critical }
 
     private let files: LocalModelFiles
     private let rules: Rules
@@ -33,6 +37,7 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
     private var lastList: [String]?
     private var unloading: Task<Void, Never>?
     private var restsUntil: ContinuousClock.Instant?
+    private var isMemoryShort = false
     private var pressure: (any DispatchSourceMemoryPressure)?
 
     public init() {
@@ -183,7 +188,7 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
 
     private func used() {
         unloading?.cancel()
-        unloading = Task { [quiet = rules.quiet] in
+        unloading = Task { [quiet = isMemoryShort ? rules.quietWhenShort : rules.quiet] in
             guard (try? await Task.sleep(for: quiet)) != nil else { return }
             await unload()
         }
@@ -201,13 +206,22 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
 
     private func watchMemory() {
         guard pressure == nil else { return }
-        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global())
-        source.setEventHandler { [weak self] in Task { await self?.memoryIsShort() } }
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: .all, queue: .global())
+        source.setEventHandler { [weak self] in
+            let data = source.data
+            let level: Memory = data.contains(.critical) ? .critical : data.contains(.warning) ? .short : .normal
+            Task { await self?.memoryIs(level) }
+        }
         source.activate()
         pressure = source
     }
 
-    func memoryIsShort() async {
+    func memoryIs(_ level: Memory) async {
+        isMemoryShort = level != .normal
+        guard level == .critical else {
+            if server != nil { used() }
+            return
+        }
         restsUntil = clock.now + rules.rest
         await unload()
     }
