@@ -6,6 +6,7 @@
 - Changed by: ADR 0005 (proposed). Voice ID no longer decides what is heard, except for sound the Mac itself may have played.
 - Changed by: ADR 0006. Gallium does not listen beside a dictation, only beside apps that hold the microphone all the time.
 - Changed by: ADR 0009 (first texts during speech) and ADR 0010 (Gallium removes its own voice without a recording of the Mac).
+- Changed by: ADR 0012 (proposed). The user can choose the recognition model.
 - Changed on 24 Dec 2026: voice ID thresholds, enrollment and short commands, see "Second measurement".
 
 ## Decision

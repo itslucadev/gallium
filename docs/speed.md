@@ -74,6 +74,42 @@ Packages/Speed/.build/debug/gallium-speed --small-model --repeat 3 [--only "seco
 Packages/Speed/.build/debug/gallium-speed --groups field --local-model
 ```
 
+## Speech recognition models
+
+Measured on 30 Dec 2026, results and decision in ADR 0012. `recognizer-check` says 150 sentences with system voices to one model, all of them made in memory or in files and never played: short commands in German and English, names of apps, both languages in one sentence, longer sentences.
+
+```sh
+C="Packages/Hearing/.build/release/recognizer-check"
+swift build -c release -Xswiftc -enable-testing --package-path Packages/Hearing --product recognizer-check
+$C voices                                      # makes the voices once
+$C parakeet                                    # or the folder of Parakeet Ultra or Qwen
+$C parakeet --noise 10 --groups shortGerman
+$C parakeet --nothing                          # music, street, typing, silence
+$C parakeet --length                           # time against length
+```
+
+`--recordings` compares models on real recordings, which it reads from its input. It prints only numbers. The recordings stay where they are and are never part of the repository.
+
+The whole way to the first action, with another model:
+
+```sh
+Packages/Speed/.build/debug/gallium-speed --groups direct,pause --speech-model parakeet-ultra --speech-folder <folder>
+Packages/Speed/.build/debug/gallium-speed --interrupt --speech-model parakeet-ultra --speech-folder <folder>
+```
+
+One run of each of the 15 sentences, milliseconds after the last word, median / longest. One run says whether it works, not which model is faster by a few hundredths.
+
+| | Parakeet v3 | Parakeet Ultra | Qwen3-ASR 1.7B |
+| --- | --- | --- | --- |
+| Right | 15 of 15 | 15 of 15 | 15 of 15 |
+| Final text, one step | 777 / 796 | 781 / 811 | 775 / 2488 |
+| First action, one step | 655 / 1762 | 605 / 1540 | 758 / 2748 |
+| First action, with a pause | 978 / 1128 | 991 / 1200 | 1273 / 1566 |
+| Answer silent, after the first sound (3 cases) | 208 to 225 | 82 to 151 | 77 to 295 |
+| Task stopped, after the last word (2 cases) | 305, 320 | -359, 286 | 400, 414 |
+
+The longest times of Qwen are those of the first sentence after it was loaded.
+
 ## Limits
 
 System voices speak clearly and without noise. The pretended Mac answers as fast as an average app, a real one can be slower. The echo of real speakers is only simulated, see ADR 0010.
