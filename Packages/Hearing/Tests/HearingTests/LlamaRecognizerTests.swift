@@ -34,6 +34,12 @@ import Testing
         #expect(try await subject.text(of: [0], speech: UUID()) == "16044 28")
     }
 
+    @Test func theNotesOfTheModelAreNoWords() async throws {
+        for (answer, text) in [("language German<asr_text>Neuer Tab.", "Neuer Tab."), ("language None<asr_text>", "")] {
+            #expect(try await LlamaRecognizer { _, _ in answer }.text(of: silence(1), speech: UUID()) == text)
+        }
+    }
+
     @Test func theAudioIsAWaveFile() {
         let wave = LlamaRecognizer.wave([0, 1, -1, 2])
         #expect(wave.count == 52)

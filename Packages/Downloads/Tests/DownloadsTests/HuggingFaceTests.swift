@@ -1,6 +1,7 @@
 import Core
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Downloads
@@ -9,20 +10,21 @@ import Testing
 private struct OneAnswer: ModelTransport {
     var data = Data()
     var status: Int?
+    var cancel: @Sendable () -> Void = {}
 
     func open(_ url: URL, from offset: Int) async throws -> ModelResponse {
         if let status { throw HTTPStatus(code: status) }
         let (chunks, continuation) = AsyncThrowingStream<Data, any Error>.makeStream()
         continuation.yield(data)
         continuation.finish()
-        return ModelResponse(continuesAtOffset: false, chunks: chunks)
+        return ModelResponse(continuesAtOffset: false, chunks: chunks, cancel: cancel)
     }
 }
 
 @Suite struct ModelAddressTests {
     @Test(arguments: [
         "owner/name", " https://huggingface.co/owner/name ", "huggingface.co/owner/name",
-        "https://www.huggingface.co/owner/name/", "https://hf.co/owner/name?library=x#files",
+        "https://www.huggingface.co/owner/name/", "https://huggingface.co/owner/name?library=x#files",
         "HTTPS://HuggingFace.co/owner/name", "https://huggingface.co/owner/name/tree/main",
         "https://huggingface.co/owner/name/discussions/3",
     ])
@@ -91,6 +93,16 @@ private struct OneAnswer: ModelTransport {
         #expect(found.files.map(\.checksum) == [.sha256(sha), .sha256(sha), .gitBlob(commit)])
     }
 
+    /// A file has gigabytes, and nobody has agreed to download it yet.
+    @Test func endsTheTransferWhenItHasSeenEnough() async throws {
+        let isCancelled = Mutex(false)
+        let transport = OneAnswer(data: Data("hello".utf8)) { isCancelled.withLock { $0 = true } }
+        let file = ModelFile(path: "f", size: 5, sha256: sha)
+        let remote = RemoteRepository(repository: "owner/name", commit: commit, license: nil, files: [file])
+        let data = try await HuggingFace(transport: transport).beginning(of: file, in: remote, bytes: 3)
+        #expect(data == Data("hel".utf8) && isCancelled.withLock { $0 })
+    }
+
     @Test func aLicenseMayBeMissingOrOneOfSeveral() async throws {
         #expect(try await look(OneAnswer(data: answer(card: "null"))).license == nil)
         #expect(try await look(OneAnswer(data: answer(card: "{}"))).license == nil)
@@ -148,8 +160,24 @@ private struct OneAnswer: ModelTransport {
     @Test func aChangedListCannotLeadOutOfTheFolder() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let list = AddedModels(folder: folder, name: "speech")
-        try list.save([model("../name"), model(path: "../f"), model(path: "/f"), model()])
+        try list.save([
+            model("../name"), model(path: "../f"), model(path: "/f"), model(path: "..\u{2F}\u{301}f"), model(),
+        ])
         #expect(list.load() == [model()])
+    }
+
+    @Test func aDamagedEntryDoesNotTakeTheOthersWithIt() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let list = AddedModels(folder: folder, name: "speech")
+        try list.save([model(), model(variant: "b")])
+        let file = folder.appending(path: "speech.json")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        // Without its format, and with a size nothing can have.
+        let broken = text.replacing("\"format\"", with: "\"other\"", maxReplacements: 1)
+        try Data(broken.utf8).write(to: file)
+        #expect(list.load() == [model(variant: "b")])
+        try Data(text.replacing(": 1", with: ": \(Int.max)", maxReplacements: 1).utf8).write(to: file)
+        #expect(list.load() == [model(variant: "b")])
     }
 
     @Test func eachHasAFolderOfItsOwn() {
@@ -168,6 +196,10 @@ private struct OneAnswer: ModelTransport {
         let wrong = ModelStore(folder: folder, service: "models", transport: OneAnswer(data: Data("jello".utf8)))
         await #expect(throws: Problem.unavailable(service: "models")) { try await wrong.fetch([package]) { _ in } }
         let store = ModelStore(folder: folder, service: "models", transport: OneAnswer(data: Data("hello".utf8)))
+        try await store.fetch([package]) { _ in }
+        let place = store.location(of: package).appending(path: "small.json")
+        try Data("jello".utf8).write(to: place)
+        await #expect(throws: Problem.unavailable(service: "models")) { try await store.sealed(package) }
         try await store.fetch([package]) { _ in }
         let sealed = try await store.sealed(package)
         #expect(

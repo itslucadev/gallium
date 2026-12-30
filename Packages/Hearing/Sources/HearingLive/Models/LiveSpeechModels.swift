@@ -121,22 +121,23 @@ public actor LiveSpeechModels: SpeechModelControl {
     public func delete(_ id: String) async {
         guard let engine = engines.first(where: { $0.id == id }), id != standard.id else { return }
         if chosen.id == id { chosen = inUse.map(\.engine).flatMap { $0.id == id ? nil : $0 } ?? standard }
-        // It may just be loading.
+        // It may just be in use for a last moment.
         try? await settling?.value
         guard inUse?.engine.id != id else { return publish() }
         downloads[id]?.cancel()
         await downloads[id]?.value
         // Chosen again meanwhile.
         guard chosen.id != id else { return fetchMissing() }
+        failures[id] = nil
+        broken.remove(id)
         do {
+            // First, so that nobody can choose it while its files go.
+            try forget(id)
             try await store.remove(engine.package)
             if engine.needsLlama { try await llama.removeIfUnused() }
-            failures[id] = nil
-            try forget(id)
         } catch {
             failures[id] = .unexpected(detail: "speech model not removed")
         }
-        broken.remove(id)
         publish()
     }
 
@@ -187,9 +188,9 @@ public actor LiveSpeechModels: SpeechModelControl {
     ) -> SpeechModelOffer {
         let title = repository.repository.split(separator: "/").last.map(String.init) ?? repository.repository
         let models = variants.map { variant in
-            // In the root of a repository only its own name says what it is.
-            let name = variant.name == "Parakeet" ? title : variant.name
-            return AddedModel(from: repository, variant: name, name: name, format: format.id, files: variant.files)
+            AddedModel(
+                from: repository, variant: variant.path, name: variant.name ?? title, format: format.id,
+                files: variant.files)
         }
         let llama = format.needsLlama && !llama.isComplete ? LlamaProgram.package.size : 0
         let offer = SpeechModelOffer(
@@ -331,13 +332,9 @@ public actor LiveSpeechModels: SpeechModelControl {
         // Nothing to do unless a file is gone.
         try await store.fetch([engine.package]) { _ in }
         do {
-            let new = try await start(engine)
-            guard added.contains(where: { $0.id == engine.id && !$0.isTried }) else { return new }
-            do { try await trial.run(new.recognizer) } catch {
-                await new.stop()
-                throw error
-            }
-            update(engine.id) { $0.isTried = true }
+            let isNew = added.contains { $0.id == engine.id && !$0.isTried }
+            let new = try await start(engine, isNew ? trial : nil)
+            if isNew { update(engine.id) { $0.isTried = true } }
             return new
         } catch let error as GivenUp {
             throw error
@@ -349,11 +346,19 @@ public actor LiveSpeechModels: SpeechModelControl {
 
     private struct GivenUp: Error {}
 
-    /// The Neural Engine prepares a new model for minutes and cannot be interrupted.
-    private func start(_ engine: SpeechEngine) async throws -> RunningRecognizer {
+    /// The Neural Engine prepares a new model for minutes and cannot be interrupted. What comes after nobody waits any
+    /// more is stopped.
+    private func start(_ engine: SpeechEngine, _ trial: SpeechTrial?) async throws -> RunningRecognizer {
         let place = store.location(of: engine.package)
         guard engine.id != standard.id else { return try await engine.start(folder, place) }
-        let starting = Task { [folder] in try await engine.start(folder, place) }
+        let starting = Task { [folder] in
+            let new = try await engine.start(folder, place)
+            do { try await trial?.run(new.recognizer) } catch {
+                await new.stop()
+                throw error
+            }
+            return new
+        }
         let (results, sink) = AsyncStream<Result<RunningRecognizer, any Error>>.makeStream(
             bufferingPolicy: .bufferingOldest(1))
         Task { sink.yield(await starting.result) }
@@ -366,8 +371,8 @@ public actor LiveSpeechModels: SpeechModelControl {
             limit.cancel()
             giveUpLoading = nil
         }
-        // Chosen before anybody could be told.
-        if chosen.id != engine.id { giveUpLoading?() }
+        // Something changed before anybody could be told.
+        if chosen.id != engine.id || !isNeeded { giveUpLoading?() }
         for await result in results {
             if case .failure = result { Task { await (try? starting.value)?.stop() } }
             return try result.get()

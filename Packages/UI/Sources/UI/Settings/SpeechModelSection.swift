@@ -64,7 +64,8 @@ enum SpeechModelRow: Equatable {
     /// `canDelete` is false for the standard, and for the one that still understands speech.
     case downloading(Double, canDelete: Bool)
     case ready(canDelete: Bool)
-    case absent
+    /// One that the user added can be taken off the list.
+    case absent(canDelete: Bool)
     /// Deleting takes away what has arrived.
     case failed(Problem, canDelete: Bool)
     case broken
@@ -79,7 +80,7 @@ enum SpeechModelRow: Equatable {
             case .broken: .broken
             case .ready where isChosen: entry.id == snapshot.inUse ? .inUse : .chosen
             case .ready: .ready(canDelete: snapshot.canDelete(entry.id))
-            case .absent: isChosen ? .chosen : .absent
+            case .absent: isChosen ? .chosen : .absent(canDelete: entry.model.origin != nil)
             }
     }
 }
@@ -127,7 +128,9 @@ struct SpeechModelSection: View {
         case .ready(let canDelete):
             use(item, "speechModel.use")
             if canDelete { delete(item, "speechModel.delete") }
-        case .absent: use(item, "speechModel.download")
+        case .absent(let canDelete):
+            use(item, "speechModel.download")
+            if canDelete { delete(item, "speechModel.delete") }
         case .failed(_, let canDelete):
             use(item, "next.retry")
             if canDelete { delete(item, "speechModel.delete") }

@@ -43,7 +43,7 @@ actor LlamaRecognizer: SpeechRecognizer {
         let server = try LocalServer(
             try await llama.program(),
             arguments: [
-                "--model", path(weights), "--mmproj", path(ears), "--host", "127.0.0.1", "--port", "0", "--offline",
+                "--model", path(weights), "--mmproj", path(ears), "--offline",
                 "--no-ui", "--no-slots", "--ctx-size", "2048", "--parallel", "1", "--gpu-layers", "99",
                 "--cache-ram", "0",
             ], service: ModelPart.service)
@@ -82,7 +82,10 @@ actor LlamaRecognizer: SpeechRecognizer {
         let padded = audio + [Float](repeating: 0, count: max(0, Self.shortest - audio.count))
         // Nobody says more than about six tokens a second. A model that repeats itself would go on for ever.
         let longest = 24 + padded.count * 8 / HearingRules.sampleRate
-        return try await transcribe(Self.wave(padded), longest).trimmingCharacters(in: .whitespacesAndNewlines)
+        let answer = try await transcribe(Self.wave(padded), longest)
+        // Some files lack what tells the program to leave out the notes of the model: "language German<asr_text>Hallo".
+        let words = answer.split(separator: "<asr_text>", maxSplits: 1, omittingEmptySubsequences: false).last ?? ""
+        return words.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func joined(_ first: String, _ second: String) -> String {

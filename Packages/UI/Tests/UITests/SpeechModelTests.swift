@@ -103,8 +103,10 @@ import Voice
 
     @Test func everyRowSaysWhatIsTrue() {
         var snapshot = FakeSpeechModels.example
-        #expect(rows(snapshot) == [.inUse, .absent])
-        snapshot.entries.append(FakeSpeechModels.added)
+        #expect(rows(snapshot) == [.inUse, .absent(canDelete: false)])
+        snapshot.entries.append(.init(FakeSpeechModels.added.model, .absent))
+        #expect(rows(snapshot)[2] == .absent(canDelete: true))
+        snapshot.entries[2].state = .ready
         snapshot.chosen = "parakeet-ultra"
         snapshot.entries[1].state = .downloading(0.5)
         #expect(

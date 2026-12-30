@@ -20,6 +20,8 @@ private final class Hub: ModelTransport {
     /// What the added model writes for silence and for a sentence. Nil: it fails.
     let answers = Mutex<(silence: String?, sentence: String?)>(("", "Hello."))
     let trials = Mutex(0)
+    /// The added model does not answer.
+    let isStuck = Mutex(false)
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -52,6 +54,7 @@ private final class Hub: ModelTransport {
             let answers = hub.answers.withLock { $0 }
             let isSilence = audio.allSatisfy { $0 == 0 }
             if isSilence { hub.trials.withLock { $0 += 1 } }
+            while hub.isStuck.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
             guard let text = isSilence ? answers.silence : answers.sentence else { throw TimedOut() }
             return text
         }
@@ -84,7 +87,9 @@ private final class Hub: ModelTransport {
         let words = SpeechFormat(
             id: "words", name: "Words",
             variants: { repository, _ in
-                repository.files.filter { $0.path.hasSuffix(".words") }.map { .init(name: $0.path, files: [$0]) }
+                repository.files.filter { $0.path.hasSuffix(".words") }.map {
+                    .init(path: $0.path, name: $0.path, files: [$0])
+                }
             }, start: { [self] _, _, _ in RunningRecognizer(recognizer: Recognizer(hub: self)) })
         return LiveSpeechModels(
             chosen: chosen, folder: folder, engines: [standard],
@@ -150,6 +155,22 @@ private final class Hub: ModelTransport {
         #expect(try await recognizer.text(of: [1], speech: UUID()) == "standard")
     }
 
+    @Test func nobodyWaitsForTheTrialOfAModelThatIsDeleted() async throws {
+        hub.isStuck.withLock { $0 = true }
+        defer { hub.isStuck.withLock { $0 = false } }
+        let models = try hub.models()
+        _ = try await models.loaded()
+        let id = try await added(models)
+        await models.use(id)
+        try await until { self.hub.trials.withLock { $0 } == 1 }
+        let start = ContinuousClock.now
+        await models.delete(id)
+        // The trial itself would wait for 20 s.
+        #expect(ContinuousClock.now - start < .seconds(10))
+        #expect(await now(models).entries.map(\.id) == ["standard"])
+        #expect(await now(models).inUse == "standard")
+    }
+
     @Test func leavesTheListWhenItIsDeleted() async throws {
         let models = try hub.models()
         _ = try await models.loaded()
@@ -199,7 +220,8 @@ private final class Hub: ModelTransport {
         let supported = SpeechFormat.all.map(\.name)
         for (path, name) in [
             ("model.safetensors", "Safetensors (Transformers, MLX)"), ("ggml-base.bin", "whisper.cpp (ggml)"),
-            ("de.tzf.gz", "TinyASR (tzf)"), ("a.gguf", "GGUF, no audio mmproj"), ("X.mlmodelc/model.mil", "Core ML"),
+            ("de.tzf.gz", "TinyASR (tzf)"), ("a.gguf", "GGUF"),
+            ("a-00001-of-00002.gguf", "GGUF (00001-of-...)"), ("X.mlmodelc/model.mil", "Core ML"),
             ("README.md", nil),
         ] {
             hub.paths.withLock { $0 = [path] }
@@ -229,6 +251,8 @@ private final class Hub: ModelTransport {
         #expect(root.variants.map(\.name) == ["model"] && root.variants[0].size == 25)
         let folders = try await offered(parakeet("a/", "JointDecisionv3") + parakeet("b/", "JointDecision"))
         #expect(folders.variants.map(\.name) == ["a", "b"])
+        let alike = try await offered(parakeet("x/a/", "JointDecisionv3") + parakeet("y/a/", "JointDecisionv3"))
+        #expect(Set(alike.variants.map(\.id)).count == 2)
         await #expect(throws: SpeechModelRefusal.self) {
             try await offered(parakeet("", "JointDecisionv3").filter { !$0.hasPrefix("Decoder") })
         }
@@ -255,7 +279,7 @@ private final class Hub: ModelTransport {
         hub.beginnings.withLock { $0 = $0.mapValues { _ in header("clip.has_vision_encoder") } }
         await #expect(
             throws: SpeechModelRefusal.unsupported(
-                found: "GGUF, no audio mmproj", supported: SpeechFormat.all.map(\.name))
+                found: "GGUF", supported: SpeechFormat.all.map(\.name))
         ) {
             try await offered(paths)
         }

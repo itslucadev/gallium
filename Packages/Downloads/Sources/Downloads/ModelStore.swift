@@ -49,7 +49,14 @@ public actor ModelStore {
         try package.files.map { file in
             if case .sha256 = file.checksum { return file }
             let url = location(of: package).appending(path: file.path)
-            return ModelFile(path: file.path, size: file.size, sha256: try Self.checksum(of: url))
+            // It may have lain here since an earlier start.
+            guard try file.isRight(at: url) else {
+                try FileManager.default.removeItem(at: url)
+                throw Problem.unavailable(service: service)
+            }
+            let digest = SHA256.hash(data: try Data(contentsOf: url))
+            return ModelFile(
+                path: file.path, size: file.size, sha256: digest.map { String(format: "%02x", $0) }.joined())
         }
     }
 
@@ -147,15 +154,6 @@ public actor ModelStore {
 
     private static func size(of file: URL) -> Int? {
         (try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? Int
-    }
-
-    /// The SHA-256 of a file, in hexadecimal digits.
-    public static func checksum(of file: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        var hash = SHA256()
-        while let data = try handle.read(upToCount: 4 << 20), !data.isEmpty { hash.update(data: data) }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// The detail of the `Problem` when the files do not fit on the disk.

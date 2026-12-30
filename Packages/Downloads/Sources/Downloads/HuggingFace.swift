@@ -77,7 +77,9 @@ public struct HuggingFace: Sendable {
 
     private func read(_ url: URL, upTo count: Int) async throws -> Data {
         var data = Data()
-        for try await chunk in try await transport.open(url, from: 0).chunks {
+        let response = try await transport.open(url, from: 0)
+        defer { response.cancel() }
+        for try await chunk in response.chunks {
             data.append(chunk)
             if data.count >= count { break }
         }
@@ -104,7 +106,7 @@ private struct Answer: Decodable {
         let lfs: Large?
 
         var file: ModelFile? {
-            guard let size, ModelFile.isSafe(rfilename) else { return nil }
+            guard let size, ModelFile.isSafe(rfilename), ModelFile.sizes.contains(size) else { return nil }
             let checksum = lfs.map { ModelFile.Checksum.sha256($0.sha256) } ?? blobId.map { .gitBlob($0) }
             guard let checksum, checksum.isPlausible else { return nil }
             return ModelFile(path: rfilename, size: size, checksum: checksum)

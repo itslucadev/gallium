@@ -3,9 +3,7 @@ import Foundation
 /// What a GGUF file says about itself, read from its beginning. The file comes from anybody, so nothing in it is
 /// believed: lengths are compared with what is there.
 public struct GGUFHeader: Sendable {
-    /// For example `general.architecture`.
-    public let texts: [String: String]
-    /// Everything that is set to true. Numbers and lists are skipped.
+    /// The names of everything that is set to true. All else is skipped.
     public let flags: Set<String>
 
     /// Nil if it is no GGUF file. What lies behind the end of the data is missing.
@@ -14,21 +12,16 @@ public struct GGUFHeader: Sendable {
         guard reader.bytes(4) == Data("GGUF".utf8), let version = reader.number(UInt32.self), version >= 2,
             reader.number(UInt64.self) != nil, let count = reader.number(UInt64.self)
         else { return nil }
-        var texts: [String: String] = [:]
         var flags: Set<String> = []
         for _ in 0..<min(count, 10_000) {
             guard let key = reader.text(), let kind = reader.number(UInt32.self) else { break }
-            if kind == Reader.text {
-                guard let value = reader.text() else { break }
-                texts[key] = value
-            } else if kind == Reader.flag {
+            if kind == Reader.flag {
                 guard let value = reader.number(UInt8.self) else { break }
                 if value != 0 { flags.insert(key) }
             } else if !reader.skip(kind) {
                 break
             }
         }
-        self.texts = texts
         self.flags = flags
     }
 
@@ -62,6 +55,7 @@ public struct GGUFHeader: Sendable {
         /// False if it does not end within the data.
         mutating func skip(_ kind: UInt32) -> Bool {
             if let size = Self.sizes[kind] { return bytes(size) != nil }
+            if kind == Self.text { return text() != nil }
             guard kind == Self.list, let inner = number(UInt32.self), let count = number(UInt64.self) else {
                 return false
             }

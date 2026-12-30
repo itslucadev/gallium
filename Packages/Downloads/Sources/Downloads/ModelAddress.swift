@@ -15,7 +15,7 @@ public struct ModelAddress: Sendable, Equatable {
     /// The folder or file that was meant, if it was not the whole repository.
     public let path: String?
 
-    private static let hosts: Set = ["huggingface.co", "www.huggingface.co", "hf.co"]
+    private static let hosts: Set = ["huggingface.co", "www.huggingface.co"]
     /// Parts of the website that look like an owner.
     private static let noOwners: Set = [
         "api", "blog", "chat", "collections", "datasets", "docs", "join", "learn", "login", "models", "new", "papers",

@@ -5,6 +5,8 @@ struct ModelResponse: Sendable {
     /// False if the server sends the file from its beginning, whatever was asked for.
     let continuesAtOffset: Bool
     let chunks: AsyncThrowingStream<Data, any Error>
+    /// For whoever has enough before the end: leaving the chunks alone does not stop the transfer.
+    var cancel: @Sendable () -> Void = {}
 }
 
 /// The server answered with something else than the file.
@@ -50,7 +52,7 @@ struct HTTPModelTransport: ModelTransport {
             task.cancel()
             throw HTTPStatus(code: status)
         }
-        return ModelResponse(continuesAtOffset: status == 206, chunks: receiver.chunks)
+        return ModelResponse(continuesAtOffset: status == 206, chunks: receiver.chunks) { task.cancel() }
     }
 
     static func problem(for error: any Error, at url: URL?) -> any Error {

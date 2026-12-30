@@ -38,7 +38,9 @@ public struct AddedModel: Codable, Sendable, Equatable, Identifiable {
     /// The list lies in a folder of the user, so it is not trusted more than an answer from the network.
     fileprivate var isSafe: Bool {
         (try? ModelAddress(repository))?.repository == repository && ModelFile.isCommit(commit) && !files.isEmpty
-            && files.allSatisfy { ModelFile.isSafe($0.path) && $0.size >= 0 && $0.checksum.isPlausible }
+            && files.allSatisfy {
+                ModelFile.isSafe($0.path) && ModelFile.sizes.contains($0.size) && $0.checksum.isPlausible
+            }
     }
 }
 
@@ -52,7 +54,13 @@ public struct AddedModels: Sendable {
     /// What is damaged or not safe is left out.
     public func load() -> [AddedModel] {
         guard let data = try? Data(contentsOf: file) else { return [] }
-        return ((try? JSONDecoder().decode([AddedModel].self, from: data)) ?? []).filter(\.isSafe)
+        return ((try? JSONDecoder().decode([Entry].self, from: data)) ?? []).compactMap(\.model).filter(\.isSafe)
+    }
+
+    /// One that cannot be read does not take the others with it.
+    private struct Entry: Decodable {
+        let model: AddedModel?
+        init(from decoder: any Decoder) { model = try? AddedModel(from: decoder) }
     }
 
     public func save(_ models: [AddedModel]) throws {

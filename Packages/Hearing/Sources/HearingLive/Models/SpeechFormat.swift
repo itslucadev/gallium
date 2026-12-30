@@ -9,8 +9,10 @@ import LocalRuntime
 struct SpeechFormat: Sendable {
     /// One model found in a repository.
     struct Variant: Sendable {
-        /// The file or folder it is known by.
-        let name: String
+        /// Its file or folder in the repository.
+        let path: String
+        /// Nil if only the repository says what it is.
+        let name: String?
         let files: [ModelFile]
     }
 
@@ -34,7 +36,7 @@ struct SpeechFormat: Sendable {
         variants: { repository, _ in
             ParakeetFiles.folders(in: repository.files).map { folder in
                 Variant(
-                    name: folder.split(separator: "/").last.map(String.init) ?? "Parakeet",
+                    path: folder, name: folder.split(separator: "/").last.map(String.init),
                     files: ParakeetFiles.needed(from: repository.files, in: folder))
             }
         },
@@ -52,7 +54,8 @@ struct SpeechFormat: Sendable {
         id: "speech-gguf", name: "GGUF + audio mmproj", needsLlama: true,
         variants: { repository, server in try await GGUFFiles.variants(in: repository, server) },
         start: { models, files, place in
-            try await LlamaRecognizer.start(models: models, weights: files[0], ears: files[1], place: place)
+            guard files.count == 2 else { throw CocoaError(.fileNoSuchFile) }
+            return try await LlamaRecognizer.start(models: models, weights: files[0], ears: files[1], place: place)
         })
 
     // MARK: Everything else
@@ -64,7 +67,8 @@ struct SpeechFormat: Sendable {
         let kinds: [(name: String, isThere: Bool)] = [
             ("TinyASR (tzf)", has(".tzf") || has(".tzf.gz")),
             ("whisper.cpp (ggml)", paths.contains { $0.contains("ggml-") && $0.hasSuffix(".bin") }),
-            ("GGUF, no audio mmproj", has(".gguf")),
+            ("GGUF (00001-of-...)", has(".gguf") && GGUFFiles.areOnlyParts(files)),
+            ("GGUF", has(".gguf")),
             ("Core ML", paths.contains { $0.contains(".mlmodelc/") || $0.contains(".mlpackage/") }),
             ("NeMo", has(".nemo")),
             ("ONNX", has(".onnx")),
@@ -113,6 +117,7 @@ private enum ParakeetFiles {
 private enum GGUFFiles {
     /// The best first: smaller ones make more mistakes, larger ones are not better, only slower.
     private static let precisions = ["q8_0", "q6_k", "q5_k_m", "q5_k", "q4_k_m", "q4_k", "f16", "bf16"]
+    private nonisolated(unsafe) static let isPart = /-\d{5}-of-\d{5}/
     /// Where a GGUF file says what it is; all of it lies within the first kilobytes.
     private static let beginning = 64 << 10
 
@@ -122,7 +127,7 @@ private enum GGUFFiles {
         let ears = all.filter { isEar($0) }
         // Not the parts of a model that was cut in pieces, and not what was only needed to make it.
         let weights = all.filter { file in
-            !isEar(file) && !file.path.contains(/-\d{5}-of-\d{5}/) && !file.path.lowercased().contains("imatrix")
+            !isEar(file) && !file.path.contains(isPart) && !file.path.lowercased().contains("imatrix")
         }
         var known: [String: Bool] = [:]
         var found: [SpeechFormat.Variant] = []
@@ -134,9 +139,14 @@ private enum GGUFFiles {
             }
             guard known[ear.path] == true else { continue }
             let name = file.path.split(separator: "/").last.map { String($0.dropLast(".gguf".count)) }
-            found.append(SpeechFormat.Variant(name: name ?? file.path, files: [file, ear]))
+            found.append(SpeechFormat.Variant(path: file.path, name: name, files: [file, ear]))
         }
         return found
+    }
+
+    /// Models that were cut in pieces cannot be used.
+    static func areOnlyParts(_ files: [ModelFile]) -> Bool {
+        files.allSatisfy { !$0.path.lowercased().hasSuffix(".gguf") || isEar($0) || $0.path.contains(isPart) }
     }
 
     private static func isEar(_ file: ModelFile) -> Bool { file.path.lowercased().contains("mmproj") }

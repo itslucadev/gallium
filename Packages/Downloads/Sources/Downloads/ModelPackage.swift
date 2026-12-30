@@ -56,11 +56,16 @@ public struct ModelFile: Sendable, Equatable, Codable {
 
     /// Whether a path from outside stays inside the folder it is put in.
     static func isSafe(_ path: String) -> Bool {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
-        return path.utf8.count <= 500 && !path.contains { $0 == "\\" || $0 == ":" || $0.isNewline }
-            && path.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 }
-            && parts.allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+        // The disk sees bytes. For Swift a slash with an accent is another character and would hide the end of "..".
+        let bytes = path.utf8
+        let parts = bytes.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false)
+        return bytes.count <= 500
+            && bytes.allSatisfy { $0 >= 32 && $0 != 127 && $0 != UInt8(ascii: "\\") && $0 != UInt8(ascii: ":") }
+            && parts.allSatisfy { !$0.isEmpty && !$0.elementsEqual(".".utf8) && !$0.elementsEqual("..".utf8) }
     }
+
+    /// Up to a terabyte. Many of them can still be added up.
+    static let sizes = 0...(1 << 40)
 
     static func isCommit(_ text: String) -> Bool { Checksum.gitBlob(text).isPlausible }
 }

@@ -3,7 +3,7 @@ import LocalRuntime
 import Network
 import Synchronization
 
-/// Stands in for the program: a real process that names a port, behind which the test answers.
+/// Stands in for the program: a real process, and a port behind which the test answers.
 public final class StubServer: Sendable {
     public struct Request: Sendable {
         public let path: String
@@ -70,8 +70,7 @@ public final class StubServer: Sendable {
         let note = file.map { "echo $$ > '\($0.path(percentEncoded: false))'; " } ?? ""
         return try LocalServer(
             URL(filePath: "/bin/sh"),
-            arguments: ["-c", note + "echo \"listening on http://127.0.0.1:\(port)\"; exec sleep 600"],
-            service: "local model")
+            arguments: ["-c", note + "exec sleep 600"], service: "local model", port: Int(port))
     }
 }
 

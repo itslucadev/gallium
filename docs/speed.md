@@ -105,13 +105,13 @@ One run of each of the 15 sentences, milliseconds after the last word, median / 
 | | Parakeet v3 | Parakeet Ultra |
 | --- | --- | --- |
 | Right | 15 of 15 | 15 of 15 |
-| Final text, one step | 777 / 796 | 781 / 811 |
-| First action, one step | 655 / 1762 | 605 / 1540 |
-| First action, with a pause | 978 / 1128 | 991 / 1200 |
-| Answer silent, after the first sound (3 cases) | 208 to 225 | 82 to 151 |
-| Task stopped, after the last word (2 cases) | 305, 320 | -359, 286 |
+| Final text, one step | 784 / 805 | 775 / 806 |
+| First action, one step | 647 / 1638 | 761 / 1817 |
+| First action, with a pause | 1408 / 1488 | 1214 / 1483 |
+| Answer silent, after the first sound (3 cases) | 141 to 294 | 215 to 283 |
+| Task stopped, after the last word (2 cases) | 325, 409 | -359, 263 |
 
-Measure on a calm Mac, or say that it was busy: until 30 Dec 2026 a busy one left out the clips for short speech, and Parakeet v3 fell from 95 to 66% for short German commands (ADR 0002).
+Other work was running on the Mac. Measure on a calm one, or say that it was busy: until 30 Dec 2026 a busy one left out the clips for short speech, and Parakeet v3 fell from 95 to 66% for short German commands (ADR 0002).
 
 ## Limits
 
