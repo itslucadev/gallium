@@ -26,7 +26,8 @@ extension Parts {
         let pilot = LiveTaskPilot(
             contact: contact, judge: LiveTaskPilot.judge(decider), orderJudge: LiveTaskPilot.orderJudge(decider),
             mode: { setup.current.confirmation })
-        let hearing = LiveHearing(mode: setup.current.listening)
+        let speechModels = LiveSpeechModels(chosen: setup.current.speechModel)
+        let hearing = LiveHearing(mode: setup.current.listening, speech: speechModels)
         let voice = LiveVoice(
             key: keys.voice, choice: { setup.current.voice }, report: { contact.report($0) })
         Task {
@@ -41,7 +42,8 @@ extension Parts {
                 AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
             },
             enrollment: hearing, voice: voice, voices: voice, voiceLevels: VoiceLevel.levels(of: voice.playedAudio()),
-            decider: decider, localModel: localModel, pilot: pilot, emergencyStops: pilot.stopsOnceTrusted,
+            decider: decider, localModel: localModel, speechModels: speechModels, pilot: pilot,
+            emergencyStops: pilot.stopsOnceTrusted,
             route: { try models.route(for: $0) }, endModels: { await models.stop() },
             services: LiveSetup(models: models),
             permissions: SystemPermissionSource(requestSystemAudio: SystemAudioAccess.request))

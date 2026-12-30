@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import Hearing
 import LocalModel
 import Session
 import Store
@@ -108,6 +109,7 @@ struct WindowTests {
         return SettingsView(
             place: place, session: session, setup: setup,
             localModel: LocalModelSetup(FakeLocalModel(), setup: setup),
+            speechModels: SpeechModelSetup(FakeSpeechModels(), setup: setup),
             permissions: PermissionModel(source: FakePermissionSource(), store: store),
             enrollment: EnrollmentModel(enrollment: FakeVoiceEnrollment()),
             hotkeys: HotkeyCenter(

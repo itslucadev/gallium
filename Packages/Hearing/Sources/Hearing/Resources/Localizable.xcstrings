@@ -239,6 +239,57 @@
         }
       }
     },
+    "speechModel.note.parakeet-ultra" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So schnell wie der Standard. Im Test mit künstlichen Stimmen bei Lärm und kurzen deutschen Befehlen etwas besser."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As fast as the standard. In tests with artificial voices a little better with noise and short German commands."
+          }
+        }
+      }
+    },
+    "speechModel.note.parakeet-v3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Standard. Schnell."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The standard. Fast."
+          }
+        }
+      }
+    },
+    "speechModel.note.qwen3-asr-1.7b" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langsamer: Gallium reagiert später. Braucht etwa 2,8 GB Arbeitsspeicher. In unseren Tests nicht genauer."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slower: Gallium reacts later. Needs about 2.8 GB of memory. Not more accurate in our tests."
+          }
+        }
+      }
+    },
     "voiceID.enrolled" : {
       "extractionState" : "manual",
       "localizations" : {

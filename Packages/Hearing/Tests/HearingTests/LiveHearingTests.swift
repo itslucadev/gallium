@@ -774,6 +774,16 @@ import Testing
         #expect(!ears.isEnded)
     }
 
+    /// Lets time pass again and again: hearing may notice what happened only after the first time.
+    private func pass(_ seconds: Double, in ears: Ears, until condition: @Sendable () -> Bool) async throws {
+        try await until {
+            if condition() { return true }
+            ears.audio.change(after: seconds)
+            try? await Task.sleep(for: .milliseconds(100))
+            return condition()
+        }
+    }
+
     @Test func survivesSleepAndABrokenDevice() async throws {
         let ears = Ears(.always)
         try await ears.listen()
@@ -783,12 +793,12 @@ import Testing
         try await until { ears.audio.open.count == 1 }
 
         ears.audio.open.first?.breakOff()
-        ears.audio.change(after: 1)
-        try await until { ears.audio.captures.count == 3 }
+        try await pass(1, in: ears) { ears.audio.captures.count >= 3 }
 
         // Open, but nothing arrives any more.
-        ears.audio.change(after: 10)
-        try await until { ears.audio.captures.count == 4 && ears.audio.open.count == 1 }
+        let count = ears.audio.captures.count
+        try await pass(10, in: ears) { ears.audio.captures.count > count }
+        try await until { ears.audio.open.count == 1 }
         ears.audio.hear(tone(.user, 1) + silence(1.5))
         try await until { ears.finals.count == 1 }
     }

@@ -24,6 +24,8 @@ struct Parts {
     var decider: any DecisionModel
     /// Switches on what `decider` uses for single steps.
     var localModel: any LocalModelControl
+    /// Decides what `hearing` understands speech with.
+    var speechModels: any SpeechModelControl
     var pilot: any TaskPilot
     var emergencyStops: @Sendable () -> AsyncStream<Void>
     var route: @Sendable (ModelChoice) throws -> ModelRoute
@@ -42,6 +44,7 @@ final class Composition {
     private nonisolated let hearing: any ListeningControl
     private nonisolated let voice: any SpeechOutput
     private nonisolated let localModel: any LocalModelControl
+    private nonisolated let speechModels: any SpeechModelControl
     private nonisolated let endModels: @Sendable () async -> Void
 
     /// `contact` is the one that the pilot in `parts` asks the user through.
@@ -50,6 +53,7 @@ final class Composition {
         hearing = parts.hearing
         voice = parts.voice
         localModel = parts.localModel
+        speechModels = parts.speechModels
         endModels = parts.endModels
         let setup = SettingsSetupStore(parts.settings)
         self.setup = setup
@@ -74,8 +78,9 @@ final class Composition {
         GalliumInterface(
             InterfaceParts(
                 session: session, settings: parts.settings, secrets: parts.secrets, setup: setup,
-                services: parts.services, voices: parts.voices, localModel: localModel, enrollment: parts.enrollment,
-                permissions: parts.permissions, microphoneLevels: hearing.levels(),
+                services: parts.services, voices: parts.voices, localModel: localModel,
+                speechModels: speechModels, enrollment: parts.enrollment, permissions: parts.permissions,
+                microphoneLevels: hearing.levels(),
                 voiceLevels: parts.voiceLevels, app: app))
     }
 
@@ -99,6 +104,14 @@ final class Composition {
                 await localModel.setOn(choices.usesLocalModel)
             }
         }
+        // By itself too: loading takes seconds, and until then the old one goes on.
+        Task { [setup, speechModels] in
+            var chosen: String??
+            for await choices in setup.changes() where choices.speechModel != chosen {
+                chosen = choices.speechModel
+                await speechModels.use(choices.speechModel)
+            }
+        }
         await session.start()
     }
 
@@ -106,10 +119,11 @@ final class Composition {
     /// be busy with quitting.
     nonisolated func stop() async {
         await session.send(.stop)
-        await withTaskGroup { [hearing, voice, localModel, endModels] group in
+        await withTaskGroup { [hearing, voice, localModel, speechModels, endModels] group in
             group.addTask { await hearing.stop() }
             group.addTask { await voice.stop() }
             group.addTask { await localModel.stop() }
+            group.addTask { await speechModels.stop() }
             group.addTask { await endModels() }
         }
     }

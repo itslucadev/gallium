@@ -94,18 +94,20 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
 
     /// - Parameters:
     ///   - folder: Where the models are kept, about 510 MB.
+    ///   - speech: The models that understand speech, in the same folder. Without it always the standard.
     ///   - voiceprintService: The name of the Keychain item with the voiceprints.
     ///   - notCalls: Bundle identifiers of more apps that record and play all the time without being a call.
     public init(
         mode: ListeningMode = .whileKeyHeld,
         folder: URL = .applicationSupportDirectory.appending(path: "Gallium/Models"),
-        voiceprintService: String = "app.getgallium.Gallium.voice", notCalls: Set<String> = []
+        speech: LiveSpeechModels? = nil, voiceprintService: String = "app.getgallium.Gallium.voice",
+        notCalls: Set<String> = []
     ) {
         var known = KnownApps.all
         known.notCalls.formUnion(notCalls)
         self.init(
             mode: mode, audio: CoreAudioSystem(),
-            models: FluidModels(store: ModelStore(folder: folder, service: ModelPart.service)),
+            models: FluidModels(folder: folder, speech: speech ?? LiveSpeechModels(folder: folder)),
             voiceprints: KeychainVoiceprintStore(service: voiceprintService), rules: HearingRules(),
             known: known)
     }

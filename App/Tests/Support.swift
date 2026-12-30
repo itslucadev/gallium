@@ -132,6 +132,7 @@ final class Bench {
     let hearing = FakeUtteranceSource()
     let steps = Steps()
     let localModel = FakeLocalModel()
+    let speechModels = FakeSpeechModels()
     let pilot: NotingPilot
     let composition: Composition
     private(set) var snapshot = SessionSnapshot()
@@ -154,7 +155,7 @@ final class Bench {
             Parts(
                 settings: settings, secrets: FakeSecretStore(), hearing: hearing, enrollment: FakeVoiceEnrollment(),
                 voice: FakeSpeechOutput(), voices: FakeVoiceCatalog(), decider: decider, localModel: localModel,
-                pilot: pilot,
+                speechModels: speechModels, pilot: pilot,
                 emergencyStops: pilot.emergencyStops, route: route, endModels: { [ends] in ends.set() },
                 services: FakeSetupServices(), permissions: FakePermissionSource()),
             contact: contact, latency: Latency(record: steps.add))

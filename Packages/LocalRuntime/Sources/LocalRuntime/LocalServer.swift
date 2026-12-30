@@ -48,7 +48,7 @@ public final class LocalServer: Sendable {
 
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments =
-            ["-c", Self.keeper, "gallium-local-model", program.path(percentEncoded: false)] + arguments
+            ["-c", Self.keeper, "gallium-model", program.path(percentEncoded: false)] + arguments
         // Not as an argument, because everybody on the Mac can read those. Nothing of Gallium's own environment.
         process.environment = [
             "LLAMA_API_KEY": key, "LLAMA_MEDIA_MARKER": Self.mediaMarker, "PATH": "/usr/bin:/bin",

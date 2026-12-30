@@ -44,4 +44,8 @@ enum HearingLog {
             \(seconds, format: .fixed(precision: 1), privacy: .public) s, own voice \(overOwnVoice, privacy: .public)
             """)
     }
+
+    static func speechModelFailed(_ name: String) {
+        logger.error("speech model \(name, privacy: .public) failed, going on with the standard")
+    }
 }

@@ -68,11 +68,12 @@ public struct LlamaProgram: Sendable {
 
     public var isComplete: Bool { store.isComplete(Self.package) }
 
+    /// Only when the model that needs it is in the folder, because `removeIfUnused` looks for that.
     public func fetch() async throws {
         try await Self.turns.take { try await store.fetch([Self.package]) { _ in } }
     }
 
-    /// Deletes it unless a model that needs it is still in the folder, or on its way there.
+    /// Deletes it unless a model that needs it is still in the folder.
     public func removeIfUnused() async throws {
         try await Self.turns.take {
             guard !isUsed else { return }

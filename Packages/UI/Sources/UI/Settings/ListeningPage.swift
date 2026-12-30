@@ -5,6 +5,7 @@ import SwiftUI
 struct ListeningPage: View {
     let session: SessionModel
     let setup: SetupModel
+    let speechModels: SpeechModelSetup
     let enrollment: EnrollmentModel
     let hotkeys: HotkeyCenter
     @State private var isTeaching = false
@@ -50,6 +51,7 @@ struct ListeningPage: View {
                 Text(ui: "switch.microphone")
             }
             voiceID
+            SpeechModelSection(model: speechModels)
         }
         .task { await enrollment.load() }
         .sheet(isPresented: $isTeaching) { EnrollmentSheet(enrollment: enrollment, session: session) }

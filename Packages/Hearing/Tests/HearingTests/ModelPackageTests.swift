@@ -17,9 +17,14 @@ import Testing
     }
 
     @Test func everyModelHasANotice() {
-        #expect(ModelNotice.all.count == ModelPart.allCases.count)
+        // The standard recognizer is one of the parts.
+        #expect(ModelNotice.all.count == ModelPart.allCases.count + SpeechEngine.all.count - 1)
+        for engine in SpeechEngine.all where engine.id != SpeechEngine.standard.id {
+            let notice = ModelNotice.all.first { $0.name == engine.model.name }
+            #expect(notice?.text.contains(engine.package.repository) == true)
+        }
         #expect(ModelNotice.all.filter { $0.license == "CC-BY-4.0" }.allSatisfy { $0.text.contains("Changed:") })
         #expect(ModelNotice.all[0].text.contains("END OF TERMS AND CONDITIONS"))
-        #expect(ModelNotice.all[2].text.contains("Silero Team"))
+        #expect(ModelNotice.all[4].text.contains("Silero Team"))
     }
 }

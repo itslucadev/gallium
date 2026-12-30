@@ -29,8 +29,9 @@ struct LocalModelFiles: Sendable {
     var isComplete: Bool { store.isComplete(Self.model) && llama.isComplete }
 
     func fetch(progress: @Sendable (Double) -> Void) async throws {
+        try await store.fetch([Self.model], progress: progress)
+        // Afterwards: with the weights in the folder nobody deletes it any more.
         try await llama.fetch()
-        try await store.fetch([Self.runtime, Self.model], progress: progress)
     }
 
     func remove() async throws {
