@@ -31,7 +31,7 @@ The chain becomes: echo cancelling -> level gate -> voice detection -> voice ID 
 | Voice ID, 2 s or more | confirmed from cosine 0.35, rejected below 0.25, unsure in between | second measurement |
 | Voice ID, 0.5 to 2 s | confirmed from 0.35, rejected below 0.15, unsure in between | second measurement |
 | Voice ID, under 0.5 s | always unsure | the user scores too low to tell |
-| Speech heard again after the clips | under 1.5 s, at most 150 ms more | second measurement |
+| Speech heard again after the clips | under 1.5 s, at most 450 ms more | measured with a busy Mac, 30 Dec 2026 |
 | Loopback lead over microphone | 40 to 100 ms | up to 400 ms worked in simulation |
 | Echo canceller | LocalVQE v1.3, 16 ms blocks | best recognition during interruptions; v1.2 is the cheaper option |
 
@@ -178,7 +178,15 @@ Alone, Parakeet often takes a short German command for another language. Speech 
 
 English gets slightly worse (2 commands better, 4 worse). No word of a clip ended up in any of the 176 texts. Of 110 noises and pieces of music none got words that had none before. One piece of a song got more words than without the clips.
 
-It takes 120 ms more in the median and at most 130 ms on a quiet M2 Pro. With other builds running it was 196 and 332 ms. So the clips are left out when they would take more than 150 ms together: a busy Mac understands short commands as badly as before, but not later.
+It takes 120 ms more in the median and at most 130 ms on a quiet M2 Pro. With other builds running it was 196 and 332 ms. At first the clips were left out when they would take more than 150 ms together. That was wrong: a busy Mac lost them for most commands. Since 30 Dec 2026 they may take 450 ms. The pause is noticed after 150 ms and speech ends after 750 ms of quiet, so the final text comes no later. Only what counts at the pause itself, like "stop", comes later on a busy Mac, by at most those 450 ms.
+
+| 48 short German commands, system voices | At most 150 ms | At most 450 ms |
+| --- | --- | --- |
+| Other work running | 66%, median 153 ms | - |
+| Plus 20 busy processes | 68%, median 154 ms | 95%, median 239 ms, p90 316 ms |
+| Plus 40 busy processes | - | 93%, median 346 ms, p90 505 ms |
+
+The times count from the pause to the text. Without any limit it was 95% as well.
 
 **The clips are made on the user's Mac**, by its system voices after every start, silently and in memory only. The license of macOS (section 2 F) allows the voices only on the Mac itself and forbids redistributing recordings of them, so none are shipped. Without a German and an English voice there are no clips and the plain text counts.
 
