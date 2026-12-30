@@ -41,7 +41,7 @@ struct LocalModelFiles: Sendable {
 
     /// Throws and deletes the weights if they are not what was downloaded. Takes about a second.
     func checkWeights() async throws {
-        guard try ModelStore.checksum(of: weights) == Self.model.files[0].sha256 else {
+        guard try Self.model.files[0].isRight(at: weights) else {
             await store.removeDamaged(in: Self.model)
             throw Problem.unavailable(service: Self.service)
         }

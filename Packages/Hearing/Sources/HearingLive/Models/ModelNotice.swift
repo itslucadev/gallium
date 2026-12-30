@@ -40,15 +40,6 @@ public struct ModelNotice: Sendable, Equatable, Identifiable {
                 Provided as is, without warranties of any kind.
                 """),
         ModelNotice(
-            name: "Qwen3-ASR 1.7B", license: "Apache-2.0",
-            text: """
-                Speech recognition by the Qwen team, Alibaba Cloud. Downloaded only if it is chosen.
-                https://huggingface.co/Qwen/Qwen3-ASR-1.7B
-                Changed: converted to GGUF and quantized to 8 bits by ggml-org.
-                https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF
-
-                """ + resource("Apache-2.0")),
-        ModelNotice(
             name: "Silero VAD", license: "MIT",
             text: """
                 Voice detection.

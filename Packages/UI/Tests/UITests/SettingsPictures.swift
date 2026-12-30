@@ -41,6 +41,8 @@ struct SettingsPictures {
         var hasConflict = false
         var localModel = LocalModelState.absent
         var speechModels = FakeSpeechModels.example
+        /// What was typed as the address of a model, and what came of it.
+        var search = (address: "", phase: SpeechModelSearch.Phase.idle)
         var isDataOpen = false
         /// Shows the end of a long page.
         var isAtEnd = false
@@ -135,7 +137,7 @@ struct SettingsPictures {
                     $0.isAtEnd = true
                     $0.speechModels.chosen = "parakeet-ultra"
                     $0.speechModels.entries[1].state = .downloading(0.42)
-                    $0.speechModels.entries[2].state = .ready
+                    $0.speechModels.entries.append(FakeSpeechModels.added)
                 }
             ),
             (
@@ -143,9 +145,30 @@ struct SettingsPictures {
                 Scene(.listening) {
                     $0.microphones = []
                     $0.isAtEnd = true
-                    $0.speechModels.chosen = "qwen3-asr-1.7b"
+                    $0.speechModels.chosen = "parakeet-ultra"
                     $0.speechModels.entries[1].state = .failed(.offline)
-                    $0.speechModels.entries[2].state = .broken
+                    $0.speechModels.entries.append(.init(FakeSpeechModels.added.model, .broken))
+                }
+            ),
+            (
+                "listening-models-found",
+                Scene(.listening) {
+                    $0.isAtEnd = true
+                    $0.search = ("https://huggingface.co/somebody/some-speech-model", .found(FakeSpeechModels.offer))
+                    $0.speechModels.entries.append(FakeSpeechModels.added)
+                }
+            ),
+            (
+                "listening-models-refused",
+                Scene(.listening) {
+                    $0.isAtEnd = true
+                    $0.search = (
+                        "TelegramMessenger/TinyASR",
+                        .refused(
+                            .unsupported(
+                                found: "TinyASR (tzf)",
+                                supported: ["Parakeet TDT (Core ML)", "GGUF + audio mmproj"]))
+                    )
                 }
             ),
             ("listening-key", Scene(.listening) { $0.choices.listening = .whileKeyHeld }),
@@ -298,7 +321,9 @@ struct SettingsPictures {
             place: place, session: session, setup: setup,
             localModel: LocalModelSetup(FakeLocalModel(state: scene.localModel), setup: setup, state: scene.localModel),
             speechModels: SpeechModelSetup(
-                FakeSpeechModels(scene.speechModels), setup: setup, snapshot: scene.speechModels),
+                FakeSpeechModels(scene.speechModels), setup: setup, snapshot: scene.speechModels,
+                search: SpeechModelSearch(
+                    FakeSpeechModels(), address: scene.search.address, phase: scene.search.phase)),
             permissions: permissions,
             enrollment: EnrollmentModel(
                 enrollment: FakeVoiceEnrollment(events: scene.microphones.map { .finished($0) }),

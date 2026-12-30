@@ -25,9 +25,6 @@ public final class LocalServer: Sendable {
         kill "$guard" 2>/dev/null
         """
 
-    /// Stands for the sound or picture in a prompt.
-    public static let mediaMarker = "<__media__>"
-
     private let process = Process()
     private let input = Pipe()
     private let output = Pipe()
@@ -51,8 +48,8 @@ public final class LocalServer: Sendable {
             ["-c", Self.keeper, "gallium-model", program.path(percentEncoded: false)] + arguments
         // Not as an argument, because everybody on the Mac can read those. Nothing of Gallium's own environment.
         process.environment = [
-            "LLAMA_API_KEY": key, "LLAMA_MEDIA_MARKER": Self.mediaMarker, "PATH": "/usr/bin:/bin",
-            "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
+            "LLAMA_API_KEY": key, "PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(),
+            "TMPDIR": NSTemporaryDirectory(),
         ]
         process.standardInput = input
         process.standardOutput = output
@@ -131,7 +128,33 @@ public final class LocalServer: Sendable {
         return answer.body
     }
 
-    private func send(_ path: String, _ body: Data?, limit: Duration) async throws -> (body: Data, status: Int) {
+    /// Writes down what is said. The program asks every model in the way that model was made for.
+    /// - Parameter wave: A whole WAV file.
+    /// - Parameter longest: The most tokens of an answer.
+    public func transcribe(_ wave: Data, longest: Int, limit: Duration) async throws -> String {
+        struct Answer: Decodable { let text: String }
+        let border = "gallium-\(UUID().uuidString)"
+        var form = Data()
+        func add(_ name: String, _ value: Data, _ more: String = "") {
+            form += Data("--\(border)\r\nContent-Disposition: form-data; name=\"\(name)\"\(more)\r\n\r\n".utf8)
+            form += value + Data("\r\n".utf8)
+        }
+        for (name, value) in [("response_format", "json"), ("temperature", "0"), ("max_tokens", "\(longest)")] {
+            add(name, Data(value.utf8))
+        }
+        add("file", wave, "; filename=\"speech.wav\"\r\nContent-Type: audio/wav")
+        form += Data("--\(border)--\r\n".utf8)
+        let answer = try await send(
+            "v1/audio/transcriptions", form, type: "multipart/form-data; boundary=\(border)", limit: limit)
+        guard answer.status == 200, let text = try? JSONDecoder().decode(Answer.self, from: answer.body).text else {
+            throw Problem.unavailable(service: service)
+        }
+        return text
+    }
+
+    private func send(
+        _ path: String, _ body: Data?, type: String = "application/json", limit: Duration
+    ) async throws -> (body: Data, status: Int) {
         guard let port = state.withLock({ $0.port }), let url = URL(string: "http://127.0.0.1:\(port)/\(path)") else {
             throw Problem.unavailable(service: service)
         }
@@ -140,7 +163,7 @@ public final class LocalServer: Sendable {
         if let body {
             request.httpMethod = "POST"
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(type, forHTTPHeaderField: "Content-Type")
         }
         let (data, response) = try await session.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)

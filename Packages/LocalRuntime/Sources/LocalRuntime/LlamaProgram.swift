@@ -104,7 +104,7 @@ public struct LlamaProgram: Sendable {
     }
 
     private func isProgramRight(in folder: URL) -> Bool {
-        Self.programs.allSatisfy { (try? ModelStore.checksum(of: folder.appending(path: $0.path))) == $0.sha256 }
+        Self.programs.allSatisfy { (try? $0.isRight(at: folder.appending(path: $0.path))) == true }
             && (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).count)
                 == Self.programs.count
     }
@@ -113,7 +113,7 @@ public struct LlamaProgram: Sendable {
     private func unpack() async throws {
         let files = FileManager.default
         let archive = store.location(of: Self.package).appending(path: Self.package.files[0].path)
-        guard try ModelStore.checksum(of: archive) == Self.package.files[0].sha256 else {
+        guard try Self.package.files[0].isRight(at: archive) else {
             await store.removeDamaged(in: Self.package)
             throw Problem.unavailable(service: service)
         }

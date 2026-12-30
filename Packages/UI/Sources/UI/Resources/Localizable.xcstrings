@@ -5135,6 +5135,40 @@
         }
       }
     },
+    "speechModel.address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modell von Hugging Face"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Model from Hugging Face"
+          }
+        }
+      }
+    },
+    "speechModel.address.note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Ausprobieren. Gallium lädt nur das Modell, nie Programme, und prüft nur, ob es läuft, nicht wie gut es ist. Der erste Start kann Minuten dauern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For trying out. Gallium loads only the model, never programs, and checks that it runs, not how good it is. The first start can take minutes."
+          }
+        }
+      }
+    },
     "speechModel.broken %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5237,6 +5271,40 @@
         }
       }
     },
+    "speechModel.facts.added %@ %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@, %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "speechModel.format %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format: %1$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format: %1$@"
+          }
+        }
+      }
+    },
     "speechModel.inUse" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5254,6 +5322,57 @@
         }
       }
     },
+    "speechModel.license %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lizenz: %1$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "License: %1$@"
+          }
+        }
+      }
+    },
+    "speechModel.license.none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Lizenz angegeben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No license given"
+          }
+        }
+      }
+    },
+    "speechModel.look" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check"
+          }
+        }
+      }
+    },
     "speechModel.note" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5267,6 +5386,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle laufen auf diesem Mac, deine Stimme verlässt ihn nie. Du kannst weiter sprechen, während ein anderes geladen wird."
+          }
+        }
+      }
+    },
+    "speechModel.room %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ frei auf der Festplatte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@ free on the disk"
+          }
+        }
+      }
+    },
+    "speechModel.size %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@"
           }
         }
       }
@@ -5301,6 +5454,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Benutzen"
+          }
+        }
+      }
+    },
+    "speechModel.variant" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version"
           }
         }
       }

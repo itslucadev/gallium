@@ -10,7 +10,7 @@ public struct LocalModelNotice: Sendable, Equatable {
     public static let all = [
         LocalModelNotice(
             name: "llama.cpp", license: "MIT",
-            text: "Runs the local model and Qwen3-ASR. Downloaded only with one of them.\n"
+            text: "Runs the local model and speech models that the user added. Downloaded only with one of them.\n"
                 + "https://github.com/ggml-org/llama.cpp\n\n" + resource("Runtime-MIT")),
         LocalModelNotice(
             name: "Swooplet-Omni-2B", license: "LFM Open License 1.0",

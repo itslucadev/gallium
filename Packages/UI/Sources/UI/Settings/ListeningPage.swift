@@ -52,6 +52,7 @@ struct ListeningPage: View {
             }
             voiceID
             SpeechModelSection(model: speechModels)
+            SpeechModelSearchSection(model: speechModels)
         }
         .task { await enrollment.load() }
         .sheet(isPresented: $isTeaching) { EnrollmentSheet(enrollment: enrollment, session: session) }

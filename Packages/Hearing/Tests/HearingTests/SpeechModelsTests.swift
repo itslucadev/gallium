@@ -15,6 +15,8 @@ private final class Shelf: ModelTransport {
         var brokenOnce: Set<String> = []
         /// Starting does not end.
         var isSlow = false
+        /// The same for these alone.
+        var stuck: Set<String> = []
         var starts: [String] = []
         var stopped: [String] = []
         var isOffline = false
@@ -49,7 +51,9 @@ private final class Shelf: ModelTransport {
             package: ModelPackage(repository: "test/\(name)", revision: "1", files: [file])
         ) { [self] _, _ in
             state.withLock { $0.starts.append(name) }
-            while state.withLock({ $0.isSlow }) { try await Task.sleep(for: .milliseconds(1)) }
+            while state.withLock({ $0.isSlow || $0.stuck.contains(name) }) {
+                try await Task.sleep(for: .milliseconds(1))
+            }
             if state.withLock({ $0.broken.contains(name) || $0.brokenOnce.remove(name) != nil }) { throw TimedOut() }
             return RunningRecognizer(recognizer: Named(name: name, shelf: self), usesClips: name == "standard") {
                 self.state.withLock { $0.stopped.append(name) }
@@ -57,7 +61,7 @@ private final class Shelf: ModelTransport {
         }
     }
 
-    func models(chosen: String? = nil, here: [String]) throws -> LiveSpeechModels {
+    func models(chosen: String? = nil, here: [String], patience: Duration = .seconds(60)) throws -> LiveSpeechModels {
         for name in here {
             let place = folder.appending(path: "test--\(name)")
             try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
@@ -65,7 +69,7 @@ private final class Shelf: ModelTransport {
         }
         return LiveSpeechModels(
             chosen: chosen, folder: folder, engines: ["standard", "other", "third"].map(engine),
-            store: ModelStore(folder: folder, service: "test", transport: self))
+            store: ModelStore(folder: folder, service: "test", transport: self), patience: patience)
     }
 
     func open(_ url: URL, from offset: Int) async throws -> ModelResponse {
@@ -112,6 +116,32 @@ private final class Shelf: ModelTransport {
         #expect(shelf.state.withLock { $0.starts.isEmpty })
         #expect(try await heard(models.loaded()) == "other")
         #expect(shelf.state.withLock { $0.starts } == ["other"])
+    }
+
+    /// The Neural Engine can prepare a new model for many minutes.
+    @Test func theNextChoiceDoesNotWaitForAModelThatLoadsForEver() async throws {
+        let models = try shelf.models(here: ["standard", "other", "third"])
+        let recognizer = try await models.loaded()
+        shelf.state.withLock { $0.stuck = ["other"] }
+        await models.use("other")
+        try await until { self.shelf.state.withLock { $0.starts.contains("other") } }
+        try await change(models, to: "third")
+        #expect(try await heard(recognizer) == "third")
+        #expect(await now(models)["other"]?.state == .ready)
+        // Nobody needs it any more when it is there at last.
+        shelf.state.withLock { $0.stuck = [] }
+        try await until { self.shelf.state.withLock { $0.stopped.contains("other") } }
+        #expect(await now(models).inUse == "third")
+    }
+
+    @Test func aModelThatLoadsForEverIsGivenUp() async throws {
+        let models = try shelf.models(here: ["standard", "other"], patience: .milliseconds(20))
+        let recognizer = try await models.loaded()
+        shelf.state.withLock { $0.stuck = ["other"] }
+        defer { shelf.state.withLock { $0.stuck = [] } }
+        await models.use("other")
+        try await until { await self.now(models)["other"]?.state == .broken }
+        #expect(try await heard(recognizer) == "standard")
     }
 
     @Test func switchesWithoutANewStart() async throws {
@@ -279,7 +309,7 @@ private final class Shelf: ModelTransport {
         #expect(SpeechEngine.all[0].id == SpeechEngine.standard.id)
         for engine in SpeechEngine.all {
             #expect(engine.package.revision.count == 40)
-            #expect(engine.package.files.allSatisfy { $0.sha256.count == 64 && $0.size > 0 })
+            #expect(engine.package.files.allSatisfy { $0.checksum.isPlausible && $0.size > 0 })
             #expect(!String(localized: engine.model.note).hasPrefix("speechModel."))
         }
     }

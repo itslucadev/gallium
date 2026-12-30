@@ -1,6 +1,5 @@
 import Foundation
 import Hearing
-import LocalRuntime
 
 @testable import Downloads
 @testable import HearingLive
@@ -8,9 +7,12 @@ import LocalRuntime
 /// Compares recognizers on the same audio. Nothing is audible, nothing is recorded.
 ///
 ///     recognizer-check voices               only makes the voices, once
-///     recognizer-check <parakeet|folder of Parakeet Ultra or Qwen> [--groups shortGerman,names] [--noise 10]
+///     recognizer-check <parakeet|folder of Parakeet Ultra> [--groups shortGerman,names] [--noise 10]
+///     recognizer-check --program <path> [its arguments] -- [...]   a recognizer outside of Gallium, see `ProgramRecognizer`
+///     recognizer-check --address <address on Hugging Face> [folder for the download]
 ///     recognizer-check <...> --nothing      audio without speech
 ///     recognizer-check <...> --length       time against length
+///     recognizer-check <...> --patience <ms>  what the clips for short speech may take, else as in the app
 ///     recognizer-check <...> --recordings   a JSON object {"text", "wave" (base64), "group"} per line from the input;
 ///                                           prints numbers only
 @main
@@ -22,8 +24,14 @@ struct RecognizerCheck {
             arguments.firstIndex(of: name).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
         }
         if arguments[1] == "voices" { return try await voices() }
-        let subject = try await Subject.load(arguments[1])
-        defer { subject.server?.stop() }
+        if arguments[1] == "--address" { return try await address(arguments[2], arguments.dropFirst(3).first) }
+        var subject =
+            if arguments[1] == "--program" {
+                Subject(
+                    name: "program",
+                    recognizer: try ProgramRecognizer(Array(arguments[2...].prefix { $0 != "--" })))
+            } else { try await Subject.load(arguments[1]) }
+        if let patience = value("--patience").flatMap(Int.init) { subject.patience = .milliseconds(patience) }
         if arguments.contains("--nothing") {
             try await nothing(subject)
         } else if arguments.contains("--length") {
@@ -36,6 +44,33 @@ struct RecognizerCheck {
             }
             try await spoken(subject, groups ?? SpokenCase.Group.allCases, value("--noise").flatMap(Float.init))
         }
+    }
+
+    /// What Gallium finds at an address. With a folder it is downloaded there, tried and used, as in the app.
+    private static func address(_ address: String, _ folder: String?) async throws {
+        let models = LiveSpeechModels(folder: folder.map { URL(filePath: $0) } ?? .temporaryDirectory)
+        let offer: SpeechModelOffer
+        do { offer = try await models.look(at: address) } catch {
+            let refusal = error as? SpeechModelRefusal
+            return print("REFUSED \(refusal?.message.map { String(localized: $0) } ?? "\(error)")")
+        }
+        print("FOUND \(offer.repository) \(offer.commit), \(offer.license ?? "no license"), \(offer.format)")
+        for variant in offer.variants { print("  \(variant.name), \(variant.size / 1_000_000) MB") }
+        guard folder != nil else { return }
+        let recognizer = try await models.loaded()
+        let id = try await models.add(offer.variants[0], of: offer)
+        await models.use(id)
+        for await snapshot in await models.snapshots() {
+            let state = snapshot[id]?.state
+            if snapshot.inUse == id || state == .broken { print("\(state!), in use: \(snapshot.inUse ?? "-")") }
+            if case .failed = state { print("\(state!)") } else if snapshot.inUse != id, state != .broken { continue }
+            break
+        }
+        for item in SpokenCase.all.prefix(6) {
+            let audio = Audio.silence(0.5) + (try Audio.say(item.text, item.voices[0])) + Audio.silence(0.3)
+            print("  \(item.text) -> \(try await recognizer.text(of: audio, speech: UUID()))")
+        }
+        await models.stop()
     }
 
     private static func voices() async throws {
@@ -165,7 +200,7 @@ struct Subject {
     let name: String
     let recognizer: any SpeechRecognizer
     var clips: [[Float]] = []
-    var server: LocalServer?
+    var patience = HearingRules().patienceForClips
 
     static func load(_ name: String) async throws -> Subject {
         let models = URL.applicationSupportDirectory.appending(path: "Gallium/Models")
@@ -181,32 +216,14 @@ struct Subject {
             print("LOADED \(name) in \(ContinuousClock.now - start)")
             return Subject(name: name, recognizer: toolkit.recognizer, clips: clips)
         }
-        if name.contains("parakeet-ultra") {
-            let source = SystemVoiceClips()
-            var clips: [[Float]] = []
-            while clips.isEmpty {
-                clips = await source.ready()
-                try await Task.sleep(for: .milliseconds(100))
-            }
-            let recognizer = try await ParakeetRecognizer(folder: URL(filePath: name), version: .ultra)
-            return Subject(name: "ultra", recognizer: recognizer, clips: clips)
+        let source = SystemVoiceClips()
+        var clips: [[Float]] = []
+        while clips.isEmpty {
+            clips = await source.ready()
+            try await Task.sleep(for: .milliseconds(100))
         }
-        let folder = URL(filePath: name)
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "gguf" }
-        guard let weights = files.first(where: { !$0.lastPathComponent.hasPrefix("mmproj") }),
-            let ears = files.first(where: { $0.lastPathComponent.hasPrefix("mmproj") })
-        else { throw CocoaError(.fileNoSuchFile) }
-        let server = try LocalServer(
-            try await LlamaProgram(folder: models, service: name).program(),
-            arguments: QwenRecognizer.arguments(weights: weights, ears: ears), service: name)
-        try await server.waitUntilReady(.seconds(60))
-        print("LOADED \(folder.lastPathComponent) in \(ContinuousClock.now - start)")
-        let recognizer = QwenRecognizer(languages: ["German", "English"]) {
-            try await server.ask($0, limit: QwenRecognizer.patience)
-        }
-        _ = try await recognizer.text(of: Audio.silence(1), speech: UUID())
-        return Subject(name: folder.lastPathComponent, recognizer: recognizer, server: server)
+        let recognizer = try await ParakeetRecognizer(folder: URL(filePath: name), version: .ultra)
+        return Subject(name: "ultra", recognizer: recognizer, clips: clips)
     }
 
     func hear(_ audio: [Float]) async throws -> (String, Double) {
@@ -216,7 +233,7 @@ struct Subject {
         let text =
             isShort && !clips.isEmpty
             ? try await ShortSpeech.text(
-                of: audio, after: clips, with: recognizer, patience: HearingRules().patienceForClips)
+                of: audio, after: clips, with: recognizer, patience: patience)
             : try await recognizer.text(of: audio, speech: UUID())
         return (text, (ContinuousClock.now - start) / .milliseconds(1))
     }

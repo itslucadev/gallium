@@ -43,7 +43,7 @@ let package = Package(
         // Compares the recognizers with each other: `docs/speed.md`. Not part of the app.
         .executableTarget(
             name: "recognizer-check",
-            dependencies: ["Hearing", "HearingLive", "Downloads", "LocalRuntime"],
+            dependencies: ["Hearing", "HearingLive", "Downloads"],
             path: "Sources/RecognizerCheck",
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),

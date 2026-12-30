@@ -45,25 +45,68 @@ import Voice
     }
 
     @Test(.timeLimit(.minutes(1))) func cancellingTheChosenOneGoesBackToTheOneInUse() async {
-        store.update { $0.speechModel = "qwen3-asr-1.7b" }
+        store.update { $0.speechModel = "added" }
         let model = model {
-            $0.chosen = "qwen3-asr-1.7b"
+            $0.entries.append(.init(FakeSpeechModels.added.model, .downloading(0.5)))
+            $0.chosen = "added"
             $0.inUse = "parakeet-ultra"
-            $0.entries[2].state = .downloading(0.5)
         }
         let watching = Task { await model.watch() }
         defer { watching.cancel() }
-        model.delete("qwen3-asr-1.7b")
+        model.delete("added")
         #expect(store.current.speechModel == "parakeet-ultra")
-        while model.snapshot?["qwen3-asr-1.7b"]?.state != .absent { await Task.yield() }
+        while model.snapshot?["added"] != nil { await Task.yield() }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFoundModelIsAddedAndChosen() async {
+        let model = model()
+        model.search.look()
+        #expect(model.search.phase == .idle)
+        model.search.address = "somebody/some-speech-model"
+        model.search.look()
+        while model.search.phase == .looking { await Task.yield() }
+        #expect(model.search.phase == .found(FakeSpeechModels.offer))
+        #expect(model.search.variant == FakeSpeechModels.offer.variants[0])
+        model.search.variant = FakeSpeechModels.offer.variants[1]
+        model.addFound()
+        while store.current.speechModel == nil { await Task.yield() }
+        #expect(store.current.speechModel == FakeSpeechModels.offer.variants[1].id)
+        #expect(model.search.address.isEmpty && model.search.phase == .idle)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func whatCannotBeUsedIsExplained() async {
+        let search = SpeechModelSearch(control)
+        control.find(.failure(.needsSignIn))
+        search.address = "a/b"
+        search.look()
+        while search.phase == .looking { await Task.yield() }
+        #expect(search.phase == .refused(.needsSignIn))
+        // Another address, another answer.
+        search.address = "a/c"
+        #expect(search.phase == .idle)
+        let all: [SpeechModelRefusal] = [
+            .notAnAddress, .notHuggingFace, .notFound, .needsSignIn, .unsupported(found: "X", supported: ["Y"]),
+            .unsupported(found: nil, supported: ["Y"]), .problem(.offline),
+        ]
+        let texts = all.map { SpeechModelSearchSection.message($0).string }
+        #expect(Set(texts).count == all.count && !texts.contains { $0.contains("speechModel.") })
+    }
+
+    @Test func whatDoesNotFitIsNotDownloaded() async {
+        let offer = SpeechModelOffer(
+            repository: "a/b", commit: "c", license: nil, format: "F", variants: [.init(id: "1", name: "1", size: 10)],
+            freeSpace: 9)
+        let search = SpeechModelSearch(control, address: "a/b", phase: .found(offer))
+        #expect(await search.add() == nil)
+        #expect(search.phase == .found(offer))
     }
 
     @Test func everyRowSaysWhatIsTrue() {
         var snapshot = FakeSpeechModels.example
-        #expect(rows(snapshot) == [.inUse, .absent, .absent])
+        #expect(rows(snapshot) == [.inUse, .absent])
+        snapshot.entries.append(FakeSpeechModels.added)
         snapshot.chosen = "parakeet-ultra"
         snapshot.entries[1].state = .downloading(0.5)
-        snapshot.entries[2].state = .ready
         #expect(
             rows(snapshot) == [
                 .ready(canDelete: false), .downloading(0.5, canDelete: true), .ready(canDelete: true),
@@ -77,6 +120,9 @@ import Voice
         #expect(rows(snapshot)[0] == .downloading(0.5, canDelete: false))
         snapshot.entries[0].state = .failed(.offline)
         #expect(rows(snapshot)[0] == .failed(.offline, canDelete: false))
+        // Nobody measured it, so there is its origin instead of a number of languages.
+        let facts = SpeechModelSection.facts(FakeSpeechModels.added.model).string
+        #expect(facts.contains("somebody/some-speech-model") && facts.contains("cc-by-4.0"))
         #expect(SpeechModelSection.problem(.broken, snapshot)?.string.contains("Parakeet v3") == true)
     }
 

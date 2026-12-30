@@ -82,10 +82,13 @@ Measured on 30 Dec 2026, results and decision in ADR 0012. `recognizer-check` sa
 C="Packages/Hearing/.build/release/recognizer-check"
 swift build -c release -Xswiftc -enable-testing --package-path Packages/Hearing --product recognizer-check
 $C voices                                      # makes the voices once
-$C parakeet                                    # or the folder of Parakeet Ultra or Qwen
+$C parakeet                                    # or the folder of Parakeet Ultra
 $C parakeet --noise 10 --groups shortGerman
 $C parakeet --nothing                          # music, street, typing, silence
 $C parakeet --length                           # time against length
+$C parakeet --groups shortGerman --patience 150  # another limit for the clips of short speech, in ms
+$C --program <path> <arguments> -- --nothing   # a program of your own, see `ProgramRecognizer`
+$C --address <address on Hugging Face> [folder]  # what Gallium finds; with a folder it is downloaded and tried
 ```
 
 `--recordings` compares models on real recordings, which it reads from its input. It prints only numbers. The recordings stay where they are and are never part of the repository.
@@ -99,16 +102,16 @@ Packages/Speed/.build/debug/gallium-speed --interrupt --speech-model parakeet-ul
 
 One run of each of the 15 sentences, milliseconds after the last word, median / longest. One run says whether it works, not which model is faster by a few hundredths.
 
-| | Parakeet v3 | Parakeet Ultra | Qwen3-ASR 1.7B |
-| --- | --- | --- | --- |
-| Right | 15 of 15 | 15 of 15 | 15 of 15 |
-| Final text, one step | 777 / 796 | 781 / 811 | 775 / 2488 |
-| First action, one step | 655 / 1762 | 605 / 1540 | 758 / 2748 |
-| First action, with a pause | 978 / 1128 | 991 / 1200 | 1273 / 1566 |
-| Answer silent, after the first sound (3 cases) | 208 to 225 | 82 to 151 | 77 to 295 |
-| Task stopped, after the last word (2 cases) | 305, 320 | -359, 286 | 400, 414 |
+| | Parakeet v3 | Parakeet Ultra |
+| --- | --- | --- |
+| Right | 15 of 15 | 15 of 15 |
+| Final text, one step | 777 / 796 | 781 / 811 |
+| First action, one step | 655 / 1762 | 605 / 1540 |
+| First action, with a pause | 978 / 1128 | 991 / 1200 |
+| Answer silent, after the first sound (3 cases) | 208 to 225 | 82 to 151 |
+| Task stopped, after the last word (2 cases) | 305, 320 | -359, 286 |
 
-The longest times of Qwen are those of the first sentence after it was loaded.
+Measure on a calm Mac, or say that it was busy: until 30 Dec 2026 a busy one left out the clips for short speech, and Parakeet v3 fell from 95 to 66% for short German commands (ADR 0002).
 
 ## Limits
 

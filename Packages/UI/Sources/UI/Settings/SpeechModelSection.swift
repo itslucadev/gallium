@@ -10,10 +10,15 @@ import SwiftUI
 final class SpeechModelSetup {
     /// Nil until the models told their state.
     private(set) var snapshot: SpeechModelsSnapshot?
+    let search: SpeechModelSearch
     private let control: any SpeechModelControl
     private let setup: SetupModel
 
-    init(_ control: any SpeechModelControl, setup: SetupModel, snapshot: SpeechModelsSnapshot? = nil) {
+    init(
+        _ control: any SpeechModelControl, setup: SetupModel, snapshot: SpeechModelsSnapshot? = nil,
+        search: SpeechModelSearch? = nil
+    ) {
+        self.search = search ?? SpeechModelSearch(control)
         self.control = control
         self.setup = setup
         self.snapshot = snapshot
@@ -29,6 +34,14 @@ final class SpeechModelSetup {
             Task { await control.use(id) }
         } else {
             setup.change { $0.speechModel = id == snapshot.standard ? nil : id }
+        }
+    }
+
+    /// Puts what was found on the list and uses it.
+    func addFound() {
+        Task {
+            guard let id = await search.add() else { return }
+            setup.change { $0.speechModel = id }
         }
     }
 
@@ -148,8 +161,14 @@ struct SpeechModelSection: View {
     }
 
     static func facts(_ model: SpeechModel) -> LocalizedStringResource {
-        let size = Int64(model.size).formatted(.byteCount(style: .file).locale(InterfaceLanguage.locale))
-        return .ui("speechModel.facts \(size) \(model.languages)")
+        if let languages = model.languages { return .ui("speechModel.facts \(size(model.size)) \(languages)") }
+        guard let origin = model.origin else { return .ui("speechModel.size \(size(model.size))") }
+        let license = SpeechModelSearchSection.license(origin.license).string
+        return .ui("speechModel.facts.added \(size(model.size)) \(origin.repository) \(license)")
+    }
+
+    static func size(_ bytes: Int) -> String {
+        Int64(bytes).formatted(.byteCount(style: .file).locale(InterfaceLanguage.locale))
     }
 
     static func problem(_ row: SpeechModelRow, _ snapshot: SpeechModelsSnapshot) -> LocalizedStringResource? {

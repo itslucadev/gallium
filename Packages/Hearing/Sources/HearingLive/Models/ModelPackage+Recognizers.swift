@@ -60,15 +60,4 @@ extension ModelPackage {
                 path: "parakeet_vocab.json", size: 151_122,
                 sha256: "7ec60e05f1b24480736ec0eed40900f4626bce1fa9a60fd700ec7e2a59198735"),
         ])
-
-    static let qwen = ModelPackage(
-        repository: "ggml-org/Qwen3-ASR-1.7B-GGUF", revision: "3b2c29585c2180452ccb14d3b6b58127f352400d",
-        files: [
-            ModelFile(
-                path: "Qwen3-ASR-1.7B-Q8_0.gguf", size: 2_165_035_232,
-                sha256: "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d"),
-            ModelFile(
-                path: "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", size: 355_709_376,
-                sha256: "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883"),
-        ])
 }

@@ -31,6 +31,18 @@ import Testing
         #expect(keys.allSatisfy { $0.count > 40 })
     }
 
+    @Test func soundGoesInAndTextComesOut() async throws {
+        let stub = try await StubServer { $0.path == "/v1/audio/transcriptions" ? #"{"text":"Hello."}"# : nil }
+        let server = try stub.process()
+        defer { server.stop() }
+        try await server.waitUntilReady(.seconds(30))
+        #expect(try await server.transcribe(Data("RIFF".utf8), longest: 7, limit: .seconds(30)) == "Hello.")
+        let request = try #require(stub.requests.last)
+        #expect(request.headers.contains("multipart/form-data; boundary=gallium-"))
+        #expect(
+            request.body.contains("name=\"max_tokens\"\r\n\r\n7\r\n") && request.body.contains("\r\n\r\nRIFF\r\n--"))
+    }
+
     @Test func theProgramEndsWhenItIsToldTo() async throws {
         defer { try? FileManager.default.removeItem(at: note) }
         let server = try await StubServer().process(noting: note)

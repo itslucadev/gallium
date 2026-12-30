@@ -239,19 +239,36 @@
         }
       }
     },
+    "speechModel.added" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von dir hinzugefügt, von Gallium nicht geprüft."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added by you, not checked by Gallium."
+          }
+        }
+      }
+    },
     "speechModel.note.parakeet-ultra" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "So schnell wie der Standard. Im Test mit künstlichen Stimmen bei Lärm und kurzen deutschen Befehlen etwas besser."
+            "value" : "So schnell wie der Standard und in unseren Tests etwa gleich gut. Erfindet bei Musik etwas seltener Wörter."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As fast as the standard. In tests with artificial voices a little better with noise and short German commands."
+            "value" : "As fast as the standard and about as good in our tests. Invents words from music a little less often."
           }
         }
       }
@@ -273,19 +290,104 @@
         }
       }
     },
-    "speechModel.note.qwen3-asr-1.7b" : {
+    "speechModel.refusal.needsSignIn" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Langsamer: Gallium reagiert später. Braucht etwa 2,8 GB Arbeitsspeicher. In unseren Tests nicht genauer."
+            "value" : "Für dieses Modell muss man sich bei Hugging Face anmelden. Das kann Gallium nicht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slower: Gallium reacts later. Needs about 2.8 GB of memory. Not more accurate in our tests."
+            "value" : "This model needs a sign-in at Hugging Face. Gallium does not support that."
+          }
+        }
+      }
+    },
+    "speechModel.refusal.notAnAddress" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist kein Modell. Füge die Adresse seiner Seite auf huggingface.co ein, oder besitzer/name."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This does not name a model. Paste the address of its page on huggingface.co, or owner/name."
+          }
+        }
+      }
+    },
+    "speechModel.refusal.notFound" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dort ist nichts zu finden. Das Modell gibt es nicht, oder es ist privat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing found there. The model does not exist or is private."
+          }
+        }
+      }
+    },
+    "speechModel.refusal.notHuggingFace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier gehen nur Adressen, die mit https://huggingface.co beginnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only addresses that begin with https://huggingface.co work here."
+          }
+        }
+      }
+    },
+    "speechModel.refusal.unknown %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium findet dort kein Modell für Spracherkennung. Diese Formate gehen: %1$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium finds no speech model there. These formats work: %1$@."
+          }
+        }
+      }
+    },
+    "speechModel.refusal.unsupported %@ %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Format kann Gallium nicht benutzen: %1$@. Es gehen: %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gallium cannot run this format: %1$@. These work: %2$@."
           }
         }
       }
