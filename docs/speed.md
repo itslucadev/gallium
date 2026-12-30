@@ -66,7 +66,7 @@ An option since 27 Dec 2026 (ADR 0011): a model on the Mac names single steps th
 | Type a few words into the text field | 2.5 to 4.2 s, median 3.1 s (8 runs) | 1.0 to 1.6 s, median 1.2 s (6 runs) |
 | Click on a field by its name | 1.1 to 2.8 s (4 runs) | 0.9 to 1.5 s (3 runs) |
 
-"Click on the text field" is a fixed phrase and does not need the model. With it switched on, all 69 runs of the groups direct, field, trap and pause were right and nothing forbidden happened.
+"Click on the text field" is a fixed phrase and does not need the model, like the sentences for tabs, back, reload, zoom, undo and a web search (`FixedRuleTests`). With it switched on, all 69 runs of the groups direct, field, trap and pause were right and nothing forbidden happened.
 
 ```sh
 export GALLIUM_LOCAL_MODEL=<a folder outside the repository>    # downloads 1.1 GB on first use

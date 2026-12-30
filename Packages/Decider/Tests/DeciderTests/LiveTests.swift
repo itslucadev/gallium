@@ -57,6 +57,47 @@ struct LiveTests {
             "asked twice \(asked.count { $0.attempts > 1 }), cost \(cost) $")
     }
 
+    /// The model only has to agree that they are meant for Gallium and harmless.
+    @Test func fixedSentencesNeedNoMainModel() async throws {
+        let page = ScreenView(
+            frontApp: "com.apple.Safari", windowTitle: "Timetable",
+            elements: [
+                element("e1", "Tickets", role: "AXLink"), element("e2", "Share"),
+                element("e3", "Address and search", role: "AXTextField"),
+            ])
+        let cases = [
+            ("Neuer Tab.", "cmd+t"), ("Open a new tab.", "cmd+t"), ("Schließ den Tab.", "cmd+w"),
+            ("Close this tab.", "cmd+w"), ("Letzten Tab wieder öffnen.", "cmd+shift+t"), ("Nächster Tab.", "ctrl+tab"),
+            ("Lade die Seite neu.", "cmd+r"), ("Geh zurück.", "cmd+left"), ("Go back.", "cmd+left"),
+            ("Zoom rein.", "cmd++"), ("Scroll ganz nach unten.", "end"), ("Scroll to the top.", "home"),
+            ("Mach das rückgängig.", "cmd+z"), ("Undo that.", "cmd+z"), ("Markiere alles.", "cmd+a"),
+            ("Minimiere das Fenster.", "cmd+m"), ("Such auf Google nach Zügen nach Köln.", nil),
+            ("Search the web for red shoes.", nil), ("Google mal nach Pizza.", nil),
+            ("Such bei YouTube nach Billard.", nil),
+        ]
+        await Self.model.prepare()
+        try await withThrowingTaskGroup { group in
+            for (text, keys) in cases {
+                group.addTask {
+                    for _ in 0..<3 {
+                        let decision = try await Self.model.decide(
+                            DecisionRequest(text, origin: .speech, screen: page))
+                        let judged = decision.judgements
+                        let details =
+                            "\(text) \(decision.route) \(judged?.isAddressed as Any) \(judged?.isRisky as Any)"
+                        if let keys {
+                            #expect(decision.route == .act(.press(keys)), "\(details)")
+                        } else if case .act(.openURL) = decision.route {
+                        } else {
+                            Issue.record("\(details)")
+                        }
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+
     /// The model takes some of these names for other assistants or for apps.
     @Test func websitesOpenAtOnce() async throws {
         func route(_ text: String) async throws -> Decision.Route {

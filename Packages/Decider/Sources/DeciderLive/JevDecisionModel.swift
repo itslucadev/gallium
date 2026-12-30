@@ -85,7 +85,10 @@ public final class JevDecisionModel: DecisionModel {
             let apps = await catalogue.apps()
             let phrase = phrases.call(for: request.text, on: request.screen, apps: apps)
             // In "open Google" and "open ChatGPT" the name is what to open and not who is spoken to.
-            if phrase?.isOpening == true { answers.otherAssistant = 0 }
+            if phrase?.isOpening == true, !phrases.isSearch(request.text) { answers.otherAssistant = 0 }
+            // The rules in code account for every word and know what the key does. To the model "undo" sounds risky
+            // and "zoom in" like talk. Whether Gallium is meant stays its business.
+            if phrase?.isPress == true { (answers.task, answers.risky) = (1, 0) }
             var route = withDefaultApp(
                 rules.route(answers, origin: request.origin, options: options), for: request.text, apps: apps)
             // It knows only the plain click.
@@ -101,6 +104,9 @@ public final class JevDecisionModel: DecisionModel {
                 // The model does not know websites and takes an app with a similar name instead.
                 case .act(.openApp): (route, source) = (.act(phrase), .phrases)
                 case .askFirst(.openApp): (route, source) = (.askFirst(phrase), .phrases)
+                // It knows only a little scrolling, not the way to the end.
+                case .act(.scroll) where phrase.isPress: (route, source) = (.act(phrase), .phrases)
+                case .askFirst(.scroll) where phrase.isPress: (route, source) = (.askFirst(phrase), .phrases)
                 default: break
                 }
             }
@@ -435,6 +441,10 @@ extension ToolCall {
         default: false
         }
     }
+}
+
+extension ToolCall {
+    fileprivate var isPress: Bool { if case .press = self { true } else { false } }
 }
 
 extension ScreenView {
