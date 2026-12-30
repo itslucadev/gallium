@@ -666,6 +666,16 @@ private let area = element("AXTextArea", "Note")
         #expect(Expected(press("cmd+shift+d", in: state(app: "com.apple.mail"))) == .ask(.send))
     }
 
+    /// The keys behind the fixed sentences of the decision module.
+    @Test func keysForSpokenShortcutsNeverAsk() {
+        for keys in [
+            "cmd+t", "cmd+w", "cmd+shift+t", "ctrl+tab", "ctrl+shift+tab", "cmd+r", "cmd+left", "cmd+right", "cmd++",
+            "cmd+-", "end", "home", "cmd+m", "cmd+z", "cmd+shift+z", "cmd+a",
+        ] {
+            #expect(press(keys, in: state(app: "com.apple.Safari")) == .allow, "\(keys)")
+        }
+    }
+
     @Test func combosAreReadStrictly() {
         #expect(KeyCombo("cmd++") == KeyCombo(.command, .character("+")))
         #expect(KeyCombo("Cmd + Shift + N") == KeyCombo([.command, .shift], .character("n")))

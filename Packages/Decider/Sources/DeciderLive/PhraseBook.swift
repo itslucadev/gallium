@@ -54,6 +54,8 @@ struct PhraseBook: Sendable {
         let sentence = plain(text)
         if Self.scrollDown.contains(sentence) { return .scroll(.down, at: nil) }
         if Self.scrollUp.contains(sentence) { return .scroll(.up, at: nil) }
+        if let key = SpokenShortcuts.call(for: sentence, on: screen) { return key }
+        if let search = SpokenSearch.call(for: sentence) { return search }
         if let names = names(in: sentence, after: Self.open) {
             // Somebody who has an app of this name means the app.
             return (app(names, in: apps) ?? defaultApp(names, in: apps)).map { .openApp($0.bundleIdentifier) }
@@ -70,6 +72,9 @@ struct PhraseBook: Sendable {
         }
         return nil
     }
+
+    /// "Google" in it is a place or a verb, or somebody else who is spoken to. The model has to tell.
+    func isSearch(_ text: String) -> Bool { SpokenSearch.call(for: plain(text)) != nil }
 
     /// "The text field", "das Suchfeld": the only one there is, whatever it is called.
     private func field(_ names: Set<String>, on screen: ScreenView?) -> ScreenElement? {
@@ -94,7 +99,8 @@ struct PhraseBook: Sendable {
             let part = words[..<end].map { $0.trimmingCharacters(in: .punctuationCharacters.subtracting(["."])) }
                 .joined(separator: " ")
             guard let call = call(for: part, on: nil, apps: apps) else { continue }
-            guard call.isEasyToUndo else { return nil }
+            // The words of a search may go on: "hotels" and then "in Hamburg".
+            guard call.isEasyToUndo, SpokenSearch.call(for: plain(part)) == nil else { return nil }
             let mayGoOn = end == words.count && hasLongerName(plain(part), apps: apps)
             return FirstStep(
                 call, text: part, words: end, end: end < words.count ? .certain : mayGoOn ? .open : .likely)

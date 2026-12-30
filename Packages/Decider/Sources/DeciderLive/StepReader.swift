@@ -314,7 +314,7 @@ struct StepReader: Sendable {
     private func press(_ name: String, _ words: [String]) -> Action? {
         guard let shortcut = Self.shortcuts[name.filter(\.isLetter)],
             shortcut.needed.allSatisfy({ !$0.isDisjoint(with: words) }),
-            !shortcut.isForBrowsers || frontApp.map(Words.browsers.contains) == true
+            !shortcut.isForBrowsers || frontApp.map(Self.isBrowser) == true
         else { return nil }
         let known = shortcut.needed.reduce(shortcut.optional.union(Words.fillers)) { $0.union($1) }
         return known.isSuperset(of: words)
@@ -331,6 +331,8 @@ struct StepReader: Sendable {
         else { return nil }
         return Action(call: .scroll(direction, at: nil), description: "scroll \(name)")
     }
+
+    static func isBrowser(_ app: String) -> Bool { Words.browsers.contains(app) }
 
     /// Lower case, without punctuation.
     fileprivate static func words(_ text: String) -> [String] {
