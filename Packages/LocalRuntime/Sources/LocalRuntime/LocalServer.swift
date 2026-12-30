@@ -6,6 +6,8 @@ import Synchronization
 /// with Gallium, however that ends.
 public final class LocalServer: Sendable {
     private struct State {
+        /// Known as soon as the program listens.
+        var port: Int?
         var isGone = false
         var waiting: [CheckedContinuation<Void, Never>] = []
     }
@@ -26,7 +28,6 @@ public final class LocalServer: Sendable {
     private let process = Process()
     private let input = Pipe()
     private let state = Mutex(State())
-    private let port: Int
     private let key: String
     private let service: String
     private let session: URLSession
@@ -34,12 +35,12 @@ public final class LocalServer: Sendable {
     /// - Parameter arguments: Where the program listens is added to them.
     /// - Parameter service: How the model is called in a `Problem`.
     public convenience init(_ program: URL, arguments: [String], service: String) throws {
-        try self.init(program, arguments: arguments, service: service, port: try Self.freePort())
+        try self.init(program, arguments: arguments, service: service, port: nil)
     }
 
-    package init(_ program: URL, arguments: [String], service: String, port: Int) throws {
+    package init(_ program: URL, arguments: [String], service: String, port: Int?) throws {
         self.service = service
-        self.port = port
+        state.withLock { $0.port = port }
         key = Self.randomKey()
         let configuration = URLSessionConfiguration.ephemeral
         // Never through a proxy: this must not leave the Mac.
@@ -50,7 +51,7 @@ public final class LocalServer: Sendable {
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments =
             ["-c", Self.keeper, "gallium-model", program.path(percentEncoded: false)] + arguments
-            + ["--host", "127.0.0.1", "--port", "\(port)"]
+            + ["--host", "127.0.0.1", "--port", "0"]
         // Not as an argument, because everybody on the Mac can read those. Nothing of Gallium's own environment.
         process.environment = [
             "LLAMA_API_KEY": key, "PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(),
@@ -101,21 +102,39 @@ public final class LocalServer: Sendable {
         stop()
     }
 
-    /// Chosen here and not read from what the program writes: a model file could put another one there.
-    private static func freePort() throws -> Int {
-        let socket = socket(AF_INET, SOCK_STREAM, 0)
-        defer { close(socket) }
-        var address = sockaddr_in()
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        var size = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let isBound = withUnsafeMutablePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(socket, $0, size) == 0 && getsockname(socket, $0, &size) == 0
-            }
+    private var port: Int? {
+        if let port = state.withLock({ $0.port }) { return port }
+        let port = Self.port(ofChildrenOf: process.processIdentifier)
+        state.withLock { $0.port = port }
+        return port
+    }
+
+    /// Where a child of this process listens. macOS chooses the port and is asked for it. What the program writes may
+    /// come from the model file, and a port chosen here could be taken by somebody else before the program has it.
+    static func port(ofChildrenOf parent: pid_t) -> Int? {
+        var children = [pid_t](repeating: 0, count: 16)
+        let size = Int32(children.count * MemoryLayout<pid_t>.size)
+        let count = proc_listchildpids(parent, &children, size)
+        for child in children.prefix(max(0, Int(count))) {
+            if let port = port(of: child) { return port }
         }
-        guard isBound else { throw POSIXError(.EADDRNOTAVAIL) }
-        return Int(UInt16(bigEndian: address.sin_port))
+        return nil
+    }
+
+    private static func port(of process: pid_t) -> Int? {
+        var files = [proc_fdinfo](repeating: proc_fdinfo(), count: 1024)
+        let bytes = proc_pidinfo(
+            process, PROC_PIDLISTFDS, 0, &files, Int32(files.count * MemoryLayout<proc_fdinfo>.stride))
+        for file in files.prefix(max(0, Int(bytes)) / MemoryLayout<proc_fdinfo>.stride)
+        where file.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
+            var info = socket_fdinfo()
+            let size = Int32(MemoryLayout<socket_fdinfo>.size)
+            guard proc_pidfdinfo(process, file.proc_fd, PROC_PIDFDSOCKETINFO, &info, size) == size,
+                info.psi.soi_kind == SOCKINFO_TCP, info.psi.soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN
+            else { continue }
+            return Int(UInt16(truncatingIfNeeded: info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_lport).byteSwapped)
+        }
+        return nil
     }
 
     /// Returns when the model can answer.
@@ -161,7 +180,7 @@ public final class LocalServer: Sendable {
     private func send(
         _ path: String, _ body: Data?, type: String = "application/json", limit: Duration
     ) async throws -> (body: Data, status: Int) {
-        guard let url = URL(string: "http://127.0.0.1:\(port)/\(path)") else {
+        guard let port, let url = URL(string: "http://127.0.0.1:\(port)/\(path)") else {
             throw Problem.unavailable(service: service)
         }
         var request = URLRequest(url: url, timeoutInterval: limit / .seconds(1))

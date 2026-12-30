@@ -24,7 +24,7 @@ Luca wants to try out speech models: Gallium offers only a few, and a field take
 ## Risk
 
 - **Weights from strangers are read by large programs.** Core ML reads them inside Gallium, llama.cpp in a process of its own that may do whatever the user may do. A flaw there could be used by a file made for it. The checksum only proves that the file is the one on Hugging Face, not that it is harmless.
-- What llama.cpp writes is not read, because it repeats texts from the model file. Gallium chooses the port itself.
+- What llama.cpp writes is not read, because it repeats texts from the model file. Gallium asks macOS on which port the program listens.
 - **The trial does not say how good a model is.** It may still be slow, wrong or make up words.
 - **The first start can take many minutes** while the Neural Engine prepares a model. The old one listens meanwhile.
 - The clips for short speech (ADR 0002) are not used with GGUF models, because nobody measured what they do there.

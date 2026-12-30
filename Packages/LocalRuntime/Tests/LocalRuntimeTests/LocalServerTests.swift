@@ -43,6 +43,28 @@ import Testing
             request.body.contains("name=\"max_tokens\"\r\n\r\n7\r\n") && request.body.contains("\r\n\r\nRIFF\r\n--"))
     }
 
+    @Test func onlyThePortOfTheProgramItselfCounts() async throws {
+        let stub = try await StubServer()
+        let taken = Int(stub.port)
+        let shell = Process()
+        shell.executableURL = URL(filePath: "/bin/sh")
+        // It is listened to on a port that macOS chooses, whatever the program writes.
+        shell.arguments = ["-c", "echo listening on http://127.0.0.1:\(taken); /usr/bin/nc -l 127.0.0.1 0 & wait"]
+        shell.standardInput = FileHandle.nullDevice
+        shell.standardOutput = FileHandle.nullDevice
+        try shell.run()
+        var port: Int?
+        try await eventually {
+            port = LocalServer.port(ofChildrenOf: shell.processIdentifier)
+            return port != nil
+        }
+        #expect(port != taken && (1...65_535).contains(port ?? 0))
+        // Whoever connects ends it.
+        _ = try? await URLSession.shared.data(
+            for: URLRequest(url: URL(string: "http://127.0.0.1:\(port ?? 0)")!, timeoutInterval: 1))
+        shell.terminate()
+    }
+
     @Test func theProgramEndsWhenItIsToldTo() async throws {
         defer { try? FileManager.default.removeItem(at: note) }
         let server = try await StubServer().process(noting: note)
