@@ -182,11 +182,11 @@ It takes 120 ms more in the median and at most 130 ms on a quiet M2 Pro. With ot
 
 | 48 short German commands, system voices | At most 150 ms | At most 450 ms |
 | --- | --- | --- |
-| Other work running | 66%, median 153 ms | - |
-| Plus 20 busy processes | 68%, median 154 ms | 95%, median 239 ms, p90 316 ms |
-| Plus 40 busy processes | - | 93%, median 346 ms, p90 505 ms |
+| Quiet Mac | 95%, 156 / 167 ms | 95%, 143 / 156 ms |
+| 20 busy processes | 66 to 68%, 155 / 182 ms | 95%, 242 / 267 ms |
+| 40 busy processes | 64%, 133 / 244 ms | 87 to 93%, 367 / 639 ms |
 
-The times count from the pause to the text. Without any limit it was 95% as well.
+Exactly right, and median / p90 from the pause to the text, the same recordings everywhere. So it costs nothing on a quiet Mac and about 90 ms on a busy one. If even 450 ms are not enough, the clips are still left out, and the system log says so (`HearingLog.clipsLeftOut`).
 
 **The clips are made on the user's Mac**, by its system voices after every start, silently and in memory only. The license of macOS (section 2 F) allows the voices only on the Mac itself and forbids redistributing recordings of them, so none are shipped. Without a German and an English voice there are no clips and the plain text counts.
 
