@@ -83,7 +83,13 @@ struct WindowTests {
         func rows() -> [String: AccessibleElement] {
             Dictionary(AccessibleElement(window).all.map { ($0.identifier, $0) }) { first, _ in first }
         }
-        #expect(await eventually { rows()["settings.privacy"]?.isSelected == true })
+        // On a busy Mac the rows are there before their labels.
+        #expect(
+            await eventually {
+                let rows = rows()
+                return rows["settings.privacy"]?.isSelected == true
+                    && SettingsSection.allCases.allSatisfy { rows["settings.\($0.rawValue)"]?.label == $0.title.string }
+            })
         let found = rows()
         for section in SettingsSection.allCases {
             let row = try #require(found["settings.\(section.rawValue)"], "\(section)")
