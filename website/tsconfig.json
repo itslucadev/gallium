@@ -1,0 +1,16 @@
+{
+  "extends": "astro/tsconfigs/strictest",
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": false,
+    "types": ["node", "astro/client"]
+  },
+  "include": [
+    ".astro/types.d.ts",
+    "src",
+    "test",
+    "e2e",
+    "scripts",
+    "*.config.ts"
+  ],
+  "exclude": ["dist", "functions", "server"]
+}

@@ -1,0 +1,53 @@
+#!/bin/zsh
+# Checks the signature of a release build. macOS ties the user's permissions to the "designated requirement", so this
+# also proves that an update keeps them.
+# usage: scripts/release/verify <Gallium.app> [team ID]      without a team ID: an ad hoc signed dry run
+set -euo pipefail
+app=${1:A}
+team=${2:-}
+cd ${0:A:h}/../..
+app_id=app.getgallium.Gallium
+fail() { print -u2 -r -- "error: $*"; exit 1; }
+plist() { plutil -extract $1 raw -o - $app/Contents/Info.plist; }
+
+codesign --verify --deep --strict --verbose=1 $app
+[[ $(plist CFBundleIdentifier) == $app_id ]] || fail "the bundle ID changed: users would lose their permissions"
+[[ $(plist SUFeedURL) == https://* ]] || fail "the update feed is not https"
+[[ $(plist SURequireSignedFeed) == true && $(plist SUVerifyUpdateBeforeExtraction) == true ]] || fail "updates are not checked"
+[[ $(plist SUEnableSystemProfiling) == false ]] || fail "Sparkle would send a system profile"
+[[ -n $(plist SUPublicEDKey) ]] || [[ -z $team ]] || fail "the app has no update key"
+
+entitlements() { codesign --display --entitlements - --xml $1 2>/dev/null | plutil -convert json -o - - 2>/dev/null || true; }
+[[ $(entitlements $app) == $(plutil -convert json -o - App/Gallium.entitlements) ]] \
+  || fail "the entitlements differ from App/Gallium.entitlements"
+
+# Every program in the bundle, whatever a dependency may have added.
+count=0
+while IFS= read -r file; do
+  [[ $(file -b $file) == Mach-O* ]] || continue
+  count=$((count + 1))
+  name=${file#$app/}
+  info=$(codesign --display --verbose=4 $file 2>&1) || fail "$name is not signed"
+  [[ $info =~ 'flags=0x[0-9a-f]+\([^)]*runtime' ]] || fail "$name has no hardened runtime"
+  [[ $file == $app/Contents/MacOS/Gallium || $(entitlements $file) == (|\{\}) ]] || fail "$name has entitlements"
+  if [[ -n $team ]]; then
+    [[ $info == *$'\n'"TeamIdentifier=$team"$'\n'* ]] || fail "$name is not signed by team $team"
+    [[ $info == *$'\n'"Timestamp="* ]] || fail "$name has no secure timestamp"
+  fi
+done < <(find $app -type f)
+(( count >= 4 )) || fail "expected at least 4 programs (app, Sparkle, Autoupdate, Updater), found $count"
+
+if [[ -n $team ]]; then
+  # Names Apple, Developer ID and the team, but no single certificate: a new one from the same team keeps it.
+  requirement="identifier \"$app_id\" and anchor apple generic"
+  requirement+=" and certificate 1[field.1.2.840.113635.100.6.2.6] exists"
+  requirement+=" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+  requirement+=" and certificate leaf[subject.OU] = \"$team\""
+  codesign --verify --test-requirement="=$requirement" $app || fail "the app is not signed with Developer ID"
+  designated=$(codesign --display --requirements - $app 2>/dev/null | sed -n 's/^designated => //p')
+  # codesign prints the same rule with comments, and with or without quotes around the team.
+  normalized=$(print -r -- $designated | sed -E 's| */\* exists \*/| exists|g; s/"//g')
+  [[ $normalized == ${requirement//\"/} ]] \
+    || fail "the designated requirement changed, users would lose their permissions: $designated"
+fi
+print "verified ${app:t}: $count programs, $([[ -n $team ]] && print "team $team" || print "ad hoc")"

@@ -1,0 +1,244 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "address.insecure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address is not encrypted. Use https; http works only on this Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Adresse ist nicht verschlüsselt. Nimm https; http geht nur auf diesem Mac."
+          }
+        }
+      }
+    },
+    "address.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is not a web address. Example: https://api.example.com/v1"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist keine Webadresse. Beispiel: https://api.example.com/v1"
+          }
+        }
+      }
+    },
+    "billing.free" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs on this Mac, no charge"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft auf diesem Mac, kostenlos"
+          }
+        }
+      }
+    },
+    "billing.metered" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Billed by use"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Verbrauch bezahlt"
+          }
+        }
+      }
+    },
+    "billing.plan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of your plan"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teil deines Abos"
+          }
+        }
+      }
+    },
+    "data.antigravity" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your requests, the conversation, screenshots and the names of controls on the screen go to Google, through Antigravity and your sign-in. Your microphone audio is not sent."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Anfragen, das Gespräch, Bildschirmfotos und die Namen der Bedienelemente gehen an Google, über Antigravity und deine Anmeldung. Der Ton deines Mikrofons wird nicht gesendet."
+          }
+        }
+      }
+    },
+    "data.claude-code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your requests, the conversation, screenshots and the names of controls on the screen go to Anthropic, through Claude Code and your sign-in. Your microphone audio is not sent."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Anfragen, das Gespräch, Bildschirmfotos und die Namen der Bedienelemente gehen an Anthropic, über Claude Code und deine Anmeldung. Der Ton deines Mikrofons wird nicht gesendet."
+          }
+        }
+      }
+    },
+    "data.codex" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your requests, the conversation, screenshots and the names of controls on the screen go to OpenAI, through Codex and your sign-in. Your microphone audio is not sent."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Anfragen, das Gespräch, Bildschirmfotos und die Namen der Bedienelemente gehen an OpenAI, über Codex und deine Anmeldung. Der Ton deines Mikrofons wird nicht gesendet."
+          }
+        }
+      }
+    },
+    "data.custom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your requests, the conversation, screenshots and the names of controls on the screen go to the address you entered. With a server on this Mac, Gallium sends them nowhere else. Your microphone audio is not sent."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Anfragen, das Gespräch, Bildschirmfotos und die Namen der Bedienelemente gehen an die Adresse, die du eingetragen hast. Bei einem Server auf diesem Mac sendet Gallium sie nirgendwo anders hin. Der Ton deines Mikrofons wird nicht gesendet."
+          }
+        }
+      }
+    },
+    "data.openrouter" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your requests, the conversation, screenshots and the names of controls on the screen go to OpenRouter, which passes them on to the company running the model you chose. Your microphone audio is not sent."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Anfragen, das Gespräch, Bildschirmfotos und die Namen der Bedienelemente gehen an OpenRouter und von dort an den Betreiber des gewählten Modells. Der Ton deines Mikrofons wird nicht gesendet."
+          }
+        }
+      }
+    },
+    "note.experimental" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimental and slow: about 10 seconds per step."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Experimentell und langsam: etwa 10 Sekunden pro Schritt."
+          }
+        }
+      }
+    },
+    "provider.custom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Own address"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eigene Adresse"
+          }
+        }
+      }
+    },
+    "signin.command %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Terminal, run “%@” and sign in."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne das Terminal, führe „%@“ aus und melde dich an."
+          }
+        }
+      }
+    },
+    "signin.key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a key in the settings."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trage in den Einstellungen einen Schlüssel ein."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

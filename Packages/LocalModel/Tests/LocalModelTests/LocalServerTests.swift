@@ -1,0 +1,58 @@
+import Foundation
+import Testing
+
+@testable import LocalModelLive
+
+@Suite struct LocalServerTests {
+    private let note = URL.temporaryDirectory.appending(path: "local-server-\(UUID().uuidString)")
+
+    private func startedProcess() async throws -> pid_t {
+        var number: pid_t?
+        try await eventually {
+            number = (try? String(contentsOf: note, encoding: .utf8)).flatMap { pid_t($0.dropLast()) }
+            return number != nil
+        }
+        return try #require(number)
+    }
+
+    @Test func everyRequestCarriesTheSecretKeyOfThisStart() async throws {
+        let stub = try await StubServer()
+        let (one, two) = (try stub.process(), try stub.process())
+        defer {
+            one.stop()
+            two.stop()
+        }
+        try await one.waitUntilReady(.seconds(30))
+        try await two.waitUntilReady(.seconds(30))
+        let keys = Set(
+            stub.requests.compactMap { $0.headers.firstMatch(of: /Bearer ([0-9a-f-]+)/).map { String($0.1) } })
+        #expect(keys.count == 2)
+        #expect(keys.allSatisfy { $0.count > 40 })
+    }
+
+    @Test func theProgramEndsWhenItIsToldTo() async throws {
+        defer { try? FileManager.default.removeItem(at: note) }
+        let server = try await StubServer().process(noting: note)
+        let process = try await startedProcess()
+        #expect(isRunning(process))
+        server.stop()
+        await server.waitUntilGone()
+        #expect(!isRunning(process))
+    }
+
+    /// Nobody can tidy up after a crash. All that happens then is that macOS closes the input.
+    @Test func theProgramEndsWithItsOwner() async throws {
+        defer { try? FileManager.default.removeItem(at: note) }
+        var server: LocalServer? = try await StubServer().process(noting: note)
+        let process = try await startedProcess()
+        #expect(server?.isGone == false)
+        server = nil
+        try await eventually { !isRunning(process) }
+    }
+
+    @Test func aProgramThatEndsAtOnceIsNotWaitedFor() async throws {
+        let server = try LocalServer(URL(filePath: "/usr/bin/false"), arguments: [])
+        await #expect(throws: (any Error).self) { try await server.waitUntilReady(.seconds(300)) }
+        #expect(server.isGone)
+    }
+}

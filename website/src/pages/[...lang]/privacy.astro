@@ -1,0 +1,180 @@
+---
+import Gap from "../../components/Gap.astro";
+import Operator from "../../components/Operator.astro";
+import { processing } from "../../config/site";
+import { copy, langPaths } from "../../i18n";
+import { localPath } from "../../i18n/lang";
+import Legal from "../../layouts/Legal.astro";
+
+export const getStaticPaths = () => langPaths();
+
+const { lang } = Astro.props;
+---
+
+<Legal {lang} page="privacy" title={copy[lang].footer.privacy}>
+  {lang === "de" ? (
+    <>
+      <p class="lead">
+        Diese Website setzt keine eigenen Cookies, misst keine Besuche und zeigt
+        keine Werbung. Deine E-Mail-Adresse brauchen wir nur, wenn du auf die
+        Warteliste möchtest.
+      </p>
+      <h2>Wer verantwortlich ist</h2>
+      <Operator {lang} />
+      <h2>Wenn du die Seite aufrufst</h2>
+      <p>
+        Die Seite liegt bei Cloudflare. Damit sie bei dir ankommt, verarbeitet
+        Cloudflare technische Daten wie deine IP-Adresse, die Uhrzeit und die
+        aufgerufene Seite. Grundlage ist unser berechtigtes Interesse an einer
+        sicheren und schnellen Website (Art. 6 Abs. 1 Buchst. f DSGVO).
+      </p>
+      <h2>Wenn du dich auf die Warteliste setzt</h2>
+      <ul>
+        <li>
+          Wir verarbeiten deine E-Mail-Adresse, die Sprache der Seite sowie den
+          Zeitpunkt und die Fassung deiner Einwilligung. Damit schreiben wir
+          dir, wenn man Gallium ausprobieren kann, und ab und zu, wie es
+          vorangeht.
+        </li>
+        <li>
+          Du bekommst zuerst eine E-Mail mit einem Bestätigungslink. Erst wenn
+          du dort bestätigst, kommt deine Adresse auf die Liste. Ohne
+          Bestätigung verfällt der Link nach höchstens drei Tagen.
+        </li>
+        <li>
+          Grundlage ist deine Einwilligung (Art. 6 Abs. 1 Buchst. a DSGVO). Du
+          kannst sie jederzeit für die Zukunft widerrufen, am einfachsten über
+          den Link zum Austragen in unseren E-Mails.
+        </li>
+        <li>
+          Wir behalten die Angaben, bis du dich austrägst. Danach löschen wir
+          deinen Kontakt. Nur wenn dieselbe Adresse noch auf einer anderen Liste
+          von uns steht, entfernen wir sie allein von dieser.
+        </li>
+      </ul>
+      <h2>Schutz vor automatischen Anmeldungen</h2>
+      <p>
+        Sobald du das Formular benutzt, lädt deine Seite Cloudflare Turnstile.
+        Der Dienst prüft anhand technischer Merkmale deines Browsers und deiner
+        IP-Adresse, ob ein Mensch das Formular ausfüllt. Außerdem zählen wir für
+        höchstens zehn Minuten, wie oft sich ein Anschluss anmeldet. Dafür
+        speichern wir statt der IP-Adresse einen Wert, aus dem man sie ohne
+        unseren Schlüssel nicht zurückrechnen kann. Grundlage ist unser
+        berechtigtes Interesse, Missbrauch zu verhindern (Art. 6 Abs. 1 Buchst.
+        f DSGVO).
+      </p>
+      <h2>Wer die Daten für uns verarbeitet</h2>
+      <ul>
+        <li>
+          <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>{" "}
+          liefert die Seite aus, nimmt das Formular entgegen und betreibt
+          Turnstile.
+        </li>
+        <li>
+          <a href="https://resend.com/legal/privacy-policy">Resend</a>{" "}
+          verschickt die E-Mails und speichert die Warteliste. Verschickt wird
+          aus Irland, gespeichert werden die Kontodaten samt Kontakten und
+          Versandprotokollen in den USA. Im Versandprotokoll steht deine Adresse
+          auch dann, wenn du die Anmeldung nicht bestätigst.
+        </li>
+      </ul>
+      <p>
+        <Gap
+          {lang}
+          label={copy[lang].legal.gaps.processing}
+          value={processing[lang]}
+        />
+      </p>
+      <h2>Deine Rechte</h2>
+      <p>
+        Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung
+        der Verarbeitung und Datenübertragbarkeit. Einer Verarbeitung aufgrund
+        berechtigter Interessen kannst du widersprechen. Schreib dafür an die
+        Adresse oben. Du kannst dich auch bei einer Datenschutzaufsicht
+        beschweren, zum Beispiel an deinem Wohnort.
+      </p>
+      <p>
+        <a href={localPath(lang, "imprint")}>Zum Impressum</a>
+      </p>
+    </>
+  ) : (
+    <>
+      <p class="lead">
+        This website sets no cookies of its own, does not track visits and shows
+        no ads. We need your email address only if you want to join the
+        waitlist.
+      </p>
+      <h2>Who is responsible</h2>
+      <Operator {lang} />
+      <h2>When you open the site</h2>
+      <p>
+        The site is hosted by Cloudflare. To deliver it, Cloudflare processes
+        technical data such as your IP address, the time and the page you open.
+        The legal basis is our legitimate interest in a safe and fast website
+        (Art. 6(1)(f) GDPR).
+      </p>
+      <h2>When you join the waitlist</h2>
+      <ul>
+        <li>
+          We process your email address, the language of the page, and the time
+          and version of your consent. We use them to write to you when Gallium
+          can be tried, and now and then about how it is coming along.
+        </li>
+        <li>
+          You first get an email with a confirmation link. Your address joins
+          the list only once you confirm there. Without that, the link expires
+          after three days at most.
+        </li>
+        <li>
+          The legal basis is your consent (Art. 6(1)(a) GDPR). You can withdraw
+          it at any time for the future, most easily through the link to leave
+          in our emails.
+        </li>
+        <li>
+          We keep these details until you leave the list. Then we delete your
+          contact. Only if the same address is also on another list of ours do
+          we remove it from this one alone.
+        </li>
+      </ul>
+      <h2>Protection against automated sign-ups</h2>
+      <p>
+        Once you use the form, the page loads Cloudflare Turnstile. It looks at
+        technical features of your browser and your IP address to tell whether a
+        person is filling in the form. We also count for up to ten minutes how
+        often one connection signs up. Instead of the IP address we store a
+        value that cannot be traced back to it without our key. The legal basis
+        is our legitimate interest in preventing abuse (Art. 6(1)(f) GDPR).
+      </p>
+      <h2>Who processes the data for us</h2>
+      <ul>
+        <li>
+          <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>{" "}
+          delivers the site, receives the form and runs Turnstile.
+        </li>
+        <li>
+          <a href="https://resend.com/legal/privacy-policy">Resend</a> sends the
+          emails and stores the waitlist. Emails go out from Ireland, while
+          account data, including contacts and sending logs, is stored in the
+          USA. The sending log contains your address even if you do not confirm.
+        </li>
+      </ul>
+      <p>
+        <Gap
+          {lang}
+          label={copy[lang].legal.gaps.processing}
+          value={processing[lang]}
+        />
+      </p>
+      <h2>Your rights</h2>
+      <p>
+        You have the right to access, correct, delete and move your data and to
+        restrict its use. You can object to processing based on legitimate
+        interests. Write to the address above. You can also complain to a data
+        protection authority, for example where you live.
+      </p>
+      <p>
+        <a href={localPath(lang, "imprint")}>Go to the imprint</a>
+      </p>
+    </>
+  )}
+</Legal>

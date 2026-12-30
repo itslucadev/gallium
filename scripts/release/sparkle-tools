@@ -1,0 +1,21 @@
+#!/bin/zsh
+# Prints the folder with Sparkle's command-line tools. They see the update key, so they come from the pinned release
+# and never from a build folder. The version has to match the package in project.yml.
+set -euo pipefail
+cd ${0:A:h}/../..
+version=2.11.0
+sha256=34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e
+
+grep -q "sparkle-project/Sparkle, exactVersion: $version " project.yml \
+  || { print -u2 "error: scripts/release/sparkle-tools is for Sparkle $version, project.yml names another version"; exit 1; }
+archive=$PWD/build/sparkle-$version.tar.xz
+tools=$PWD/build/sparkle-$version
+mkdir -p build
+[[ -f $archive ]] || curl --fail --silent --show-error --location --proto '=https' --output $archive \
+  https://github.com/sparkle-project/Sparkle/releases/download/$version/Sparkle-$version.tar.xz
+print "$sha256  $archive" | shasum -a 256 --check --status \
+  || { rm -f $archive; print -u2 "error: the Sparkle download has the wrong checksum"; exit 1; }
+rm -rf $tools
+mkdir $tools
+tar -xf $archive -C $tools ./bin
+print $tools/bin

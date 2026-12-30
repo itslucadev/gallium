@@ -1,0 +1,24 @@
+{
+  "originHash" : "bc5a1cb9bead7dab615ffd0c7f444a46efb268dcc964e6c816dc3f0473ef2310",
+  "pins" : [
+    {
+      "identity" : "fluidaudio",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidInference/FluidAudio",
+      "state" : {
+        "revision" : "7e73ea3099706a21cf06e478c4440d1e9cdd0830",
+        "version" : "0.18.8"
+      }
+    },
+    {
+      "identity" : "permissionflow",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jaywcjlove/PermissionFlow",
+      "state" : {
+        "revision" : "64ccfc2acb9585681cdb30281d9dd057f39e027f",
+        "version" : "3.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

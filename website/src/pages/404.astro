@@ -1,0 +1,23 @@
+---
+import { copy } from "../i18n";
+import { LANGS, localPath } from "../i18n/lang";
+import Base from "../layouts/Base.astro";
+---
+
+<Base lang="en" title={`${copy.en.notFound.title} | Gallium`}>
+  <div class="page">
+    {LANGS.map((lang) => {
+      const t = copy[lang].notFound;
+      const Heading = lang === "en" ? "h1" : "h2";
+
+      return (
+        <div lang={lang}>
+          <Heading>{t.title}</Heading>
+          <p>
+            {t.text} <a href={localPath(lang)}>{t.back}</a>
+          </p>
+        </div>
+      );
+    })}
+  </div>
+</Base>

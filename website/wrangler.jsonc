@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Every other setting is a Pages secret, see README.md.
+  "name": "gallium-website",
+  "compatibility_date": "2026-12-01",
+  "pages_build_output_dir": "./dist",
+}

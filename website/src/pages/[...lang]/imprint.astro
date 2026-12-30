@@ -1,0 +1,18 @@
+---
+import Operator from "../../components/Operator.astro";
+import { copy, langPaths } from "../../i18n";
+import Legal from "../../layouts/Legal.astro";
+
+export const getStaticPaths = () => langPaths();
+
+const { lang } = Astro.props;
+---
+
+<Legal {lang} page="imprint" title={copy[lang].footer.imprint}>
+  <h2>
+    {lang === "de"
+      ? "Angaben gemäß § 5 DDG"
+      : "Information under section 5 DDG (Germany)"}
+  </h2>
+  <Operator {lang} />
+</Legal>

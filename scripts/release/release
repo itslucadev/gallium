@@ -1,0 +1,150 @@
+#!/bin/zsh
+# Makes a release, on a Mac or in CI. The steps, in order; the guide is docs/release.md.
+# usage: scripts/release/release build     dist/Gallium-unsigned.zip, needs no keys
+#        scripts/release/release sign      dist/Gallium.dmg and dist/appcast.xml: signed, notarized, stapled, checked
+#        scripts/release/release publish   GitHub Release for the tag of this version
+#   APPLE_TEAM_ID=<id>          team of the Developer ID certificate (sign)
+#   NOTARY_PROFILE=<name>       notarytool credentials in the keychain (default: gallium-notary)
+#   RELEASE_KEYCHAIN=<path>     keychain with certificate and credentials (default: the login keychain)
+#   SPARKLE_PRIVATE_KEY=<key>   update key (default: the keychain item "gallium" of Sparkle's generate_keys)
+#   ADHOC=1                     dry run: ad hoc signature, no notarization
+set -euo pipefail
+unsetopt xtrace
+cd ${0:A:h}/../..
+
+app_id=app.getgallium.Gallium
+version=$(sed -n 's/^ *MARKETING_VERSION: *//p' project.yml)
+downloads=https://github.com/itslucadev/gallium/releases/download/v$version
+notary_profile=${NOTARY_PROFILE:-gallium-notary}
+adhoc=${ADHOC:-}
+# Taken out of the environment, so that no other program started here inherits it.
+sparkle_key=${SPARKLE_PRIVATE_KEY:-}
+unset SPARKLE_PRIVATE_KEY
+
+fail() { print -u2 -r -- "error: $*"; exit 1; }
+plist() { plutil -extract $2 raw -o - $1; }
+
+[[ $version =~ '^[0-9]+\.[0-9]+\.[0-9]+$' ]] || fail "MARKETING_VERSION in project.yml must look like 1.2.3, not '$version'"
+if [[ ${GITHUB_REF_TYPE:-} == tag && $GITHUB_REF_NAME != v$version ]]; then
+  fail "tag $GITHUB_REF_NAME does not match version $version in project.yml"
+fi
+
+build() {
+  [[ -n $adhoc || -n $(sed -n 's/^ *SPARKLE_PUBLIC_ED_KEY: *"\(.*\)"$/\1/p' project.yml) ]] \
+    || fail "SPARKLE_PUBLIC_ED_KEY in project.yml is empty: installed apps could never update"
+  for language in en de; do
+    [[ -n $adhoc || -s scripts/release/notes/$version.$language.md ]] \
+      || fail "scripts/release/notes/$version.$language.md is missing"
+  done
+  xcodegen generate
+  # Built without signing, so that no build script of a dependency runs where the certificate is.
+  xcodebuild build -quiet -project Gallium.xcodeproj -scheme Gallium -configuration Release \
+    -destination 'generic/platform=macOS' -derivedDataPath build/release CODE_SIGNING_ALLOWED=NO
+  mkdir -p dist
+  rm -f dist/Gallium-unsigned.zip
+  ditto -c -k --keepParent build/release/Build/Products/Release/Gallium.app dist/Gallium-unsigned.zip
+}
+
+# Submits a file to Apple and waits. Anything but "Accepted" ends the release.
+notarize() {
+  local credentials=(--keychain-profile $notary_profile) result=$work/notary.json id
+  [[ -n ${RELEASE_KEYCHAIN:-} ]] && credentials+=(--keychain $RELEASE_KEYCHAIN)
+  print "notarizing ${1:t}"
+  xcrun notarytool submit $1 $credentials --wait --timeout 1h --output-format json > $result \
+    || { cat $result; fail "notarization of ${1:t} did not finish"; }
+  if [[ $(plist $result status) != Accepted ]]; then
+    id=$(plist $result id)
+    xcrun notarytool log $id $credentials || true
+    fail "Apple did not accept ${1:t}"
+  fi
+}
+
+sign() {
+  local team=${APPLE_TEAM_ID:-} sparkle=dist/Gallium.app/Contents/Frameworks/Sparkle.framework
+  local codesign=(codesign --force --options runtime)
+  if [[ -n $adhoc ]]; then
+    codesign+=(--sign -)
+  else
+    [[ -n $team ]] || fail "APPLE_TEAM_ID is not set"
+    codesign+=(--timestamp --sign "Developer ID Application")
+    [[ -n ${RELEASE_KEYCHAIN:-} ]] && codesign+=(--keychain $RELEASE_KEYCHAIN)
+  fi
+
+  rm -rf dist/Gallium.app dist/Gallium.dmg dist/appcast.xml dist/Gallium.*.md(N)
+  ditto -x -k dist/Gallium-unsigned.zip dist
+  [[ $(plist dist/Gallium.app/Contents/Info.plist CFBundleShortVersionString) == $version || -n $adhoc ]] \
+    || fail "dist/Gallium-unsigned.zip is not version $version"
+
+  # Only sandboxed apps use Sparkle's XPC services. The rest is signed from the inside out, never with --deep, and
+  # without the entitlements it is delivered with: those would need a provisioning profile.
+  rm -rf $sparkle/XPCServices $sparkle/Versions/B/XPCServices
+  $codesign $sparkle/Versions/B/Autoupdate
+  $codesign $sparkle/Versions/B/Updater.app
+  $codesign $sparkle
+  $codesign --entitlements App/Gallium.entitlements dist/Gallium.app
+  scripts/release/verify dist/Gallium.app $team
+
+  # The app gets its own ticket, so that it also opens offline after it was copied out of the disk image.
+  if [[ -z $adhoc ]]; then
+    ditto -c -k --keepParent dist/Gallium.app $work/Gallium.zip
+    notarize $work/Gallium.zip
+    xcrun stapler staple dist/Gallium.app
+  fi
+
+  mkdir $work/image
+  ditto dist/Gallium.app $work/image/Gallium.app
+  ln -s /Applications $work/image/Applications
+  hdiutil create -quiet -volname Gallium -srcfolder $work/image -fs HFS+ -format ULFO dist/Gallium.dmg
+  if [[ -z $adhoc ]]; then
+    $codesign --identifier $app_id.dmg dist/Gallium.dmg
+    notarize dist/Gallium.dmg
+    xcrun stapler staple dist/Gallium.dmg
+    xcrun stapler validate dist/Gallium.app
+    spctl --assess --type execute --verbose dist/Gallium.app
+    spctl --assess --type open --context context:primary-signature --verbose dist/Gallium.dmg
+  fi
+  appcast
+}
+
+# The list of versions the app reads. It holds only the newest one, with notes in both languages, all of it signed.
+appcast() {
+  local tools language key_source=(--account gallium)
+  tools=$(scripts/release/sparkle-tools)
+  mkdir $work/updates
+  cp dist/Gallium.dmg $work/updates
+  for language in en de; do
+    if [[ -n $adhoc && ! -s scripts/release/notes/$version.$language.md ]]; then
+      print "Dry run ($language)" > $work/updates/Gallium.$language.md
+    else
+      cp scripts/release/notes/$version.$language.md $work/updates/Gallium.$language.md
+    fi
+  done
+  [[ -n $sparkle_key ]] && key_source=(--ed-key-file -)
+  # print is part of the shell: the key is in no argument list.
+  print -r -- $sparkle_key | $tools/generate_appcast $key_source --disable-signing-warning \
+    --download-url-prefix ${DOWNLOAD_PREFIX:-$downloads}/ --release-notes-url-prefix ${DOWNLOAD_PREFIX:-$downloads}/ \
+    --link https://github.com/itslucadev/gallium $work/updates
+  scripts/release/verify-appcast $work/updates dist/Gallium.app
+  cp $work/updates/appcast.xml $work/updates/Gallium.*.md dist/
+}
+
+publish() {
+  local latest
+  [[ -z $adhoc ]] || fail "a dry run is never published"
+  latest=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[].tagName')
+  [[ -z $latest || ( $latest != v$version && $(print -l $latest v$version | sort -V | tail -1) == v$version ) ]] \
+    || fail "$version is not newer than the published $latest"
+  # gh uploads everything into a draft first, so nobody sees half a release.
+  gh release create v$version --verify-tag --latest --title "Gallium $version" \
+    --notes-file dist/Gallium.en.md dist/Gallium.dmg dist/appcast.xml dist/Gallium.en.md dist/Gallium.de.md
+}
+
+(( $# )) || fail "name a step: build, sign or publish"
+work=$(mktemp -d)
+trap 'rm -rf $work' EXIT
+for step; do
+  case $step in
+    build | sign | publish) $step ;;
+    *) fail "unknown step: $step" ;;
+  esac
+done

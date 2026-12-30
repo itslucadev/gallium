@@ -1,0 +1,47 @@
+#!/usr/bin/env swift
+// Checks a feed the way the installed app does: with the public key inside that app, not with the private one.
+// usage: scripts/release/verify-appcast <folder with appcast.xml and its files> <Gallium.app>
+import CryptoKit
+import Foundation
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data("error: \(message)\n".utf8))
+    exit(1)
+}
+
+let folder = URL(filePath: CommandLine.arguments[1])
+let app = URL(filePath: CommandLine.arguments[2])
+guard let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist")),
+    let keyData = Data(base64Encoded: info["SUPublicEDKey"] as? String ?? ""),
+    let key = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData)
+else { fail("the app has no valid SUPublicEDKey") }
+
+let feed = try Data(contentsOf: folder.appending(path: "appcast.xml"))
+let document = try XMLDocument(data: feed)
+
+func check(_ element: XMLElement, name: String) throws {
+    let encoded = element.attribute(forName: "sparkle:edSignature")?.stringValue ?? ""
+    guard let signature = Data(base64Encoded: encoded), !signature.isEmpty else { fail("\(name) is not signed") }
+    let data = try Data(contentsOf: folder.appending(path: name))
+    let length = element.attribute(forName: "length") ?? element.attribute(forName: "sparkle:length")
+    guard length?.stringValue == String(data.count) else { fail("\(name) has another size than the feed says") }
+    guard key.isValidSignature(signature, for: data) else {
+        fail("\(name) is signed with another key than the app expects")
+    }
+}
+
+let items = try document.nodes(forXPath: "/rss/channel/item").compactMap { $0 as? XMLElement }
+guard items.count == 1, let item = items.first else { fail("expected one version in the feed, found \(items.count)") }
+guard item.elements(forName: "sparkle:version").first?.stringValue == info["CFBundleVersion"] as? String
+else { fail("the feed names another version than the app") }
+
+guard let enclosure = item.elements(forName: "enclosure").first else { fail("the feed has no download") }
+try check(enclosure, name: "Gallium.dmg")
+
+let notes = item.elements(forName: "sparkle:releaseNotesLink")
+let languages = notes.compactMap { $0.attribute(forName: "xml:lang")?.stringValue }.sorted()
+guard languages == ["de", "en"] else { fail("expected notes in German and English, found \(languages)") }
+for note in notes {
+    try check(note, name: URL(string: note.stringValue ?? "")?.lastPathComponent ?? "")
+}
+print("verified appcast.xml: version \(info["CFBundleVersion"] ?? ""), download and notes match the key in the app")

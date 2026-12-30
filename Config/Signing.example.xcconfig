@@ -1,0 +1,4 @@
+// Copy to Signing.local.xcconfig (git-ignored). A free Apple account is enough; the team ID is the
+// "Organizational Unit" of your Apple Development certificate in Keychain Access.
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = YOURTEAMID

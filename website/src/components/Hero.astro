@@ -1,0 +1,217 @@
+---
+import { REPO_URL } from "../config/site";
+import { copy } from "../i18n";
+import type { Lang } from "../i18n/lang";
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = copy[lang].hero;
+const [first, last] = t.lines;
+---
+
+<section class="hero" lang={lang}>
+  <h1>
+    <span class="line">{`${first} `}</span>
+    <span class="line last">
+      <span>
+        {last}
+        <span class="sr-only">.</span>
+      </span>
+      <span class="orb" data-orb data-live="false" aria-hidden="true">
+        <img
+          src="/orb.webp"
+          alt=""
+          width="960"
+          height="960"
+          fetchpriority="high"
+        />
+        <canvas></canvas>
+      </span>
+    </span>
+  </h1>
+  <div class="pitch">
+    <div class="text">
+      <p class="lead">{t.text}</p>
+      <p class="status">{t.status}</p>
+    </div>
+    <div class="actions">
+      <a class="button" href="#waitlist">
+        {t.waitlist}
+      </a>
+      <a class="button plain" href={REPO_URL}>
+        {t.repo}
+      </a>
+    </div>
+  </div>
+  <button
+    class="motion"
+    type="button"
+    data-orb-toggle
+    data-paused="false"
+    hidden
+  >
+    <span class="when-moving">{t.pause}</span>
+    <span class="when-paused">{t.play}</span>
+  </button>
+</section>
+
+<script>
+  import "../scripts/orb";
+</script>
+
+<style>
+  .hero {
+    display: grid;
+    align-content: center;
+    gap: clamp(2rem, 5vh, 3.5rem);
+    position: relative;
+    min-height: calc(100svh - var(--bar));
+    padding-block: 1rem 4rem;
+  }
+
+  h1 {
+    font-size: var(--hero-size);
+    font-weight: 560;
+    letter-spacing: -0.045em;
+    line-height: 0.94;
+  }
+
+  /* German needs more room for its longer words. */
+  .hero:lang(en) {
+    --hero-size: clamp(4.6rem, 14.2vw, 14.5rem);
+  }
+
+  .hero:lang(de) {
+    --hero-size: clamp(3.7rem, 11.6vw, 12rem);
+  }
+
+  .line {
+    display: block;
+  }
+
+  .last {
+    display: flex;
+    align-items: flex-end;
+    white-space: nowrap;
+  }
+
+  /*
+   * The orb is the full stop of the headline. The box is the droplet as one sees it; the picture
+   * around it is larger, because the shader leaves room for lobes and glow.
+   */
+  .orb {
+    --orb: 1.72em;
+    position: relative;
+    flex: none;
+    width: var(--orb);
+    height: var(--orb);
+    margin: calc(var(--orb) * -1) 0 0.02em 0.14em;
+  }
+
+  .orb img,
+  .orb canvas {
+    position: absolute;
+    inset: -31%;
+    width: 162%;
+    height: 162%;
+    max-width: none;
+  }
+
+  .orb canvas {
+    opacity: 0;
+  }
+
+  .orb[data-live="true"] canvas {
+    opacity: 1;
+  }
+
+  .orb[data-live="true"] img {
+    visibility: hidden;
+  }
+
+  .pitch {
+    display: grid;
+    grid-template-columns: minmax(0, 34rem) auto;
+    gap: 1.25rem clamp(2rem, 6vw, 6rem);
+    align-items: end;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .text {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .status {
+    color: var(--muted);
+  }
+
+  .motion {
+    position: absolute;
+    right: 0;
+    bottom: 1rem;
+    padding: 0.65rem 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: 0.875rem;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+  }
+
+  .motion:hover {
+    color: var(--ink);
+  }
+
+  .motion[data-paused="true"] .when-moving,
+  .motion[data-paused="false"] .when-paused {
+    display: none;
+  }
+
+  @media (max-width: 60rem) {
+    .pitch {
+      grid-template-columns: minmax(0, 34rem);
+    }
+  }
+
+  @media (max-width: 40rem) {
+    .hero {
+      align-content: start;
+      gap: 2rem;
+      min-height: 0;
+      padding-block: 1.5rem 3.5rem;
+    }
+
+    .hero:lang(en) {
+      --hero-size: 21.5vw;
+    }
+
+    .hero:lang(de) {
+      --hero-size: 15.6vw;
+    }
+
+    .last {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    .orb {
+      --orb: 58vw;
+      align-self: flex-end;
+      margin: 0.1em 0 0;
+    }
+
+    .motion {
+      bottom: 0.75rem;
+    }
+  }
+</style>
