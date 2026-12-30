@@ -627,6 +627,34 @@ import Testing
         #expect(ears.finals.isEmpty)
     }
 
+    /// The Mac may be so busy that seconds of sound wait to be heard. The video that began before them must not wait
+    /// longer than they do.
+    @Test func aVideoIsKnownBeforeTheSoundThatFollowsIt() async throws {
+        let audio = FakeAudioSystem()
+        audio.forbidTap()
+        let ears = Ears(.always, audio: audio, voiceprints: .user())
+        try await ears.listen()
+        await ears.hearing.played(OwnSound(samples: tone(.user, 5), sampleRate: 16_000, time: audio.now))
+        let sound = zip(tone(.user, 5), tone(.stranger, 4) + silence(1)).map { $0 + $1 } + silence(2)
+        let (inbox, began) = (await ears.hearing.inbox, audio.now)
+        let microphone = try #require(await ears.hearing.microphone?.id)
+        audio.change {
+            $0.output = AudioOutput(isHeadphones: false, isRunning: true)
+            $0.processes = [AudioProcess(bundleID: "app.video", usesMicrophone: false, playsSound: true)]
+        }
+        // Without the way through a capture, so nothing gives the video a head start.
+        for start in stride(from: 0, to: sound.count, by: 512) {
+            inbox.yield(
+                .audio(
+                    microphone,
+                    CapturedAudio(
+                        microphone: Array(sound[start..<min(start + 512, sound.count)]), reference: nil,
+                        sampleRate: 16_000, time: began + .seconds(Double(start) / 16_000))))
+        }
+        try await until { ears.snapshot.lastSpeech != nil }
+        #expect(ears.finals.isEmpty)
+    }
+
     /// The recording has not begun yet, and Gallium's own sound must not pass for it.
     @Test func aVideoThatJoinsItsOwnVoiceIsNoPerson() async throws {
         let audio = FakeAudioSystem()

@@ -15,12 +15,10 @@ struct CoreAudioSystem: AudioSystem {
         return try CoreAudioCapture(microphone: microphone, withReference: withReference)
     }
 
-    func situations() -> AsyncStream<AudioSituation> {
-        let (stream, continuation) = AsyncStream<AudioSituation>.makeStream(bufferingPolicy: .bufferingNewest(8))
-        let watch = SituationWatch { continuation.yield($0) }
-        continuation.onTermination = { _ in watch.end() }
+    func watch(_ report: @escaping @Sendable (AudioSituation) -> Void) -> SituationWatching {
+        let watch = SituationWatch(report: report)
         watch.begin()
-        return stream
+        return SituationWatching { watch.end() }
     }
 
     static func situation(isAsleep: Bool) -> AudioSituation {
