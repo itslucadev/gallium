@@ -12,6 +12,7 @@ let package = Package(
     dependencies: [
         .package(path: "../Core"),
         .package(path: "../Downloads"),
+        .package(path: "../LocalRuntime"),
     ],
     targets: [
         // Interface, value types and fake. Other modules depend on this target only.
@@ -19,10 +20,15 @@ let package = Package(
         // Implementation. Only the app target depends on it.
         .target(
             name: "LocalModelLive",
-            dependencies: ["LocalModel", "Downloads"],
+            dependencies: ["LocalModel", "Downloads", "LocalRuntime"],
             resources: [.process("Resources")],
             swiftSettings: [.treatAllWarnings(as: .error)]
         ),
-        .testTarget(name: "LocalModelTests", dependencies: ["LocalModel", "LocalModelLive", "Downloads"]),
+        .testTarget(
+            name: "LocalModelTests",
+            dependencies: [
+                "LocalModel", "LocalModelLive", "Downloads", "LocalRuntime",
+                .product(name: "LocalRuntimeStub", package: "LocalRuntime"),
+            ]),
     ]
 )

@@ -1,7 +1,8 @@
 import Foundation
+import LocalRuntimeStub
 import Testing
 
-@testable import LocalModelLive
+@testable import LocalRuntime
 
 @Suite struct LocalServerTests {
     private let note = URL.temporaryDirectory.appending(path: "local-server-\(UUID().uuidString)")
@@ -51,7 +52,7 @@ import Testing
     }
 
     @Test func aProgramThatEndsAtOnceIsNotWaitedFor() async throws {
-        let server = try LocalServer(URL(filePath: "/usr/bin/false"), arguments: [])
+        let server = try LocalServer(URL(filePath: "/usr/bin/false"), arguments: [], service: "local model")
         await #expect(throws: (any Error).self) { try await server.waitUntilReady(.seconds(300)) }
         #expect(server.isGone)
     }

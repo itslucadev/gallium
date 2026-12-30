@@ -4,7 +4,7 @@ import Synchronization
 
 /// The program that holds the model in memory and answers on a port of this Mac that only it and Gallium know. It ends
 /// with Gallium, however that ends.
-final class LocalServer: Sendable {
+public final class LocalServer: Sendable {
     private struct State {
         var output = Data()
         var port: Int?
@@ -25,14 +25,20 @@ final class LocalServer: Sendable {
         kill "$guard" 2>/dev/null
         """
 
+    /// Stands for the sound or picture in a prompt.
+    public static let mediaMarker = "<__media__>"
+
     private let process = Process()
     private let input = Pipe()
     private let output = Pipe()
     private let state = Mutex(State())
     private let key: String
+    private let service: String
     private let session: URLSession
 
-    init(_ program: URL, arguments: [String]) throws {
+    /// - Parameter service: How the model is called in a `Problem`.
+    public init(_ program: URL, arguments: [String], service: String) throws {
+        self.service = service
         key = Self.randomKey()
         let configuration = URLSessionConfiguration.ephemeral
         // Never through a proxy: this must not leave the Mac.
@@ -45,7 +51,8 @@ final class LocalServer: Sendable {
             ["-c", Self.keeper, "gallium-local-model", program.path(percentEncoded: false)] + arguments
         // Not as an argument, because everybody on the Mac can read those. Nothing of Gallium's own environment.
         process.environment = [
-            "LLAMA_API_KEY": key, "PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
+            "LLAMA_API_KEY": key, "LLAMA_MEDIA_MARKER": Self.mediaMarker, "PATH": "/usr/bin:/bin",
+            "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory(),
         ]
         process.standardInput = input
         process.standardOutput = output
@@ -67,15 +74,15 @@ final class LocalServer: Sendable {
         return (0..<4).map { _ in String(generator.next(), radix: 16) }.joined(separator: "-")
     }
 
-    var isGone: Bool { state.withLock { $0.isGone } }
+    public var isGone: Bool { state.withLock { $0.isGone } }
 
     /// Returns at once; the program is gone within two seconds.
-    func stop() {
+    public func stop() {
         try? input.fileHandleForWriting.close()
         session.invalidateAndCancel()
     }
 
-    func waitUntilGone() async {
+    public func waitUntilGone() async {
         await withCheckedContinuation { continuation in
             let isGone = state.withLock { state in
                 if !state.isGone { state.waiting.append(continuation) }
@@ -109,24 +116,24 @@ final class LocalServer: Sendable {
     }
 
     /// Returns when the model can answer.
-    func waitUntilReady(_ limit: Duration) async throws {
+    public func waitUntilReady(_ limit: Duration) async throws {
         let giveUp = ContinuousClock.now + limit
         while .now < giveUp, !isGone {
             if let answer = try? await send("health", nil, limit: .seconds(1)), answer.status == 200 { return }
             try await Task.sleep(for: .milliseconds(50))
         }
-        throw Problem.unavailable(service: LocalModelFiles.service)
+        throw Problem.unavailable(service: service)
     }
 
-    func ask(_ question: some Encodable, limit: Duration) async throws -> Data {
+    public func ask(_ question: some Encodable, limit: Duration) async throws -> Data {
         let answer = try await send("completion", try JSONEncoder().encode(question), limit: limit)
-        guard answer.status == 200 else { throw Problem.unavailable(service: LocalModelFiles.service) }
+        guard answer.status == 200 else { throw Problem.unavailable(service: service) }
         return answer.body
     }
 
     private func send(_ path: String, _ body: Data?, limit: Duration) async throws -> (body: Data, status: Int) {
         guard let port = state.withLock({ $0.port }), let url = URL(string: "http://127.0.0.1:\(port)/\(path)") else {
-            throw Problem.unavailable(service: LocalModelFiles.service)
+            throw Problem.unavailable(service: service)
         }
         var request = URLRequest(url: url, timeoutInterval: limit / .seconds(1))
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
