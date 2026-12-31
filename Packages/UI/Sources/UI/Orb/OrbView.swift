@@ -112,12 +112,18 @@ private struct MovingOrb: NSViewRepresentable {
 final class OrbCanvas: NSView {
     /// More pixels cost time and cannot be seen in something this soft.
     private static let maxPixels: CGFloat = 640
+    /// Frames per second while a small orb rests: its outline then moves by a third of a pixel from one to the next.
+    /// Displays with 60 and 120 Hz can both show this rate evenly.
+    private static let restingRate: Float = 20
+    /// In a larger orb, as in the onboarding, the same motion covers more pixels and would be seen to step.
+    private static let largestResting: CGFloat = 64
 
     private let metalLayer = CAMetalLayer()
     private var motion: OrbMotion
     private var level: OrbLevel?
     private var isStill = false
     private var hasHalo = true
+    private var isResting = false
     private var link: CADisplayLink?
     private var lastFrame: CFTimeInterval?
     private var occlusion: (any NSObjectProtocol)?
@@ -139,6 +145,8 @@ final class OrbCanvas: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     func show(_ state: AppState, isUnable: Bool, level: OrbLevel?, isStill: Bool, hasHalo: Bool) {
+        // At rest the last frame can be long ago. That time belongs to the old look, or the change would start with a leap.
+        if isResting, lastFrame != nil { advance(to: CACurrentMediaTime()) }
         motion.show(state, isUnable: isUnable)
         self.level = level
         self.isStill = isStill
@@ -150,6 +158,7 @@ final class OrbCanvas: NSView {
         link?.invalidate()
         link = nil
         lastFrame = nil
+        isResting = false
         occlusion.map(NotificationCenter.default.removeObserver)
         occlusion = nil
     }
@@ -192,18 +201,37 @@ final class OrbCanvas: NSView {
     private func run() {
         link?.isPaused = !canBeSeen
         if !canBeSeen { lastFrame = nil }
+        setPace()
+    }
+
+    /// Slows down at rest and is back at the full rate of the display for everything else.
+    private func setPace() {
+        let rests = motion.isResting && bounds.width <= Self.largestResting
+        guard rests != isResting, let link else { return }
+        isResting = rests
+        link.preferredFrameRateRange =
+            rests
+            ? CAFrameRateRange(minimum: Self.restingRate, maximum: Self.restingRate, preferred: Self.restingRate)
+            : .default
     }
 
     @objc private func drawFrame(_ link: CADisplayLink) {
         guard canBeSeen else { return run() }
-        // The first frame after a break continues where the last one was.
-        let elapsed = lastFrame.map { min(link.timestamp - $0, 0.05) } ?? 0
-        lastFrame = link.timestamp
-        motion.advance(by: Float(elapsed), level: level?.value ?? 0, isStill: isStill)
+        let elapsed = advance(to: link.timestamp)
         OrbRenderer.shared?.draw(motion.uniforms(isStill: isStill, hasHalo: hasHalo), on: metalLayer)
         if elapsed > 0, motion.isSettled(isStill: isStill) {
             link.isPaused = true
             lastFrame = nil
         }
+        setPace()
+    }
+
+    @discardableResult private func advance(to now: CFTimeInterval) -> CFTimeInterval {
+        // The first frame after a break continues where the last one was. At rest, frames are further apart than usual.
+        let elapsed = lastFrame.map { min(max(now - $0, 0), isResting ? 0.1 : 0.05) } ?? 0
+        lastFrame = max(now, lastFrame ?? now)
+        // A voice that has just begun does not count for the time before it.
+        motion.advance(by: Float(elapsed), level: isResting ? 0 : level?.value ?? 0, isStill: isStill)
+        return elapsed
     }
 }

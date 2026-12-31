@@ -243,6 +243,25 @@ struct OrbTests {
         #expect(!motion.isSettled(isStill: true))
     }
 
+    @Test func theOrbRestsOnlyWhileGalliumWaits() {
+        func rests(_ state: AppState, isUnable: Bool = false) -> Bool {
+            OrbMotion(state: state, isUnable: isUnable).isResting
+        }
+        #expect(AppState.allCases.filter { rests($0) } == [.idle])
+        // Gray, whatever the reason.
+        #expect(rests(.idle, isUnable: true) && rests(.paused, isUnable: true) && rests(.error, isUnable: true))
+        // A voice moves it even without its color.
+        #expect(!rests(.listening, isUnable: true) && !rests(.speaking, isUnable: true))
+
+        var motion = OrbMotion(state: .idle)
+        for (state, isUnable) in [(AppState.idle, true), (.idle, false), (.listening, false), (.idle, false)] {
+            motion.show(state, isUnable: isUnable)
+            #expect(!motion.isResting)
+            for _ in 0..<240 { motion.advance(by: 1 / 120, level: 0, isStill: false) }
+            #expect(motion.isResting == (state == .idle))
+        }
+    }
+
     @Test func reduceMotionKeepsTheSurfaceStill() {
         var motion = OrbMotion(state: .thinking)
         motion.advance(by: 0.5, level: 0.8, isStill: true)

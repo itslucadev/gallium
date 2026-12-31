@@ -144,15 +144,20 @@ struct OrbMotion: Sendable {
 
     /// Whether the next frame would look the same.
     func isSettled(isStill: Bool) -> Bool {
-        let followsVoice = state == .listening || state == .speaking
-        return (isStill || target.flow == 0) && !followsVoice && look.isNear(target)
+        (isStill || target.flow == 0) && !followsVoice && look.isNear(target)
     }
+
+    /// Whether the orb only waits, amber or gray, and has no change of look left to show.
+    var isResting: Bool {
+        !followsVoice && (target == .of(.idle) || target == .unable) && look.isNear(target)
+    }
+
+    private var followsVoice: Bool { state == .listening || state == .speaking }
 
     func uniforms(isStill: Bool, hasHalo: Bool) -> OrbUniforms {
         let y = phase * 0.54
         let x = sin(phase * 0.42) * 0.36
-        let hearsOrSpeaks = state == .listening || state == .speaking
-        let voice = hearsOrSpeaks ? level : 0
+        let voice = followsVoice ? level : 0
         let breath = isStill || look.flow == 0 ? 0 : sin(time * 1.3) * 0.012
         let light = SIMD3<Float>(repeating: voice * 0.12)
         return OrbUniforms(
