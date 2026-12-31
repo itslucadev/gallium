@@ -38,18 +38,18 @@ struct AgreeingTests {
     private let confirmation = Core.Confirmation(kind: .send, target: "Send")
 
     private func asking() async -> (FakeSessionController, SessionModel) {
-        await session(showing: SessionSnapshot(state: .working, confirmation: confirmation))
+        await session(showing: SessionSnapshot(state: .working, confirmation: confirmation), clock: clock)
     }
 
-    private func settle() async throws { try await Task.sleep(for: .milliseconds(650)) }
+    private let clock = TestClock()
 
     @Test func yesNeedsTheWholeTargetAndAMoment() async throws {
         let (controller, model) = await asking()
-        try await settle()
+        clock.settle()
         model.agree(to: confirmation.id)  // nothing seen
         model.sawTarget(of: confirmation.id)
         model.agree(to: confirmation.id)  // too early
-        try await settle()
+        clock.settle()
         #expect(controller.commands.isEmpty)
         model.agree(to: confirmation.id)
         model.agree(to: confirmation.id)  // a second press
@@ -62,7 +62,7 @@ struct AgreeingTests {
     @Test func aPressMeantForTheCardBeforeDoesNotReachTheNext() async throws {
         let (controller, model) = await asking()
         model.sawTarget(of: confirmation.id)
-        try await settle()
+        clock.settle()
         let next = Core.Confirmation(kind: .delete, target: "Delete")
         controller.show(SessionSnapshot(state: .working, confirmation: next))
         #expect(await eventually { model.snapshot.confirmation == next })
@@ -87,7 +87,7 @@ struct AgreeingTests {
     @Test func noOtherPartOfTheInterfaceCanSendAYes() async throws {
         let (controller, model) = await asking()
         model.sawTarget(of: confirmation.id)
-        try await settle()
+        clock.settle()
         model.send(.confirm(confirmation.id, true))
         try await Task.sleep(for: .milliseconds(30))
         #expect(controller.commands.isEmpty)

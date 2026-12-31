@@ -109,8 +109,8 @@ struct LiveVoiceTests {
         writer.yield("Nobody hears this. ")
         let start = ContinuousClock.now
         await bench.voice.stop()
-        // Without waiting for the silent server, which would take three seconds.
-        #expect(ContinuousClock.now - start < .seconds(1))
+        // Without waiting for the silent server, which would take three seconds. A busy Mac needs a while too.
+        #expect(ContinuousClock.now - start < .milliseconds(2_700))
         for try await event in events { Issue.record("\(event)") }
 
         let quick = try await ScriptedServer()

@@ -11,14 +11,17 @@ import Testing
 struct ClaimingTests {
     private let card = SpeechNotice(.wasGalliumMeant)
 
-    private func settle() async throws { try await Task.sleep(for: .milliseconds(650)) }
+    private let clock = TestClock()
 
     @Test func yesNeedsAMomentAndCountsOnce() async throws {
-        let (controller, model) = await session(showing: SessionSnapshot(speechNotice: card))
+        let (controller, model) = await session(showing: SessionSnapshot(speechNotice: card), clock: clock)
         model.claim(card.id)  // meant for what was there before
         model.claim(UUID())
-        try await settle()
+        clock.pass(SessionModel.settlingTime - 0.01)
+        model.claim(card.id)
+        try await Task.sleep(for: .milliseconds(30))
         #expect(controller.commands.isEmpty)
+        clock.pass(0.02)
         model.claim(UUID())
         model.claim(card.id)
         model.claim(card.id)
@@ -28,8 +31,8 @@ struct ClaimingTests {
     }
 
     @Test func aCardThatComesBackStartsAnew() async throws {
-        let (controller, model) = await session(showing: SessionSnapshot(speechNotice: card))
-        try await settle()
+        let (controller, model) = await session(showing: SessionSnapshot(speechNotice: card), clock: clock)
+        clock.settle()
         controller.show(SessionSnapshot())
         #expect(await eventually { model.snapshot.speechNotice == nil })
         #expect(model.claimFrom == nil)
@@ -43,8 +46,8 @@ struct ClaimingTests {
     }
 
     @Test func noOtherPartOfTheInterfaceCanClaim() async throws {
-        let (controller, model) = await session(showing: SessionSnapshot(speechNotice: card))
-        try await settle()
+        let (controller, model) = await session(showing: SessionSnapshot(speechNotice: card), clock: clock)
+        clock.settle()
         model.send(.claimSpeech(card.id))
         model.send(.closeSpeechNotice(card.id))
         #expect(await eventually { controller.commands == [.closeSpeechNotice(card.id)] })

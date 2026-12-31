@@ -8,6 +8,7 @@ struct SettingsView: View {
     let session: SessionModel
     let setup: SetupModel
     let localModel: LocalModelSetup
+    let speechModels: SpeechModelSetup
     let permissions: PermissionModel
     let enrollment: EnrollmentModel
     let hotkeys: HotkeyCenter
@@ -42,7 +43,9 @@ struct SettingsView: View {
     @ViewBuilder private var page: some View {
         switch place.section {
         case .general: GeneralPage(setup: setup, login: app.login, startOnboarding: startOnboarding)
-        case .listening: ListeningPage(session: session, setup: setup, enrollment: enrollment, hotkeys: hotkeys)
+        case .listening:
+            ListeningPage(
+                session: session, setup: setup, speechModels: speechModels, enrollment: enrollment, hotkeys: hotkeys)
         case .voice: VoicePage(session: session, setup: setup, hotkeys: hotkeys)
         case .model: ModelPage(setup: setup, localModel: localModel)
         case .privacy: PrivacyPage(setup: setup, permissions: permissions, isDataOpen: isDataOpen)

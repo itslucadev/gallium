@@ -50,7 +50,7 @@ final class FakeCapture: AudioCapture {
 final class FakeAudioSystem: AudioSystem {
     private struct State {
         var situation: AudioSituation
-        var observers: [AsyncStream<AudioSituation>.Continuation] = []
+        var observers: [UUID: @Sendable (AudioSituation) -> Void] = [:]
         var captures: [FakeCapture] = []
         var mayUseMicrophone = true
         var canTap = true
@@ -74,13 +74,13 @@ final class FakeAudioSystem: AudioSystem {
     func forbidTap() { state.withLock { $0.canTap = false } }
     func mayUseMicrophone() async -> Bool { state.withLock { $0.mayUseMicrophone } }
 
-    func situations() -> AsyncStream<AudioSituation> {
-        let (stream, continuation) = AsyncStream<AudioSituation>.makeStream()
+    func watch(_ report: @escaping @Sendable (AudioSituation) -> Void) -> SituationWatching {
+        let id = UUID()
         state.withLock {
-            continuation.yield($0.situation)
-            $0.observers.append(continuation)
+            report($0.situation)
+            $0.observers[id] = report
         }
-        return stream
+        return SituationWatching { [weak self] in self?.state.withLock { $0.observers[id] = nil } }
     }
 
     func open(withReference: Bool) throws -> any AudioCapture {
@@ -102,7 +102,7 @@ final class FakeAudioSystem: AudioSystem {
                 isAsleep: state.situation.isAsleep)
             change(&new)
             state.situation = new
-            for observer in state.observers { observer.yield(new) }
+            for report in state.observers.values { report(new) }
         }
     }
 

@@ -5,10 +5,17 @@ struct ModelResponse: Sendable {
     /// False if the server sends the file from its beginning, whatever was asked for.
     let continuesAtOffset: Bool
     let chunks: AsyncThrowingStream<Data, any Error>
+    /// For whoever has enough before the end: leaving the chunks alone does not stop the transfer.
+    var cancel: @Sendable () -> Void = {}
+}
+
+/// The server answered with something else than the file.
+struct HTTPStatus: Error {
+    let code: Int
 }
 
 protocol ModelTransport: Sendable {
-    /// Throws a `Problem`.
+    /// Throws a `Problem` or an `HTTPStatus`.
     func open(_ url: URL, from offset: Int) async throws -> ModelResponse
 }
 
@@ -17,6 +24,13 @@ struct HTTPModelTransport: ModelTransport {
     /// The name of the service for a `Problem`.
     static func service(of url: URL?) -> String {
         url?.host()?.hasSuffix("huggingface.co") == true ? "Hugging Face" : "GitHub"
+    }
+
+    /// Both services keep their files on other servers. Nothing leads anywhere else, and never without encryption.
+    static func mayRedirect(from: URL?, to: URL?) -> Bool {
+        guard let from = from?.host(), let to, to.scheme == "https", let host = to.host() else { return false }
+        let own = from == "huggingface.co" ? ["huggingface.co", "hf.co"] : ["github.com", "githubusercontent.com"]
+        return own.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 
     func open(_ url: URL, from offset: Int) async throws -> ModelResponse {
@@ -36,9 +50,9 @@ struct HTTPModelTransport: ModelTransport {
         }
         guard status == 200 || status == 206 else {
             task.cancel()
-            throw Problem.unavailable(service: Self.service(of: url))
+            throw HTTPStatus(code: status)
         }
-        return ModelResponse(continuesAtOffset: status == 206, chunks: receiver.chunks)
+        return ModelResponse(continuesAtOffset: status == 206, chunks: receiver.chunks) { task.cancel() }
     }
 
     static func problem(for error: any Error, at url: URL?) -> any Error {
@@ -82,6 +96,14 @@ private final class Receiver: NSObject, URLSessionDataDelegate, @unchecked Senda
         answered.yield((response as? HTTPURLResponse)?.statusCode ?? 0)
         answered.finish()
         return .allow
+    }
+
+    /// A redirect that is not followed is the answer, and no answer is a file.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        HTTPModelTransport.mayRedirect(from: task.originalRequest?.url, to: request.url) ? request : nil
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {

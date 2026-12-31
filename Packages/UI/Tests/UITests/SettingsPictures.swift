@@ -40,7 +40,12 @@ struct SettingsPictures {
         var enrollment: EnrollmentModel.Phase?
         var hasConflict = false
         var localModel = LocalModelState.absent
+        var speechModels = FakeSpeechModels.example
+        /// What was typed as the address of a model, and what came of it.
+        var search = (address: "", phase: SpeechModelSearch.Phase.idle)
         var isDataOpen = false
+        /// Shows the end of a long page.
+        var isAtEnd = false
         /// Leads into the licenses.
         var path: ([LicenseNotice]) -> [LicensePage] = { _ in [] }
         /// What the user did on the page.
@@ -61,7 +66,9 @@ struct SettingsPictures {
         SpokenVoice(id: .system(id: "ava"), name: "Ava", languages: [Locale.Language(identifier: "en")]),
     ]
 
-    private final class Waiting { var pictures: [(window: NSWindow, backdrop: NSWindow, file: URL)] = [] }
+    private final class Waiting {
+        var pictures: [(window: NSWindow, backdrop: NSWindow, file: URL, isAtEnd: Bool)] = []
+    }
 
     private let waiting = Waiting()
     private static let environment = ProcessInfo.processInfo.environment
@@ -123,6 +130,47 @@ struct SettingsPictures {
             ),
             ("general-auto", Scene(.general) { $0.choices.confirmation = .auto }),
             ("general-full", Scene(.general) { $0.choices.confirmation = .full }),
+            (
+                "listening-models",
+                Scene(.listening) {
+                    $0.microphones = []
+                    $0.isAtEnd = true
+                    $0.speechModels.chosen = "parakeet-ultra"
+                    $0.speechModels.entries[1].state = .downloading(0.42)
+                    $0.speechModels.entries.append(FakeSpeechModels.added)
+                }
+            ),
+            (
+                "listening-models-broken",
+                Scene(.listening) {
+                    $0.microphones = []
+                    $0.isAtEnd = true
+                    $0.speechModels.chosen = "parakeet-ultra"
+                    $0.speechModels.entries[1].state = .failed(.offline)
+                    $0.speechModels.entries.append(.init(FakeSpeechModels.added.model, .broken))
+                }
+            ),
+            (
+                "listening-models-found",
+                Scene(.listening) {
+                    $0.isAtEnd = true
+                    $0.search = ("https://huggingface.co/somebody/some-speech-model", .found(FakeSpeechModels.offer))
+                    $0.speechModels.entries.append(FakeSpeechModels.added)
+                }
+            ),
+            (
+                "listening-models-refused",
+                Scene(.listening) {
+                    $0.isAtEnd = true
+                    $0.search = (
+                        "TelegramMessenger/TinyASR",
+                        .refused(
+                            .unsupported(
+                                found: "TinyASR (tzf)",
+                                supported: ["Parakeet TDT (Core ML)", "GGUF + audio mmproj"]))
+                    )
+                }
+            ),
             ("listening-key", Scene(.listening) { $0.choices.listening = .whileKeyHeld }),
             (
                 "listening-micoff",
@@ -272,6 +320,10 @@ struct SettingsPictures {
         let view = SettingsView(
             place: place, session: session, setup: setup,
             localModel: LocalModelSetup(FakeLocalModel(state: scene.localModel), setup: setup, state: scene.localModel),
+            speechModels: SpeechModelSetup(
+                FakeSpeechModels(scene.speechModels), setup: setup, snapshot: scene.speechModels,
+                search: SpeechModelSearch(
+                    FakeSpeechModels(), address: scene.search.address, phase: scene.search.phase)),
             permissions: permissions,
             enrollment: EnrollmentModel(
                 enrollment: FakeVoiceEnrollment(events: scene.microphones.map { .finished($0) }),
@@ -282,7 +334,7 @@ struct SettingsPictures {
             view.environment(\.controlActiveState, .key).environment(\.locale, InterfaceLanguage.locale), in: window
         ) {}
         #expect(window.frame.size == SettingsView.size)
-        save(window, as: file, isDark: isDark)
+        save(window, as: file, isDark: isDark, isAtEnd: scene.isAtEnd)
     }
 
     /// A sheet is a window of its own, so it gets its own picture.
@@ -311,7 +363,7 @@ struct SettingsPictures {
             + models.map { LicenseNotice(name: $0.0, license: $0.1, kind: .model, text: "") }
     }
 
-    private func save(_ window: PictureWindow, as file: String, isDark: Bool) {
+    private func save(_ window: PictureWindow, as file: String, isDark: Bool, isAtEnd: Bool = false) {
         window.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
         window.setFrameOrigin(CGPoint(x: -20_000, y: -20_000))
         let backdrop = PictureWindow.make(window.frame.insetBy(dx: -24, dy: -24), .borderless)
@@ -325,7 +377,7 @@ struct SettingsPictures {
         window.becomeKey()
         window.becomeMain()
         #expect(NSScreen.screens.allSatisfy { !$0.frame.intersects(backdrop.frame) })
-        waiting.pictures.append((window, backdrop, folder.appending(path: file)))
+        waiting.pictures.append((window, backdrop, folder.appending(path: file), isAtEnd))
     }
 
     /// Lets all views load and settle at the same time, then takes the pictures. Texts are looked up while drawing, so
@@ -333,7 +385,9 @@ struct SettingsPictures {
     private func flush() async throws {
         try await Task.sleep(for: .milliseconds(1500))
         defer { waiting.pictures = [] }
-        for (window, backdrop, file) in waiting.pictures {
+        for picture in waiting.pictures where picture.isAtEnd { Self.scrollToEnd(picture.window.contentView) }
+        if waiting.pictures.contains(where: \.isAtEnd) { try await Task.sleep(for: .milliseconds(500)) }
+        for (window, backdrop, file, _) in waiting.pictures {
             defer {
                 window.close()
                 backdrop.close()
@@ -342,6 +396,19 @@ struct SettingsPictures {
             let picture = NSBitmapImageRep(cgImage: image).converting(to: .sRGB, renderingIntent: .default)
             try #require(picture?.representation(using: .png, properties: [:])).write(to: file)
         }
+    }
+
+    /// The page is the scroll view with the most to show.
+    private static func scrollToEnd(_ view: NSView?) {
+        func all(_ view: NSView) -> [NSScrollView] {
+            [view as? NSScrollView].compactMap { $0 } + view.subviews.flatMap(all)
+        }
+        let hidden = { (page: NSScrollView) in (page.documentView?.frame.height ?? 0) - page.contentSize.height }
+        guard let page = view.map(all)?.max(by: { hidden($0) < hidden($1) }), let content = page.documentView else {
+            return
+        }
+        content.scroll(CGPoint(x: 0, y: content.isFlipped ? content.frame.height : 0))
+        page.reflectScrolledClipView(page.contentView)
     }
 
     /// Both windows, composed by the window server, so that the glass shows what lies behind it.
