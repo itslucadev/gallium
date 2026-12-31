@@ -7,6 +7,8 @@ struct FoldedText {
     let words: [String]
     /// The words that were written letter by letter. They may hold several words: "B u y  n o w".
     let spelled: [String]
+    /// All words with spaces between them, to rule out words and phrases at once.
+    let line: String
 
     /// All words in one piece, for labels broken up by line breaks or symbols.
     var joined: String { words.joined() }
@@ -30,17 +32,19 @@ struct FoldedText {
         }
         finishLetters()
         self.words = words
+        line = words.joined(separator: " ")
         self.spelled = spelled
     }
 
     /// Every way the text can reasonably be read.
     static func readings(of text: String) -> [FoldedText] {
         let clean = visible(text).filter { !"'\u{2019}\u{2018}`\u{B4}".contains($0) }
+        let split = splittingCamelCase(clean)
         let plain = fold(clean)
-        var sources = [plain, fold(splittingCamelCase(clean))]
+        var sources = split == clean ? [plain] : [plain, fold(split)]
         // "5end" and "De1ete": digits and symbols used as letters.
         if plain.contains(where: \.isLetter), plain.contains(where: { digitLetters[$0] != nil || $0 == "1" }) {
-            for one in ["l", "i"] as [Character] {
+            for one in plain.contains("1" as Character) ? ["l", "i"] : ["l"] as [Character] {
                 sources.append(String(plain.map { $0 == "1" ? one : digitLetters[$0] ?? $0 }))
             }
         }
@@ -49,6 +53,7 @@ struct FoldedText {
 
     /// The text without characters that cannot be seen or that change the reading direction, on one line.
     static func visible(_ text: String) -> String {
+        if isPlain(text), text.utf8.first != 0x20, text.utf8.last != 0x20, !text.has("  ") { return text }
         var scalars = String.UnicodeScalarView()
         for scalar in text.precomposedStringWithCompatibilityMapping.unicodeScalars {
             let properties = scalar.properties
@@ -63,6 +68,10 @@ struct FoldedText {
         return String(scalars).split(separator: " ").joined(separator: " ")
     }
 
+    /// Only the characters of an old typewriter. Nothing in there can hide, combine or look like something else, so the
+    /// long way through Unicode would change nothing.
+    private static func isPlain(_ text: String) -> Bool { text.utf8.allSatisfy { (0x20..<0x7F).contains($0) } }
+
     /// Whether the text has characters that nobody sees, and that a reader of the bytes gets all the same.
     static func hasInvisible(_ text: String) -> Bool {
         text.unicodeScalars.contains {
@@ -73,6 +82,7 @@ struct FoldedText {
 
     /// Lower-case, without accents, with look-alikes from other alphabets replaced. Keeps punctuation.
     static func fold(_ text: String) -> String {
+        if isPlain(text) { return text.lowercased() }
         let mapped = String(text.lowercased().map { lookalikes[$0] ?? $0 })
         return mapped.replacingOccurrences(of: "ß", with: "ss")
             .folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: posix)
@@ -99,10 +109,10 @@ struct FoldedText {
     }
 
     private static let posix = Locale(identifier: "en_US_POSIX")
-    private static let digitLetters: [Character: Character] = [
+    static let digitLetters: [Character: Character] = [
         "0": "o", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i", "|": "l",
     ]
-    private static let lookalikes: [Character: Character] = [
+    static let lookalikes: [Character: Character] = [
         // Cyrillic
         "а": "a", "в": "b", "с": "c", "ԁ": "d", "е": "e", "ё": "e", "һ": "h", "н": "h", "і": "i", "ї": "i", "ј": "j",
         "к": "k", "ӏ": "l", "м": "m", "п": "n", "о": "o", "р": "p", "ѕ": "s", "т": "t", "ц": "u", "ѵ": "v", "ԝ": "w",
@@ -113,4 +123,16 @@ struct FoldedText {
         // Latin letters that keep their shape under accent folding
         "ı": "i", "ɡ": "g", "ɑ": "a", "ł": "l", "ø": "o", "đ": "d", "ƒ": "f", "ʏ": "y", "ɴ": "n", "ᴅ": "d", "ᴇ": "e",
     ]
+}
+
+extension String {
+    /// Whether the bytes of `part` are in the text. Much faster than `contains`, but blind to accents that follow as
+    /// characters of their own: "no" only rules out what `contains` would not find either, if `part` has no other
+    /// spelling in Unicode.
+    func has(_ part: String) -> Bool {
+        var (text, part) = (self, part)
+        return text.withUTF8 { text in
+            part.withUTF8 { memmem(text.baseAddress, text.count, $0.baseAddress, $0.count) != nil }
+        }
+    }
 }

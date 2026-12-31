@@ -6,18 +6,26 @@ enum RiskWords {
     /// The most serious kind named in the text.
     static func kind(in text: String) -> Confirmation.Kind? {
         if namesPlace(text) { return nil }
-        for (kind, symbols) in symbols where text.contains(where: symbols.contains) { return kind }
+        // All symbols are beyond ASCII. The text itself stays whole: without what stands between them, two characters could
+        // become one that is in no list.
+        if !text.utf8.allSatisfy({ $0 < 0x80 }) {
+            for (kind, symbols) in symbols where text.contains(where: symbols.contains) { return kind }
+        }
         let readings = FoldedText.readings(of: text)
         return lists.first { list in readings.contains(where: list.matches) }?.kind
     }
 
     /// Only where something is found: "My orders", "Comments". Going there does nothing.
     private static func namesPlace(_ text: String) -> Bool {
-        let words = text.split(separator: " ").map { FoldedText.fold(String($0)) }.filter { !owners.contains($0) }
-        return !words.isEmpty && words.allSatisfy(places.contains)
+        var namesOne = false
+        for word in text.split(separator: " ") {
+            let word = FoldedText.fold(String(word))
+            if places.contains(word) { namesOne = true } else if !owners.contains(word) { return false }
+        }
+        return namesOne
     }
-    private static let owners: Set<String> = ["my", "your", "meine", "deine", "ihre", "alle", "all"]
-    private static let places: Set<String> = [
+    static let owners: Set<String> = ["my", "your", "meine", "deine", "ihre", "alle", "all"]
+    static let places: Set<String> = [
         "orders", "bestellungen", "einkaufswagen", "warenkorb", "reservierungen", "buchungen", "abonnements", "abos",
         "comments", "kommentare", "posts", "einladungen", "zahlungen", "payments", "verkaufe", "einkaufe",
     ]
@@ -65,14 +73,18 @@ enum RiskWords {
     /// enough, and neither is a rule for everyone who uses the site, which stands at the foot of all its pages.
     static func agreesToTerms(_ text: String) -> Bool {
         // Every sentence for itself, or a harmless one would hide the next. "Example.com" is no end of a sentence.
-        let sentences = text.split(separator: /[.!?;:]\s+(?=\p{Lu})|\n+/).map(String.init)
+        let sentences = text.split(separator: sentenceEnd).map(String.init)
         var whole = ""
         return sentences.contains { sentence in
             // "You agree to the Acme Inc. Terms" and "to Yahoo! Terms" are one sentence.
             whole = isCutOff(whole, before: sentence) ? whole.suffix(1000) + " " + sentence : sentence
-            return [sentence, whole].contains { FoldedText.readings(of: $0).contains { agreesToTerms($0.words) } }
+            return (whole == sentence ? [sentence] : [sentence, whole]).contains {
+                FoldedText.readings(of: $0).contains { agreesToTerms($0.words) }
+            }
         }
     }
+
+    nonisolated(unsafe) private static let sentenceEnd = /[.!?;:]\s+(?=\p{Lu})|\n+/
 
     private static func isCutOff(_ start: String, before rest: String) -> Bool {
         FoldedText.readings(of: start).contains { reading in
@@ -197,8 +209,12 @@ enum RiskWords {
     }
 
     static func namesCurrency(_ text: String) -> Bool {
-        text.contains(/[€$£¥]|\b(?:EUR|USD|GBP|CHF|JPY|Euro)\b/.ignoresCase())
+        // The expression is slow, and nearly no text names a currency.
+        let lower = text.lowercased()
+        return currencies.contains(where: lower.has) && text.contains(currency)
     }
+    private static let currencies = ["€", "$", "£", "¥", "eur", "usd", "gbp", "chf", "jpy"]
+    nonisolated(unsafe) private static let currency = /[€$£¥]|\b(?:EUR|USD|GBP|CHF|JPY|Euro)\b/.ignoresCase()
 
     /// Words that agree to something named elsewhere, such as "OK" below "Delete this file?".
     static func isGenericConsent(_ text: String) -> Bool {
@@ -294,7 +310,7 @@ enum RiskWords {
         }
     }
 
-    private struct List {
+    struct List {
         let kind: Confirmation.Kind
         /// Whole words.
         let words: Set<String>
@@ -310,23 +326,27 @@ enum RiskWords {
         }
 
         func matches(_ text: FoldedText) -> Bool {
-            if text.words.contains(where: { word in words.contains(word) || stems.contains(where: word.contains) }) {
-                return true
-            }
-            if text.words.count <= 4, words.contains(text.joined) || stems.contains(where: text.joined.contains) {
-                return true
+            if text.words.contains(where: words.contains) || holdsStem(text.line, text.words) { return true }
+            if (2...4).contains(text.words.count) {
+                let joined = text.joined
+                if words.contains(joined) || holdsStem(joined, [joined]) { return true }
             }
             if text.spelled.contains(where: { spelled in words.contains { $0.count > 2 && spelled.contains($0) } }) {
                 return true
             }
             return phrases.contains { phrase in
-                text.words.indices.contains { text.words[$0...].starts(with: phrase) }
+                text.line.has(phrase.joined(separator: " "))
+                    && text.words.indices.contains { text.words[$0...].starts(with: phrase) }
             }
+        }
+
+        private func holdsStem(_ line: String, _ words: [String]) -> Bool {
+            stems.contains { stem in line.has(stem) && words.contains { $0.contains(stem) } }
         }
     }
 
     /// Most serious first.
-    private static let lists = [
+    static let lists = [
         List(
             .pay,
             words: "pay pays paying donate donation transfer wire withdraw deposit invest trade charge refund paypal "
@@ -375,7 +395,7 @@ enum RiskWords {
             ]),
     ]
 
-    private static let symbols: [(Confirmation.Kind, Set<Character>)] = [
+    static let symbols: [(Confirmation.Kind, Set<Character>)] = [
         (.pay, ["💳", "💸", "💰", "💶", "💵"]), (.buy, ["🛒", "🛍", "🛍️"]), (.delete, ["🗑", "🗑️", "❌", "⌫"]),
         (.send, ["📤", "✉️", "✉", "📨", "➤", "📩"]), (.close, ["⏏", "⏏️", "⏻", "✕", "✖", "✖️", "×"]),
     ]
@@ -388,7 +408,7 @@ enum RiskWords {
         "einverstanden", "allow", "erlauben", "zulassen", "install", "installieren", "trust", "vertrauen",
     ]
 
-    private static let secret = List(
+    static let secret = List(
         .other, words: "pin puk tan otp totp passwd pwd passkey",
         stems: "password passwort kennwort passcode passphrase geheimzahl einmalcode sicherheitscode "
             + "verifizierungscode bestatigungscode bestaetigungscode einmalpasswort wiederherstellungsschlussel",
@@ -397,7 +417,7 @@ enum RiskWords {
             "private key", "seed phrase", "recovery phrase", "api key", "authentication code",
         ])
 
-    private static let protection = List(
+    static let protection = List(
         .other,
         words: "firewall filevault gatekeeper privacy security sharing vpn proxy users groups administrator admin "
             + "account accounts accessibility camera kamera microphone mikrofon extensions extension profiles login lock wallet touch dns mdm",
@@ -408,11 +428,11 @@ enum RiskWords {
             "software update", "automatic updates",
         ])
 
-    private static let paymentData = List(
+    static let paymentData = List(
         .pay, words: "cvc cvv iban bic", stems: "kreditkart kartennummer creditcard cardnumber kontonummer",
         phrases: ["card number", "credit card", "debit card", "account number"])
 
-    private static let commandLine = List(
+    static let commandLine = List(
         .other,
         words: "terminal iterm iterm2 xterm konsole console shell zsh bash powershell warp ghostty automator repl "
             + "spotlight launchpad",

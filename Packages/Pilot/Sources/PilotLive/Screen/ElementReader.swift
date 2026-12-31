@@ -44,7 +44,7 @@ struct ElementReader: Sendable {
         // A web area or window is not named by the page inside it.
         let own = [node.title, node.details].filter { !$0.isEmpty }
         let shown = isTextEntry || Double(node.value) != nil ? "" : node.value
-        let fallbacks = [
+        lazy var fallbacks = [
             shown, inside.joined(separator: " "), node.placeholder, node.help, Self.words(in: node.identifier),
             Self.subroleNames[node.subrole] ?? "",
         ]
@@ -172,11 +172,15 @@ struct ElementReader: Sendable {
 
     /// Developers name controls for themselves: "newNoteButton". Generated identifiers say nothing.
     private static func words(in identifier: String) -> String {
-        guard !identifier.hasPrefix("_NS"), !identifier.contains(where: \.isNumber) else { return "" }
-        let words = identifier.replacing(/([a-z])([A-Z])/) { "\($0.output.1) \($0.output.2)" }
+        guard !identifier.isEmpty, !identifier.hasPrefix("_NS"), !identifier.contains(where: \.isNumber) else {
+            return ""
+        }
+        let words = identifier.replacing(wordStart) { "\($0.output.1) \($0.output.2)" }
             .split { !$0.isLetter }
         return words.contains { $0.count >= 3 } ? words.joined(separator: " ") : ""
     }
+
+    nonisolated(unsafe) private static let wordStart = /([a-z])([A-Z])/
 
     private static let subroleNames = [
         "AXCloseButton": "Close", "AXMinimizeButton": "Minimize", "AXZoomButton": "Zoom",
