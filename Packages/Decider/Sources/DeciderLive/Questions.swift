@@ -18,14 +18,18 @@ struct RequestOptions: Sendable {
 
     /// Names that occur in the request come first, so the limits never cut off what the user named.
     init(for text: String, on screen: ScreenView?, apps: [InstalledApp], rules: DecisionRules) {
-        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 2 }
+        // As characters on both sides: `contains` with a part of the text as its argument took up to 30 ms per request.
+        let words = Set(
+            text.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 2 }.map { Array($0) })
         func named(_ name: String) -> Bool {
-            let name = name.lowercased()
-            return words.contains { name.contains($0) }
+            let name = Array(name.lowercased())
+            return words.contains { word in name.indices.contains { name[$0...].starts(with: word) } }
         }
         func limited<Item>(_ items: [Item], to limit: Int, isNamed: (Item) -> Bool) -> ArraySlice<Item> {
             guard items.count > limit else { return items[...] }
-            return (items.filter(isNamed) + items.filter { !isNamed($0) }).prefix(limit)
+            var (first, others): ([Item], [Item]) = ([], [])
+            for item in items { if isNamed(item) { first.append(item) } else { others.append(item) } }
+            return (first + others).prefix(limit)
         }
 
         var options: [String: InstalledApp] = [:]
@@ -56,7 +60,8 @@ extension ScreenElement {
 
     /// `AXPopUpButton` becomes "pop up button".
     var spokenRole: String {
-        role.replacing("AX", with: "", maxReplacements: 1).replacing(/[A-Z]/) { " " + $0.output.lowercased() }
+        role.replacing("AX", with: "", maxReplacements: 1)
+            .map { $0.isASCII && $0.isUppercase ? " " + $0.lowercased() : String($0) }.joined()
             .trimmingCharacters(in: .whitespaces)
     }
 }

@@ -201,6 +201,29 @@ private func route(
         #expect(options.controls["e199"] != nil)
     }
 
+    /// Two of these fit into the list. Without a match they are the first two.
+    @Test(arguments: [
+        ("öffne die GRÖ\u{1E9E}E", ["App", "Größe"]),
+        ("öffne größe", ["App", "Größe"]),
+        // The same letters, written with a separate accent.
+        ("o\u{308}ffne Gro\u{308}ße", ["App", "Größe"]),
+        ("open note", ["Note", "Notes"]),
+        ("open notes", ["App", "Notes"]),
+        ("open cafe", ["App", "Other"]),
+        ("open strasse", ["App", "Other"]),
+        ("", ["App", "Other"]),
+    ])
+    func whatWasNamedComesFirst(text: String, kept: [String]) {
+        var rules = DecisionRules()
+        (rules.maxApps, rules.maxControls) = (2, 2)
+        let names = ["App", "Other", "Größe", "Straße", "Café", "Notes", "Note"]
+        let options = RequestOptions(
+            for: text, on: ScreenView(elements: names.map { element($0, $0) }),
+            apps: names.map { InstalledApp(bundleIdentifier: $0, name: $0) }, rules: rules)
+        #expect(options.apps.keys.sorted() == kept)
+        #expect(options.controls.keys.sorted() == kept)
+    }
+
     @Test func appsWithTheSameNameStayApart() {
         let apps = [
             InstalledApp(bundleIdentifier: "a", name: "Notes"), InstalledApp(bundleIdentifier: "b", name: "Notes"),
