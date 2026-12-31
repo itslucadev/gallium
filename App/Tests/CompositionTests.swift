@@ -126,6 +126,20 @@ struct CompositionTests {
         #expect(!bench.localModel.isOn)
     }
 
+    @Test func theChosenSpeechModelIsUsedAtOnce() async {
+        let bench = Bench(FakeInstalledAgent(answer: ""))
+        await bench.start()
+        await until("standard") { bench.speechModels.used == [nil] }
+        bench.composition.setup.update { $0.speechModel = "parakeet-ultra" }
+        await until("chosen") { bench.speechModels.used == [nil, "parakeet-ultra"] }
+        // Other changes do not load it again.
+        bench.composition.setup.update { $0.usesLocalModel = true }
+        await until("on") { bench.localModel.isOn }
+        #expect(bench.speechModels.used.count == 2)
+        bench.composition.setup.update { $0.speechModel = nil }
+        await until("standard again") { bench.speechModels.used.last == .some(nil) }
+    }
+
     /// The switch and the key go through every layer around hearing.
     @Test func theTalkKeyReachesHearingWithTheMicrophoneOff() async {
         let bench = Bench(FakeInstalledAgent(answer: ""))

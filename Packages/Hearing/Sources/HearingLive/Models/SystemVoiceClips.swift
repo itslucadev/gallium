@@ -5,7 +5,7 @@ import Foundation
 /// memory: the license of macOS does not allow Gallium to bring recordings of these voices along.
 actor SystemVoiceClips: LanguageClips {
     /// Never shown or heard.
-    private static let sentences = [
+    static let sentences = [
         ("de-DE", "Ich sage dir jetzt, was du für mich tun sollst."),
         ("en-US", "I will tell you now what you should do for me."),
     ]

@@ -74,6 +74,45 @@ Packages/Speed/.build/debug/gallium-speed --small-model --repeat 3 [--only "seco
 Packages/Speed/.build/debug/gallium-speed --groups field --local-model
 ```
 
+## Speech recognition models
+
+Measured on 30 Dec 2026, results and decision in ADR 0012. `recognizer-check` says 150 sentences with system voices to one model, all of them made in memory or in files and never played: short commands in German and English, names of apps, both languages in one sentence, longer sentences.
+
+```sh
+C="Packages/Hearing/.build/release/recognizer-check"
+swift build -c release -Xswiftc -enable-testing --package-path Packages/Hearing --product recognizer-check
+$C voices                                      # makes the voices once
+$C parakeet                                    # or the folder of Parakeet Ultra
+$C parakeet --noise 10 --groups shortGerman
+$C parakeet --nothing                          # music, street, typing, silence
+$C parakeet --length                           # time against length
+$C parakeet --groups shortGerman --patience 150  # another limit for the clips of short speech, in ms
+$C --program <path> <arguments> -- --nothing   # a program of your own, see `ProgramRecognizer`
+$C --address <address on Hugging Face> [folder]  # what Gallium finds; with a folder it is downloaded and tried
+```
+
+`--recordings` compares models on real recordings, which it reads from its input. It prints only numbers. The recordings stay where they are and are never part of the repository.
+
+The whole way to the first action, with another model:
+
+```sh
+Packages/Speed/.build/debug/gallium-speed --groups direct,pause --speech-model parakeet-ultra --speech-folder <folder>
+Packages/Speed/.build/debug/gallium-speed --interrupt --speech-model parakeet-ultra --speech-folder <folder>
+```
+
+One run of each of the 15 sentences, milliseconds after the last word, median / longest. One run says whether it works, not which model is faster by a few hundredths.
+
+| | Parakeet v3 | Parakeet Ultra |
+| --- | --- | --- |
+| Right | 15 of 15 | 15 of 15 |
+| Final text, one step | 784 / 805 | 775 / 806 |
+| First action, one step | 647 / 1638 | 761 / 1817 |
+| First action, with a pause | 1408 / 1488 | 1214 / 1483 |
+| Answer silent, after the first sound (3 cases) | 141 to 294 | 215 to 283 |
+| Task stopped, after the last word (2 cases) | 325, 409 | -359, 263 |
+
+Other work was running on the Mac. Measure on a calm one, or say that it was busy: until 30 Dec 2026 a busy one left out the clips for short speech, and Parakeet v3 fell from 95 to 66% for short German commands (ADR 0002).
+
 ## Limits
 
 System voices speak clearly and without noise. The pretended Mac answers as fast as an average app, a real one can be slower. The echo of real speakers is only simulated, see ADR 0010.

@@ -17,7 +17,10 @@ enum ShortSpeech {
         for (index, clip) in clips.enumerated() {
             last = clock.now
             // All clips or none, because one alone would pull everything towards its language.
-            guard began.duration(to: last) + took * (clips.count - index) <= patience else { return alone.text }
+            guard began.duration(to: last) + took * (clips.count - index) <= patience else {
+                HearingLog.clipsLeftOut(after: began.duration(to: last), each: took)
+                return alone.text
+            }
             // They only help, so one that fails changes nothing.
             let other = try? await recognizer.recognition(of: audio, after: clip)
             took = last.duration(to: clock.now)
