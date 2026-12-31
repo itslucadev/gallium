@@ -38,14 +38,41 @@ public actor ModelStore {
             }
         } catch let error as CocoaError {
             throw Self.problem(error)
+        } catch is HTTPStatus {
+            throw Problem.unavailable(service: missing.first?.0.source == .gitHubRelease ? "GitHub" : "Hugging Face")
         }
+    }
+
+    /// The same files with the SHA-256 of what lies here now. For those that came with a weaker checksum, right after
+    /// their download.
+    public func sealed(_ package: ModelPackage) throws -> [ModelFile] {
+        try package.files.map { file in
+            if case .sha256 = file.checksum { return file }
+            let url = location(of: package).appending(path: file.path)
+            // It may have lain here since an earlier start.
+            guard try file.isRight(at: url) else {
+                try FileManager.default.removeItem(at: url)
+                throw Problem.unavailable(service: service)
+            }
+            let digest = SHA256.hash(data: try Data(contentsOf: url))
+            return ModelFile(
+                path: file.path, size: file.size, sha256: digest.map { String(format: "%02x", $0) }.joined())
+        }
+    }
+
+    /// What can still be downloaded, in bytes.
+    public nonisolated var freeSpace: Int? {
+        // The folder may not be there yet, but its volume is.
+        let place = FileManager.default.fileExists(atPath: folder.path) ? folder : URL.homeDirectory
+        let values = try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage.map(Int.init)
     }
 
     /// Reads every file again and deletes the damaged ones. For models that do not load although they are complete.
     public func removeDamaged(in package: ModelPackage) {
         for file in package.files where !missing(in: package).contains(file) {
             let url = location(of: package).appending(path: file.path)
-            if (try? Self.checksum(of: url)) != file.sha256 { try? FileManager.default.removeItem(at: url) }
+            if (try? file.isRight(at: url)) != true { try? FileManager.default.removeItem(at: url) }
         }
     }
 
@@ -61,11 +88,11 @@ public actor ModelStore {
     private func fetch(_ file: ModelFile, of package: ModelPackage, progress: (Int) -> Void) async throws {
         let partial = partial(of: file)
         try await download(package.url(of: file), to: partial, size: file.size, progress: progress)
-        if try Self.checksum(of: partial) != file.sha256 {
+        if try !file.isRight(at: partial) {
             // The rest did not fit to the beginning. Once more from the start, then it is the server's fault.
             try FileManager.default.removeItem(at: partial)
             try await download(package.url(of: file), to: partial, size: file.size, progress: progress)
-            guard try Self.checksum(of: partial) == file.sha256 else {
+            guard try file.isRight(at: partial) else {
                 try FileManager.default.removeItem(at: partial)
                 throw Problem.unavailable(service: service)
             }
@@ -110,7 +137,7 @@ public actor ModelStore {
     }
 
     private var partials: URL { folder.appending(path: "Partial") }
-    private func partial(of file: ModelFile) -> URL { partials.appending(path: file.sha256) }
+    private func partial(of file: ModelFile) -> URL { partials.appending(path: file.checksum.digits) }
     private func partialSize(of file: ModelFile) -> Int { Self.size(of: partial(of: file)) ?? 0 }
 
     private func prepareFolder(for bytes: Int) throws {
@@ -127,15 +154,6 @@ public actor ModelStore {
 
     private static func size(of file: URL) -> Int? {
         (try? FileManager.default.attributesOfItem(atPath: file.path)[.size]) as? Int
-    }
-
-    /// The SHA-256 of a file, in hexadecimal digits.
-    public static func checksum(of file: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: file)
-        defer { try? handle.close() }
-        var hash = SHA256()
-        while let data = try handle.read(upToCount: 4 << 20), !data.isEmpty { hash.update(data: data) }
-        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// The detail of the `Problem` when the files do not fit on the disk.

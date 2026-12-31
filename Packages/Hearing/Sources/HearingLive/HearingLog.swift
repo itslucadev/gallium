@@ -44,4 +44,16 @@ enum HearingLog {
             \(seconds, format: .fixed(precision: 1), privacy: .public) s, own voice \(overOwnVoice, privacy: .public)
             """)
     }
+
+    /// Then a short command is understood worse, see `ShortSpeech`.
+    static func clipsLeftOut(after: Duration, each: Duration) {
+        let (after, each) = (Int(after / .milliseconds(1)), Int(each / .milliseconds(1)))
+        logger.notice(
+            "busy Mac, short speech not compared: \(after, privacy: .public) ms used, \(each, privacy: .public) ms each"
+        )
+    }
+
+    static func speechModelFailed(_ name: String) {
+        logger.error("speech model \(name, privacy: .public) failed, going on with the standard")
+    }
 }

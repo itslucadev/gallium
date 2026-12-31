@@ -60,7 +60,8 @@ struct GalliumSpeed {
         }
         let parts = try await LastingParts(
             provider: arguments.contains("--openrouter") ? .openRouter : .claudeCode, model: value("--model"),
-            isWarm: arguments.contains("--warm"), usesLocalModel: arguments.contains("--local-model"))
+            isWarm: arguments.contains("--warm"), usesLocalModel: arguments.contains("--local-model"),
+            speechModel: value("--speech-model"), speechFolder: value("--speech-folder"))
 
         if arguments.contains("--interrupt") {
             for _ in 0..<repeats {
@@ -69,6 +70,7 @@ struct GalliumSpeed {
                 }
             }
             await parts.models.stop()
+            await parts.speech.stop()
             exit(0)
         }
 
@@ -87,6 +89,7 @@ struct GalliumSpeed {
             try encoder.encode(runs).write(to: URL(filePath: file))
         }
         await parts.models.stop()
+        await parts.speech.stop()
         await parts.local?.stop()
         exit(0)
     }
@@ -124,9 +127,8 @@ struct GalliumSpeed {
 
 /// What stays loaded between two sentences, as in the app.
 struct LastingParts {
-    let hearing = FluidModels(
-        store: ModelStore(
-            folder: .applicationSupportDirectory.appending(path: "Gallium/Models"), service: ModelPart.service))
+    let speech: LiveSpeechModels
+    let hearing: FluidModels
     let models: LiveModels
     let local: LiveLocalModel?
     let choice: ModelChoice
@@ -136,7 +138,14 @@ struct LastingParts {
     /// The enrolled voice of every speaker.
     let prints: [String: Voiceprint]
 
-    init(provider: ModelProvider, model: String?, isWarm: Bool, usesLocalModel: Bool) async throws {
+    init(
+        provider: ModelProvider, model: String?, isWarm: Bool, usesLocalModel: Bool, speechModel: String?,
+        speechFolder: String?
+    ) async throws {
+        let folder =
+            speechFolder.map { URL(filePath: $0) } ?? .applicationSupportDirectory.appending(path: "Gallium/Models")
+        speech = LiveSpeechModels(chosen: speechModel, folder: folder)
+        hearing = FluidModels(folder: folder, speech: speech)
         local = usesLocalModel ? try await SmallModel.ready() : nil
         let key = try Self.key("gallium-openrouter")
         decisionKey = key

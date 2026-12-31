@@ -2,6 +2,8 @@ import Core
 import Downloads
 import Foundation
 import LocalModel
+import LocalRuntime
+import LocalRuntimeStub
 import Synchronization
 import Testing
 

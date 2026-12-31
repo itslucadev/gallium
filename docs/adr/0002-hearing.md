@@ -6,6 +6,7 @@
 - Changed by: ADR 0005 (proposed). Voice ID no longer decides what is heard, except for sound the Mac itself may have played.
 - Changed by: ADR 0006. Gallium does not listen beside a dictation, only beside apps that hold the microphone all the time.
 - Changed by: ADR 0009 (first texts during speech) and ADR 0010 (Gallium removes its own voice without a recording of the Mac).
+- Changed by: ADR 0012 (proposed). The user can choose the recognition model.
 - Changed on 24 Dec 2026: voice ID thresholds, enrollment and short commands, see "Second measurement".
 
 ## Decision
@@ -30,7 +31,7 @@ The chain becomes: echo cancelling -> level gate -> voice detection -> voice ID 
 | Voice ID, 2 s or more | confirmed from cosine 0.35, rejected below 0.25, unsure in between | second measurement |
 | Voice ID, 0.5 to 2 s | confirmed from 0.35, rejected below 0.15, unsure in between | second measurement |
 | Voice ID, under 0.5 s | always unsure | the user scores too low to tell |
-| Speech heard again after the clips | under 1.5 s, at most 150 ms more | second measurement |
+| Speech heard again after the clips | under 1.5 s, at most 450 ms more | measured with a busy Mac, 30 Dec 2026 |
 | Loopback lead over microphone | 40 to 100 ms | up to 400 ms worked in simulation |
 | Echo canceller | LocalVQE v1.3, 16 ms blocks | best recognition during interruptions; v1.2 is the cheaper option |
 
@@ -177,7 +178,15 @@ Alone, Parakeet often takes a short German command for another language. Speech 
 
 English gets slightly worse (2 commands better, 4 worse). No word of a clip ended up in any of the 176 texts. Of 110 noises and pieces of music none got words that had none before. One piece of a song got more words than without the clips.
 
-It takes 120 ms more in the median and at most 130 ms on a quiet M2 Pro. With other builds running it was 196 and 332 ms. So the clips are left out when they would take more than 150 ms together: a busy Mac understands short commands as badly as before, but not later.
+It takes 120 ms more in the median and at most 130 ms on a quiet M2 Pro. With other builds running it was 196 and 332 ms. At first the clips were left out when they would take more than 150 ms together. That was wrong: a busy Mac lost them for most commands. Since 30 Dec 2026 they may take 450 ms. The pause is noticed after 150 ms and speech ends after 750 ms of quiet, so the final text comes no later. Only what counts at the pause itself, like "stop", comes later on a busy Mac, by at most those 450 ms.
+
+| 48 short German commands, system voices | At most 150 ms | At most 450 ms |
+| --- | --- | --- |
+| Quiet Mac | 95%, 156 / 167 ms | 95%, 143 / 156 ms |
+| 20 busy processes | 66 to 68%, 155 / 182 ms | 95%, 242 / 267 ms |
+| 40 busy processes | 64%, 133 / 244 ms | 87 to 93%, 367 / 639 ms |
+
+Exactly right, and median / p90 from the pause to the text, the same recordings everywhere. So it costs nothing on a quiet Mac and about 90 ms on a busy one. If even 450 ms are not enough, the clips are still left out, and the system log says so (`HearingLog.clipsLeftOut`).
 
 **The clips are made on the user's Mac**, by its system voices after every start, silently and in memory only. The license of macOS (section 2 F) allows the voices only on the Mac itself and forbids redistributing recordings of them, so none are shipped. Without a German and an English voice there are no clips and the plain text counts.
 

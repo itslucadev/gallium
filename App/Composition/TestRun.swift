@@ -53,7 +53,8 @@
             return Parts(
                 settings: UserDefaultsSettingsStore(suite: Self.settings), secrets: FakeSecretStore(),
                 hearing: hearing, enrollment: FakeVoiceEnrollment(), voice: FakeSpeechOutput(),
-                voices: FakeVoiceCatalog(), decider: decider, localModel: FakeLocalModel(), pilot: pilot,
+                voices: FakeVoiceCatalog(), decider: decider, localModel: FakeLocalModel(),
+                speechModels: FakeSpeechModels(), pilot: pilot,
                 emergencyStops: pilot.stopsOnceTrusted,
                 route: { [route, usesRealModel] in usesRealModel ? try models.route(for: $0) : route },
                 endModels: { await models.stop() },

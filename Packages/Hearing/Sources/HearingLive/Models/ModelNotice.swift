@@ -28,6 +28,18 @@ public struct ModelNotice: Sendable, Equatable, Identifiable {
                 Provided as is, without warranties of any kind.
                 """),
         ModelNotice(
+            name: "Parakeet Ultra", license: "CC-BY-4.0",
+            text: """
+                Speech recognition by moondream, trained further from Parakeet TDT 0.6B v3 by NVIDIA, licensed under
+                CC BY 4.0. Downloaded only if it is chosen.
+                https://huggingface.co/moondream/parakeet-ultra
+                https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
+                Changed: converted to Core ML and quantized by Fluid Inference.
+                https://huggingface.co/FluidInference/parakeet-ultra-coreml
+                License: https://creativecommons.org/licenses/by/4.0/legalcode
+                Provided as is, without warranties of any kind.
+                """),
+        ModelNotice(
             name: "Silero VAD", license: "MIT",
             text: """
                 Voice detection.

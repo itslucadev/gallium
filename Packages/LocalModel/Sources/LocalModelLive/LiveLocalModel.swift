@@ -2,6 +2,7 @@ import Core
 import Dispatch
 import Foundation
 import LocalModel
+import LocalRuntime
 import Synchronization
 
 /// The model in a process of its own. It is loaded when somebody begins to speak, stays while Gallium is asked for
@@ -278,10 +279,10 @@ public actor LiveLocalModel: StepModel, LocalModelControl {
             return try LocalServer(
                 try await files.program(),
                 arguments: [
-                    "--model", files.weights.path(percentEncoded: false), "--host", "127.0.0.1", "--port", "0",
-                    "--offline", "--no-ui", "--no-slots", "--ctx-size", "8192", "--parallel", "1", "--gpu-layers",
+                    "--model", files.weights.path(percentEncoded: false), "--offline", "--no-ui", "--no-slots",
+                    "--ctx-size", "8192", "--parallel", "1", "--gpu-layers",
                     "99", "--batch-size", "1024", "--ubatch-size", "1024", "--cache-ram", "0",
-                ])
+                ], service: LocalModelFiles.service)
         }
     }
 }
