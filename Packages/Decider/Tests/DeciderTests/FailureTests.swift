@@ -84,6 +84,53 @@ private let unusableReplies: [String] = [
         #expect(asked.outcome == .answered)
     }
 
+    /// After sleep or a change of network, everything sent over the old connection is lost without an error.
+    @Test(.timeLimit(.minutes(1))) func aDeadConnectionCostsNoAnswerAndIsLeftForGood() async throws {
+        let fresh = StubTransport(Answers())
+        let dead = StubTransport(next: fresh) { _ in try await StubTransport.never() }
+        let model = makeModel(dead, rules: quick(repeatAfter: .milliseconds(10), giveUpAfter: .seconds(20)))
+        #expect(try await model.decide(openSafari).source == .model)
+        #expect(dead.requests.count == 1)
+        #expect(fresh.requests.count == 1)
+
+        #expect(try await model.decide(openSafari).source == .model)
+        #expect(dead.requests.count == 1)
+        #expect(fresh.requests.count == 2)
+    }
+
+    @Test func aConnectionThatIsOnlySlowIsKept() async throws {
+        let isRepeated = AsyncStream.makeStream(of: Void.self)
+        let silent = StubTransport { _ in
+            isRepeated.continuation.yield()
+            return try await StubTransport.never()
+        }
+        let slow = StubTransport(next: silent) { number in
+            if number == 1 { for await _ in isRepeated.stream { break } }
+            return (Answers().data, 200)
+        }
+        let model = makeModel(slow, rules: quick(repeatAfter: .milliseconds(10), giveUpAfter: .seconds(300)))
+        #expect(try await model.decide(openSafari).source == .model)
+        #expect(try await model.kind(of: "hello", context: []).answer == .task)
+        #expect(slow.requests.count == 2)
+    }
+
+    /// Far away, a new connection is not open before the question gives up. The next question must find it.
+    @Test(.timeLimit(.minutes(1))) func aConnectionThatOpensTooLateServesTheNextQuestion() async throws {
+        let isOpen = AsyncStream.makeStream(of: Void.self)
+        let fresh = StubTransport { number in
+            if number == 1 { return try await StubTransport.never() }
+            if number == 2 { isOpen.continuation.yield() }
+            return (Answers().data, 200)
+        }
+        let dead = StubTransport(next: fresh) { _ in try await StubTransport.never() }
+        let model = makeModel(dead, rules: quick(repeatAfter: .milliseconds(10), giveUpAfter: .milliseconds(300)))
+        #expect(try await model.decide(openSafari).source == .phrases)
+        for await _ in isOpen.stream { break }
+        let opening = try #require(fresh.requests.last)
+        #expect(opening.httpBody == nil, "nothing of the request goes out again")
+        #expect(try await model.decide(openSafari).source == .model)
+    }
+
     @Test func aFailedFirstTryStillWaitsForTheSecond() async throws {
         let isSecondSent = AsyncStream.makeStream(of: Void.self)
         let transport = StubTransport { number in

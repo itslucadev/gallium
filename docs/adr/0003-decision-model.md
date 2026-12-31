@@ -188,3 +188,4 @@ Read on 23 December 2026: [OpenRouter: Jev](https://openrouter.ai/docs/guides/co
 
 - A request in one language inside a window in the other ("scroll runter" in an English window) often left `action` unsure: 0 of 6 went direct, 6 of 6 in a German window. When addressee, task and risk are judged but the step is unsure, an exact phrase from the fixed grammar names the step. Risk still decides whether to ask first.
 - Live check of the implementation: 30 decisions, median 212 ms, slowest 698 ms, all routes right.
+- The repeat after 500 ms takes a new connection, and the one that answered last is kept. After sleep or a change of network the old one can be dead without an error, and over it a repeat is lost like the question: every decision failed for about a minute. The price is a handshake for each repeat, so where the network is far away (round trips from about 200 ms) a repeat no longer makes up for a slow answer of the service.

@@ -1,8 +1,12 @@
 import Foundation
+import Synchronization
 
 /// Sends one HTTP request. Tests answer it themselves.
 protocol Transport: Sendable {
     func send(_ request: URLRequest) async throws -> (body: Data, status: Int)
+
+    /// Another one that shares no connection with this one.
+    func fresh() -> any Transport
 }
 
 /// Keeps nothing on disk and follows no redirects, so that key and content go to one address only.
@@ -17,7 +21,10 @@ final class HTTPTransport: NSObject, Transport, URLSessionTaskDelegate {
         session = URLSession(configuration: configuration)
     }
 
+    /// A request on its way holds on to its transport, so nothing is cut off here.
     deinit { session.finishTasksAndInvalidate() }
+
+    func fresh() -> any Transport { HTTPTransport() }
 
     func send(_ request: URLRequest) async throws -> (body: Data, status: Int) {
         let (data, response) = try await session.data(for: request, delegate: self)
@@ -31,7 +38,7 @@ final class HTTPTransport: NSObject, Transport, URLSessionTaskDelegate {
 }
 
 /// Talks to the decision model: asks twice when it is slow, and gives up in time.
-struct JevClient: Sendable {
+final class JevClient: Sendable {
     /// How a question ended without an answer.
     enum Failure: Error, Equatable {
         case tooSlow, offline, failed, malformed, rejectedKey, usedUp
@@ -53,12 +60,35 @@ struct JevClient: Sendable {
 
     private static let address = URL(string: "https://openrouter.ai/api/v1/")!
 
-    let transport: any Transport
-    let rules: DecisionRules
+    /// The one over which something came back last. After sleep or a change of network a connection can be dead without
+    /// a word: everything sent over it is lost.
+    private let kept: Mutex<any Transport>
+    private let isOpening = Mutex(false)
+    private let rules: DecisionRules
+
+    init(transport: any Transport, rules: DecisionRules) {
+        kept = Mutex(transport)
+        self.rules = rules
+    }
 
     /// Opens the connection without asking anything.
     func connect(key: String) async -> Bool {
-        (try? await transport.send(request("key", key: key)))?.status == 200
+        await connect(key: key, over: kept.withLock { $0 })
+    }
+
+    private func connect(key: String, over transport: any Transport) async -> Bool {
+        (try? await send(request("key", key: key), over: transport))?.status == 200
+    }
+
+    /// One at a time, so that nothing piles up while the service is silent.
+    private func open(_ transport: any Transport, key: String) async {
+        let isFree = isOpening.withLock { isOpening in
+            defer { isOpening = true }
+            return !isOpening
+        }
+        guard isFree else { return }
+        _ = await connect(key: key, over: transport)
+        isOpening.withLock { $0 = false }
     }
 
     func ask(_ body: Data, key: String) async -> Outcome {
@@ -66,27 +96,32 @@ struct JevClient: Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
-        return await firstReply(to: request)
+        return await firstReply(to: request, key: key)
     }
 
-    private func firstReply(to request: URLRequest) async -> Outcome {
-        await withTaskGroup(of: Event.self) { group in
+    private func firstReply(to request: URLRequest, key: String) async -> Outcome {
+        let first = kept.withLock { $0 }
+        return await withTaskGroup(of: Event.self) { [rules] group in
             defer { group.cancelAll() }
-            group.addTask { .ended(await reply(to: request)) }
-            group.addTask { await pause(rules.repeatAfter, then: .isSlow) }
-            group.addTask { await pause(rules.giveUpAfter, then: .timeIsUp) }
+            group.addTask { .ended(await self.reply(to: request, over: first)) }
+            group.addTask { await self.pause(rules.repeatAfter, then: .isSlow) }
+            group.addTask { await self.pause(rules.giveUpAfter, then: .timeIsUp) }
 
+            var second: (any Transport)?
             var attempts = 1
             var running = 1
             for await event in group {
                 switch event {
                 case .isSlow:
-                    guard group.addTaskUnlessCancelled(operation: { .ended(await reply(to: request)) }) else {
-                        continue
-                    }
+                    guard !Task.isCancelled else { continue }
+                    let fresh = first.fresh()
+                    second = fresh
+                    group.addTask { .ended(await self.reply(to: request, over: fresh)) }
                     attempts += 1
                     running += 1
                 case .timeIsUp:
+                    // On a slow network a new connection takes longer than a question may. The next one finds it open.
+                    if let second, !Task.isCancelled { Task { await self.open(second, key: key) } }
                     return Outcome(result: .failure(.tooSlow), attempts: attempts)
                 case .ended(let result):
                     running -= 1
@@ -104,9 +139,17 @@ struct JevClient: Sendable {
         return event
     }
 
-    private func reply(to request: URLRequest) async -> Result<Reply, Failure> {
+    private func send(
+        _ request: URLRequest, over transport: any Transport
+    ) async throws -> (body: Data, status: Int) {
+        let answer = try await transport.send(request)
+        kept.withLock { $0 = transport }
+        return answer
+    }
+
+    private func reply(to request: URLRequest, over transport: any Transport) async -> Result<Reply, Failure> {
         do {
-            let (body, status) = try await transport.send(request)
+            let (body, status) = try await send(request, over: transport)
             switch status {
             case 200: return .success(try Reply(body, model: rules.model))
             case 401: return .failure(.rejectedKey)

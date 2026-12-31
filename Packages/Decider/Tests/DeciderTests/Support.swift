@@ -11,11 +11,18 @@ import Synchronization
 final class StubTransport: Transport {
     typealias Handler = @Sendable (Int) async throws -> (body: Data, status: Int)
     private let handler: Handler
+    private let next: StubTransport?
     private let sent = Mutex<[URLRequest]>([])
 
-    init(_ handler: @escaping Handler) { self.handler = handler }
+    /// - Parameter next: Answers what is sent over a fresh connection. Without it, this one does.
+    init(next: StubTransport? = nil, _ handler: @escaping Handler) {
+        self.next = next
+        self.handler = handler
+    }
 
     convenience init(_ answers: Answers) { self.init { _ in (answers.data, 200) } }
+
+    func fresh() -> any Transport { next ?? self }
 
     var requests: [URLRequest] { sent.withLock { $0 } }
 
