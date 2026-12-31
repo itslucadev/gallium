@@ -80,13 +80,24 @@ func eventually(_ condition: () -> Bool) async -> Bool {
     return condition()
 }
 
+/// Time that passes only when the test says so, however slow the Mac is.
+@MainActor
+final class TestClock {
+    private(set) var now = Date()
+    func pass(_ seconds: TimeInterval) { now += seconds }
+    /// Until a yes counts.
+    func settle() { pass(SessionModel.settlingTime + 0.05) }
+}
+
 /// A session with a model that has already seen its snapshot.
 @MainActor
-func session(showing snapshot: SessionSnapshot, readingTime: Duration = .seconds(20)) async
-    -> (FakeSessionController, SessionModel)
-{
+func session(
+    showing snapshot: SessionSnapshot, readingTime: Duration = .seconds(20), clock: TestClock? = nil
+) async -> (FakeSessionController, SessionModel) {
     let controller = FakeSessionController(snapshot: snapshot)
-    let model = SessionModel(session: controller, readingTime: readingTime)
+    let model = SessionModel(
+        session: controller, readingTime: readingTime, hintTimes: SessionModel.usualHintTimes,
+        now: { clock?.now ?? Date() })
     _ = await eventually { model.snapshot == snapshot }
     return (controller, model)
 }

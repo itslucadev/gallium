@@ -53,7 +53,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
 
     // Devices
     var situation: AudioSituation?
-    private var watch: Task<Void, Never>?
+    private var watch: SituationWatching?
     var calls: CallDetector
     var dictations: DictationDetector
     var listensDuringCall = false
@@ -94,18 +94,20 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
 
     /// - Parameters:
     ///   - folder: Where the models are kept, about 510 MB.
+    ///   - speech: The models that understand speech, in the same folder. Without it always the standard.
     ///   - voiceprintService: The name of the Keychain item with the voiceprints.
     ///   - notCalls: Bundle identifiers of more apps that record and play all the time without being a call.
     public init(
         mode: ListeningMode = .whileKeyHeld,
         folder: URL = .applicationSupportDirectory.appending(path: "Gallium/Models"),
-        voiceprintService: String = "app.getgallium.Gallium.voice", notCalls: Set<String> = []
+        speech: LiveSpeechModels? = nil, voiceprintService: String = "app.getgallium.Gallium.voice",
+        notCalls: Set<String> = []
     ) {
         var known = KnownApps.all
         known.notCalls.formUnion(notCalls)
         self.init(
             mode: mode, audio: CoreAudioSystem(),
-            models: FluidModels(store: ModelStore(folder: folder, service: ModelPart.service)),
+            models: FluidModels(folder: folder, speech: speech ?? LiveSpeechModels(folder: folder)),
             voiceprints: KeychainVoiceprintStore(service: voiceprintService), rules: HearingRules(),
             known: known)
     }
@@ -133,7 +135,7 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
 
     deinit {
         inbox.finish()
-        watch?.cancel()
+        watch?.end()
         microphone?.capture.close()
         nextMicrophone?.capture.close()
     }
@@ -288,17 +290,14 @@ public actor LiveHearing: ListeningControl, VoiceEnrollment {
 
     private func beginWatch() {
         guard watch == nil else { return }
-        let situations = audio.situations()
-        watch = Task { [inbox] in
-            for await situation in situations { inbox.yield(.situation(situation)) }
-        }
+        watch = audio.watch { [inbox] in inbox.yield(.situation($0)) }
     }
 
     /// While a call or dictation runs it goes on, also after `stop`: someone has to notice the end. A new watch would
     /// take an app that already records for one that always does.
     private func endWatchIfIdle() {
         guard run == nil, mode == .whileKeyHeld || !calls.isInCall && !dictations.isDictating else { return }
-        watch?.cancel()
+        watch?.end()
         watch = nil
         situation = nil
         calls = CallDetector(rules: rules, ignored: known.notCalls)

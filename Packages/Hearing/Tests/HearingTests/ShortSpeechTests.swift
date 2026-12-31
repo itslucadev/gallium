@@ -55,6 +55,14 @@ import Testing
         #expect(try await ShortSpeech.text(of: [], after: [[1], [2]], with: slow, patience: .seconds(1)) == "a")
     }
 
+    /// A busy Mac took up to 330 ms for both clips. The quiet that ends speech pays for them.
+    @Test func theClipsFitIntoTheQuietThatEndsSpeech() {
+        let rules = HearingRules()
+        let quiet = Double(rules.pauseEndsSpeech - rules.pauseIsNoticedAfter) / Double(HearingRules.sampleRate)
+        #expect(rules.patienceForClips >= .milliseconds(400))
+        #expect(rules.patienceForClips + .milliseconds(150) <= .seconds(quiet))
+    }
+
     @Test func onlyTheEndOfShortSpeechIsHeardAfterTheClips() async throws {
         var rules = HearingRules()
         rules.patienceForClips = .seconds(60)

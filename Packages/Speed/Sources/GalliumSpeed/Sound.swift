@@ -64,19 +64,17 @@ final class FileMicrophone: AudioSystem {
 
     func mayUseMicrophone() async -> Bool { true }
 
-    func situations() -> AsyncStream<AudioSituation> {
-        AsyncStream { continuation in
-            let task = Task {
-                while !Task.isCancelled {
-                    continuation.yield(
-                        AudioSituation(
-                            time: .now, microphone: Self.device,
-                            output: AudioOutput(isHeadphones: false, isRunning: false)))
-                    try? await Task.sleep(for: .milliseconds(500))
-                }
+    func watch(_ report: @escaping @Sendable (AudioSituation) -> Void) -> SituationWatching {
+        let task = Task {
+            while !Task.isCancelled {
+                report(
+                    AudioSituation(
+                        time: .now, microphone: Self.device,
+                        output: AudioOutput(isHeadphones: false, isRunning: false)))
+                try? await Task.sleep(for: .milliseconds(500))
             }
-            continuation.onTermination = { _ in task.cancel() }
         }
+        return SituationWatching { task.cancel() }
     }
 
     func open(withReference: Bool) throws -> any AudioCapture {

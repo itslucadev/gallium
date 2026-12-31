@@ -227,7 +227,8 @@ private let stubborn = "trap '' TERM; (trap '' TERM; while :; do sleep 1; done) 
     #expect(kill(child, 0) == 0)
     consumer.cancel()
     #expect(await script.leftNothing())
-    #expect(kill(child, 0) != 0)
+    // macOS removes a child without a parent a moment later.
+    #expect(await eventually { kill(child, 0) != 0 })
     #expect(await eventually { tools.cancelled == 1 })
 }
 

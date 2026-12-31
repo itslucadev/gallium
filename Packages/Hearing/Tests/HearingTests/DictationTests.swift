@@ -185,7 +185,10 @@ import Testing
         try await until { ears.finals.count == 1 }
         // The whole sentence, and nothing of what was dictated.
         let longest = try #require(ears.models.calls.recognized.withLock { $0.max() })
-        #expect((1...2.1).contains(longest))
+        // On a busy Mac the silence after it is heard along with it.
+        #expect((1...3.1).contains(longest))
+        let (began, ended) = (try #require(ears.finals[0].began), try #require(ears.finals[0].ended))
+        #expect(ended - began < .seconds(1.6))
         #expect(ears.audio.captures.count == 1)
     }
 

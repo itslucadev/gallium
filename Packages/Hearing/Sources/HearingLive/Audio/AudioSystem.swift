@@ -48,13 +48,30 @@ struct AudioSituation: Sendable, Equatable {
     var playsOnSpeakers: Bool { output.map { $0.isRunning && !$0.isHeadphones } ?? false }
 }
 
+/// Goes on until it is ended.
+struct SituationWatching: Sendable {
+    let end: @Sendable () -> Void
+}
+
 /// Everything Hearing needs from the audio hardware. Nothing above this opens a device.
 protocol AudioSystem: Sendable {
     /// Asks the user the first time.
     func mayUseMicrophone() async -> Bool
     /// The current situation first, then every change and at least one every second while someone listens. An app that
     /// begins or ends to record is noticed within a quarter of a second.
-    func situations() -> AsyncStream<AudioSituation>
+    /// `report` is called at once, with nothing in between that a busy Mac could keep waiting: sound that is heard later
+    /// must not get ahead of the app that makes it.
+    func watch(_ report: @escaping @Sendable (AudioSituation) -> Void) -> SituationWatching
     /// Opens the current microphone, with what the Mac plays recorded in the same clock if asked for.
     func open(withReference: Bool) throws -> any AudioCapture
+}
+
+extension AudioSystem {
+    /// For whoever does not hear anything meanwhile.
+    func situations() -> AsyncStream<AudioSituation> {
+        let (stream, continuation) = AsyncStream<AudioSituation>.makeStream(bufferingPolicy: .bufferingNewest(8))
+        let watching = watch { continuation.yield($0) }
+        continuation.onTermination = { _ in watching.end() }
+        return stream
+    }
 }

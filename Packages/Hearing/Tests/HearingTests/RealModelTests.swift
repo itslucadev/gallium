@@ -69,7 +69,10 @@ struct RealModelTests {
     /// Short commands alone and with the clips, and what the clips cost. The clips of the app itself.
     @Test func understandsShortCommands() async throws {
         let toolkit = try await RealModels.toolkit()
-        try await until(seconds: 60) { await toolkit.clips.ready().count == 2 }
+        // Only Parakeet gets clips.
+        if (toolkit.recognizer as? SwitchingRecognizer)?.current?.running.usesClips == true {
+            try await until(seconds: 60) { await toolkit.clips.ready().count == 2 }
+        }
         let clips = await toolkit.clips.ready()
         let commands = [
             "Anna": ["Öffne Safari", "Scroll nach unten", "Neuer Tab", "Geh zurück", "Stopp", "Ja", "Nein", "Weiter"],
@@ -187,8 +190,10 @@ struct RealModelTests {
 
 enum RealModels {
     static let folder = ProcessInfo.processInfo.environment["GALLIUM_MODELS"].map { URL(filePath: $0) }
-    static let source = FluidModels(
-        store: ModelStore(folder: folder ?? .temporaryDirectory, service: ModelPart.service))
+    /// GALLIUM_SPEECH_MODEL chooses another recognizer than the standard, which has to be there already.
+    static let speech = LiveSpeechModels(
+        chosen: ProcessInfo.processInfo.environment["GALLIUM_SPEECH_MODEL"], folder: folder ?? .temporaryDirectory)
+    static let source = FluidModels(folder: folder ?? .temporaryDirectory, speech: speech)
 
     static func toolkit() async throws -> HearingToolkit { try await source.load(Set(ModelPart.allCases)) { _ in } }
 }

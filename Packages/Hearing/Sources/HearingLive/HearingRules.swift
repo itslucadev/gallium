@@ -48,8 +48,9 @@ struct HearingRules: Sendable {
     var shortSpeech = 24_000
     /// Together with a clip it has to fit into the 15 s that the recognizer hears at once.
     var longestAfterClip = 160_000
-    /// What that may cost at the end of a command.
-    var patienceForClips = Duration.milliseconds(150)
+    /// What that may cost at a pause. It starts after `pauseIsNoticedAfter` and the first answer, and still fits into
+    /// the quiet of `pauseEndsSpeech`, so the final text comes no later. Less, and a busy Mac misunderstands commands.
+    var patienceForClips = Duration.milliseconds(450)
 
     // Voice ID
     /// Under this nobody can tell a voice.

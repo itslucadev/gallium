@@ -47,6 +47,8 @@ public final class SessionModel {
     @ObservationIgnored private let readingTime: Duration
     /// Keeps the orb moving while Gallium speaks and nobody measures how loud.
     @ObservationIgnored private let levelOfUnmeasuredVoice: Float
+    /// The time for a yes. Tests set it.
+    @ObservationIgnored private let now: () -> Date
 
     /// - Parameters:
     ///   - microphoneLevels: `ListeningControl.levels()`
@@ -63,9 +65,10 @@ public final class SessionModel {
     init(
         session: any SessionController, microphoneLevels: AsyncStream<Float>? = nil,
         voiceLevels: AsyncStream<Float>? = nil, readingTime: Duration = .seconds(20),
-        hintTimes: (stays: Duration, waits: Duration)
+        hintTimes: (stays: Duration, waits: Duration), now: @escaping () -> Date = { Date() }
     ) {
         self.session = session
+        self.now = now
         self.readingTime = readingTime
         self.hintTimes = hintTimes
         levelOfUnmeasuredVoice = voiceLevels == nil ? 0.45 : 0
@@ -82,6 +85,7 @@ public final class SessionModel {
     init(picture snapshot: SessionSnapshot, level: Float = 0.5, confirmationShown: Date? = nil) {
         session = FakeSessionController(snapshot: snapshot)
         readingTime = .seconds(20)
+        now = { Date() }
         hintTimes = Self.usualHintTimes
         levelOfUnmeasuredVoice = 0
         self.snapshot = snapshot
@@ -158,12 +162,12 @@ public final class SessionModel {
     /// The whole target of this confirmation was on the screen.
     func sawTarget(of id: UUID) {
         guard snapshot.confirmation?.id == id, agreeFrom == nil else { return }
-        agreeFrom = Date() + Self.settlingTime
+        agreeFrom = now() + Self.settlingTime
     }
 
     /// The only way to a yes. The caller has made sure that the user's own hand pressed something.
     func agree(to id: UUID) {
-        guard snapshot.confirmation?.id == id, let agreeFrom, Date() >= agreeFrom else { return }
+        guard snapshot.confirmation?.id == id, let agreeFrom, now() >= agreeFrom else { return }
         self.agreeFrom = .distantFuture
         deliver([.confirm(id, true)])
     }
@@ -171,14 +175,14 @@ public final class SessionModel {
     /// Takes the speech that the card asks about as a request. As with `agree`, the caller has made sure that it was the
     /// user's own hand.
     func claim(_ id: UUID) {
-        guard snapshot.speechNotice?.id == id, let claimFrom, Date() >= claimFrom else { return }
+        guard snapshot.speechNotice?.id == id, let claimFrom, now() >= claimFrom else { return }
         self.claimFrom = .distantFuture
         deliver([.claimSpeech(id)])
     }
 
     /// The card changes its height, so its buttons move.
     private func settleAgain() {
-        if let agreeFrom { self.agreeFrom = max(agreeFrom, Date() + Self.settlingTime) }
+        if let agreeFrom { self.agreeFrom = max(agreeFrom, now() + Self.settlingTime) }
     }
 
     // MARK: The latest exchange
@@ -214,7 +218,7 @@ public final class SessionModel {
 
     // MARK: Hints
 
-    private static let usualHintTimes = (stays: Duration.seconds(6), waits: Duration.seconds(1))
+    static let usualHintTimes = (stays: Duration.seconds(6), waits: Duration.seconds(1))
 
     private func prepareHint(for command: SessionCommand) {
         switch command {
@@ -272,7 +276,7 @@ public final class SessionModel {
             settleAgain()
         }
         if new.speechNotice != snapshot.speechNotice {
-            claimFrom = new.speechNotice.map { _ in Date() + Self.settlingTime }
+            claimFrom = new.speechNotice.map { _ in now() + Self.settlingTime }
         }
         if new.state != snapshot.state, !isTeaching {
             level.value = new.state == .speaking ? levelOfUnmeasuredVoice : 0
