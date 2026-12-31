@@ -65,6 +65,7 @@ struct SettingsTests {
                 session: FakeSessionController(snapshot: SessionSnapshot()), settings: FakeSettingsStore(),
                 secrets: FakeSecretStore(), setup: DefaultsSetupStore(inMemory: SetupChoices()),
                 services: FakeSetupServices(), voices: FakeVoiceCatalog(), localModel: FakeLocalModel(),
+                speechModels: FakeSpeechModels(),
                 enrollment: FakeVoiceEnrollment(),
                 permissions: permissions))
     }
