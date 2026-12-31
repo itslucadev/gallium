@@ -25,9 +25,13 @@ enum SpokenSearch {
         "diesen", "dieser", "dieses", "ihm", "ihn", "ihr", "ihnen", "danach", "davon", "markierten", "selected",
     ]
 
+    /// How every sentence in `parts` begins. Most requests begin differently and need no pattern, which are slow.
+    private static let beginnings = ["such", "schau", "kannst du ", "search ", "can you ", "goog"]
+
     /// - Parameter sentence: In lower case, without punctuation around it.
     static func call(for sentence: String) -> ToolCall? {
-        guard let (place, words) = parts(of: sentence) else { return nil }
+        guard beginnings.contains(where: sentence.hasPrefix), let (place, words) = parts(of: sentence)
+        else { return nil }
         let said = words.split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
         // A comma or a full stop may begin the next step.
         guard !said.isEmpty, said != ["das"], said != ["dem"], unclear.isDisjoint(with: said),

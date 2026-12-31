@@ -58,6 +58,9 @@ private func call(_ text: String, in app: String? = safari, cursor: String? = ni
         ("Search the web for red shoes", "https://www.google.com/search?q=red%20shoes"),
         ("Search for red shoes on Google", "https://www.google.com/search?q=red%20shoes"),
         ("Google mal nach Pizza", "https://www.google.com/search?q=pizza"),
+        ("Schau im Internet nach Pizza", "https://www.google.com/search?q=pizza"),
+        ("Kannst du such nach Pizza auf Google", "https://www.google.com/search?q=pizza"),
+        ("Can you search YouTube for pizza?", "https://www.youtube.com/results?search_query=pizza"),
         ("Such bei YouTube nach Billard", "https://www.youtube.com/results?search_query=billard"),
     ]) func aSearchWithItsPlaceOpensTheResults(text: String, address: String) {
         #expect(call(text, in: notes) == .openURL(URL(string: address)!))
