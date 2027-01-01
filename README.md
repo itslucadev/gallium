@@ -13,7 +13,7 @@ An open-source voice agent for macOS. Say what you want, and it clicks, types an
 </div>
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/demo.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/itslucadev/gallium/main/docs/assets/demo.png">
   <img alt="Someone asks for a shopping note. Gallium opens Notes and types it. Asked to delete the note, Gallium asks first and keeps it when told no." src="docs/assets/demo.webp">
 </picture>
 
