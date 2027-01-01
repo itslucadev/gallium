@@ -43,18 +43,12 @@ Would you rather be quiet? Click the orb and type. Two switches turn off the mic
 
 ## How it works
 
-```mermaid
-flowchart LR
-  You([You speak]) --> Hearing["Hearing<br/>on your Mac"]
-  Hearing --> Decider{"Fast decision model<br/>Meant for me? Simple?"}
-  Decider -- simple step --> Gate
-  Decider -- question --> Model["Main model<br/>your choice"]
-  Decider -- task --> Model
-  Model -- next step --> Gate["Safety gate<br/>allow, ask or refuse"]
-  Gate --> Mac["Your apps"]
-  Mac -- what changed --> Model
-  Model -- answer --> Voice["Voice or text"]
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/itslucadev/gallium/main/docs/assets/how-it-works-dark.svg">
+    <img alt="You speak, and your Mac hears it. A fast decision model checks whether you mean Gallium and whether the request is simple. A simple step goes straight to the safety gate, a question or task goes to the main model you chose. The main model sends each next step to the safety gate, which allows, asks or refuses. Allowed steps act in your apps, and what changed goes back to the main model. Its answer comes as voice or text." src="docs/assets/how-it-works-light.svg" width="600">
+  </picture>
+</p>
 
 The safety gate is code, not a line in a prompt. Every step passes through it, whichever model you choose.
 
