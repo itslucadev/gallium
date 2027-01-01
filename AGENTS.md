@@ -31,8 +31,7 @@ Native macOS 26 app (Apple silicon) in Swift: an always-listening voice and scre
 
 ## Git
 
-- Branches, commits and PRs through Graphite: `gt create -am "msg"`, `gt submit --stack --no-interactive`. Small stacked PRs per logical step.
-- Every other GitHub operation through `gh-axi`. PR titles start with the Jira key.
+- Branches and commits through plain `git`; PRs and every other GitHub operation through `gh-axi`. PR titles start with the Jira key.
 
 ## Agent skills
 

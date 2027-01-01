@@ -32,4 +32,4 @@ Exactly one of these labels applies at a time.
 ## Pull requests
 
 Pull requests are review artifacts, not a request or triage surface.
-Branches, commits and PR submission go through Graphite (`gt`); see `AGENTS.md`.
+Branches and commits go through plain `git`, PRs through `gh-axi`; see `AGENTS.md`.
