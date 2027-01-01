@@ -57,7 +57,10 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
         var onPress: @Sendable (FakeMac, NodeRef) -> Void = { _, _ in }
         var onEvent: @Sendable (FakeMac, InputEvent) -> Void = { _, _ in }
         var onOpen: @Sendable (FakeMac) -> Void = { _ in }
-        /// Runs right before Gallium acts, after everything was judged.
+        /// Where Gallium's pointer went; nil when it was hidden.
+        var pointerPath: [CGPoint?] = []
+        var flight = Duration.zero
+        /// Runs when the pointer sets off, right before it can be seen.
         var onPointer: @Sendable (FakeMac) -> Void = { _ in }
     }
 
@@ -232,10 +235,17 @@ final class FakeMac: AccessibilityAccess, ScreenCapturing, InputPosting, UserInp
 
     // MARK: Pointer
 
-    func show(at point: CGPoint) async { self[\.onPointer](self) }
+    func show(at point: CGPoint) async {
+        self[\.onPointer](self)
+        let flight = state.withLock { state in
+            defer { if state.pointerPath.last != point { state.pointerPath.append(point) } }
+            return state.pointerPath.last == point ? .zero : state.flight
+        }
+        try? await Task.sleep(for: flight)
+    }
     func press() async {}
     func think(_ isThinking: Bool) async { change { $0.thoughts.append(isThinking) } }
-    func hide() async {}
+    func hide() async { change { if $0.pointerPath.last ?? nil != nil { $0.pointerPath.append(nil) } } }
 }
 
 extension NodeRef: ExpressibleByStringLiteral, ExpressibleByUnicodeScalarLiteral,
@@ -290,11 +300,11 @@ extension LiveTaskPilot {
     convenience init(
         _ mac: FakeMac, user: any UserContact = TestUser(), judge: RiskJudge? = nil,
         orderJudge: OrderJudge? = nil, mode: @escaping @Sendable () -> ConfirmationMode = { .ask },
-        confirmation: Duration = .seconds(5), grace: Duration = .zero
+        confirmation: Duration = .seconds(5), judgement: Duration = .milliseconds(150), grace: Duration = .zero
     ) {
         var limits = GatedToolbox.Limits()
         limits.confirmation = confirmation
-        limits.judge = .milliseconds(150)
+        limits.judge = judgement
         limits.poll = .milliseconds(2)
         limits.effect = .milliseconds(6)
         limits.settling = .milliseconds(60)

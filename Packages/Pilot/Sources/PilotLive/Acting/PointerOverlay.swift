@@ -38,7 +38,8 @@ protocol PointerShowing: Sendable {
         // Bound in time: an action must never hang on a picture.
         let deadline = ContinuousClock.now + .seconds(1)
         while motion.isMoving, .now < deadline, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(8)) }
-        if motion.isMoving {
+        // If nobody waits any more, because the user is asked first, it flies on.
+        if motion.isMoving, !Task.isCancelled {
             motion.jump(to: point)
             draw()
         }

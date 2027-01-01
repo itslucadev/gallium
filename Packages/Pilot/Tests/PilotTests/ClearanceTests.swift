@@ -179,3 +179,92 @@ private final class Sentence: Sendable {
         #expect(mac[\.captures] == 2)
     }
 }
+
+/// Gallium's pointer flies while the risk of a click is still being judged, and nothing else happens earlier.
+@Suite struct EarlyPointerTests {
+    private static let archive = CGPoint(x: 60, y: 75)
+    private static let next = CGPoint(x: 60, y: 115)
+
+    private func mac(flight: Duration = .milliseconds(20)) -> FakeMac {
+        let mac = FakeMac().add("b", AXNode(role: "AXButton", title: "Archive"))
+            .add("n", AXNode(role: "AXButton", title: "Next"))
+        mac.change { $0.flight = flight }
+        return mac
+    }
+
+    /// Clicks on Archive, then on Next.
+    private func twoClicks(_ pilot: LiveTaskPilot) -> Task<Void, any Error> {
+        let model = FakeModelAPI(replies: [
+            [.toolRequest(ToolRequest(id: "1", name: "click", arguments: #"{"element":"e1"}"#))],
+            [.toolRequest(ToolRequest(id: "2", name: "click", arguments: #"{"element":"e2"}"#))], [.text("Done.")],
+        ])
+        let events = pilot.run(request("Tidy up"), on: .api(model))
+        return Task { for try await _ in events {} }
+    }
+
+    /// What can happen to the target meanwhile.
+    @Test(arguments: 0..<3) func onlyThePointerDoesNotWaitForTheJudge(change: Int) async {
+        let (mac, answer) = (mac(), Sentence())
+        let tools = LiveTaskPilot(
+            mac,
+            judge: { _, _ in
+                _ = await answer.clearance(.act)
+                return nil
+            }, judgement: .seconds(10)
+        ).tools
+        _ = await tools.run(.look)
+        let click = Task { await tools.run(.click(.element("e1"), .single)) }
+        #expect(await eventually { mac[\.pointerPath] == [Self.archive] })
+        #expect(mac[\.pressed].isEmpty && mac[\.events].isEmpty)
+        switch change {
+        case 1: mac.update("b") { $0.title = "Delete" }
+        case 2: mac.change { $0.nodes["b"] = nil }
+        default: break
+        }
+        answer.end(true)
+        #expect(await click.value.outcome == (change == 0 ? .done : .failed))
+        #expect(mac[\.pressed] == (change == 0 ? ["b"] : []))
+        #expect(mac[\.pointerPath] == [Self.archive, nil])
+    }
+
+    @Test func itRestsAtTheTargetDuringTheQuestionAndLeavesAfterANo() async throws {
+        // The judge is faster than the pointer.
+        let mac = mac(flight: .milliseconds(100))
+        let user = TestUser { _ in
+            #expect(mac[\.pointerPath] == [Self.archive])
+            return false
+        }
+        let judge: RiskJudge = { call, _ in call == .click(.element("e1"), .single) ? .delete : nil }
+        try await twoClicks(LiveTaskPilot(mac, user: user, judge: judge)).value
+        #expect(user.confirmations.count == 1)
+        #expect(mac[\.pointerPath] == [Self.archive, nil, Self.next, nil])
+        #expect(mac[\.pressed] == ["n"])
+    }
+
+    /// The second time the stop arrives before the pointer can be seen.
+    @Test(arguments: [false, true]) func aStopDuringTheFlightLeavesNoPointer(isBeforeItAppears: Bool) async throws {
+        let mac = mac(flight: .seconds(20))
+        if isBeforeItAppears {
+            mac.change { state in
+                state.onPointer = { mac in
+                    mac.input(.escape(isRepeat: false), at: 1)
+                    mac.input(.escape(isRepeat: false), at: 1.1)
+                    usleep(100_000)
+                }
+            }
+        }
+        let judge: RiskJudge = { _, _ in
+            try await Task.sleep(for: .seconds(20))
+            return nil
+        }
+        let task = twoClicks(LiveTaskPilot(mac, judge: judge, judgement: .seconds(10)))
+        #expect(await eventually { mac[\.pointerPath].contains(Self.archive) })
+        mac.input(.escape(isRepeat: false), at: 2)
+        mac.input(.escape(isRepeat: false), at: 2.1)
+        _ = await task.result
+        #expect(await eventually { mac[\.pointerPath].last == .some(nil) })
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(mac[\.pointerPath].last == .some(nil))
+        #expect(mac[\.pressed].isEmpty && mac[\.events].isEmpty)
+    }
+}

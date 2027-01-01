@@ -157,9 +157,13 @@ final class GatedToolbox: Sendable {
         let refusals = refusalKeys(action, in: state)
         if case .deny = verdict {} else if run.wasRefused(refusals) { return Self.refused }
         var hasWaited = false
+        // The pointer went to a step that turned out to need a yes.
+        var isAhead = false
         if mode != .full, case .allow = verdict, let judge, !gate.isHarmlessStep(action, in: state) {
-            let view = state.view
+            let (view, next) = (state.view, action)
             let start = ContinuousClock.now
+            // Leaving this block ends the wait for the pointer, so nothing of it outlives the step.
+            async let flight: Void = showWay(next, in: run)
             let known = early.flatMap { $0.view.shows(sameAs: view) ? $0.answer : nil }
             let answer: Confirmation.Kind?? = await run.wait(atMost: limits.judge) {
                 if let known { return await known.value }
@@ -173,6 +177,9 @@ final class GatedToolbox: Sendable {
             // that nobody knows what a step does is no reason.
             if let kind = answer ?? nil, kind != .close, kind != .other {
                 verdict = .confirm(confirmation(kind, action, state))
+                if case .click = call { isAhead = true }
+            } else {
+                await flight
             }
         }
 
@@ -191,7 +198,10 @@ final class GatedToolbox: Sendable {
                 text: "Refused: Gallium never opens or uses anything that runs commands. Do not try another way.")
         case .confirm(let confirmation):
             let question = "\(confirmation.app ?? "")|\(confirmation.target)"
-            guard !run.wasRefused([question]) else { return Self.refused }
+            guard !run.wasRefused([question]) else {
+                if isAhead { await executor.pointer.hide() }
+                return Self.refused
+            }
             if try await run.clear(for: .consent) { hasWaited = true }
             if mode == .full {
                 agreed = confirmation
@@ -212,13 +222,15 @@ final class GatedToolbox: Sendable {
             run.forgetClicks()
             guard isAgreed else {
                 run.remember(refusal: refusals + [question])
+                // It must not linger over what the user does not want.
+                if isAhead { await executor.pointer.hide() }
                 return Self.refused
             }
             agreed = confirmation
         }
 
-        // The way there can be shown already.
-        if case .click = call, let point = action.point { await executor.pointer.show(at: point) }
+        // Returns at once if the pointer is there already.
+        await showWay(action, in: run)
         if try await run.clear(for: .act) { hasWaited = true }
         switch call {
         // Before the last checks, since what these hit depends on the cursor and the selection.
@@ -266,6 +278,14 @@ final class GatedToolbox: Sendable {
                 effect: .unchanged,
                 text: "Done, but nothing visible changed. Check whether it worked, and try another way if not.",
                 screen: after)
+    }
+
+    /// The way to a click can be shown before it is allowed: Gallium's own pointer touches nothing.
+    private func showWay(_ action: Action, in run: Run) async {
+        guard case .click = action.call, let point = action.point, !run.isStopped else { return }
+        await executor.pointer.show(at: point)
+        // Whoever stopped the run may have put the pointer away before it appeared.
+        if run.isStopped { await executor.pointer.hide() }
     }
 
     /// Asks the judge while the screen is being read, which takes long in a large window.
